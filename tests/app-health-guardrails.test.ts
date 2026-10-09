@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const mapSource = readFileSync(resolve(process.cwd(), "app/(tabs)/map.tsx"), "utf8");
+const mapSource = readFileSync(resolve(process.cwd(), "app/(tabs)/map.tsx"), "utf8").replace(/\r\n/g, "\n");
 const containerSource = readFileSync(resolve(process.cwd(), "components/screen-container.tsx"), "utf8");
 const settingsSource = readFileSync(resolve(process.cwd(), "app/(tabs)/settings.tsx"), "utf8");
 

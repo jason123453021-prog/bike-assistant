@@ -91,27 +91,37 @@ describe("騎乘控制與資料對齊", () => {
 
   it("省電喚醒撤銷 Android activity 亮度覆寫，交還系統與自動亮度控制", () => {
     expect(powerSavingSource).toContain("useSystemBrightnessAsync");
-    expect(powerSavingSource).toContain("await useSystemBrightnessAsync()");
-    expect(powerSavingSource).toContain("await getSystemBrightnessAsync()");
+    expect(powerSavingSource).toContain(
+      "await this.brightness.useSystemBrightnessAsync()",
+    );
+    expect(powerSavingSource).toContain(
+      "await this.brightness.getSystemBrightnessAsync()",
+    );
   });
 
-  it("能量下一輪不再套用暫停補償，補水前後台皆帶入暫停與坡度重排", () => {
+  it("本輪倒數以當下強度、坡度與環境重算，且不再有任何暫停補償", () => {
     expect(mapSource).not.toContain("applyPausedRecoveryToNextSupplyPlan");
-    expect(mapSource).toContain('consumePausedRecoveryForNextRound("calorie")');
-    expect(mapSource).toContain("pausedDuringRoundSec");
+    expect(mapSource).not.toContain("consumePausedRecoveryForNextRound");
+    expect(mapSource).not.toContain("pausedDuringRoundSec");
+    expect(mapSource).toContain("restartSupplyCountdownRound(");
     expect(backgroundSource).not.toContain(
       "calculatePausedRecoveryExtensionSec",
     );
-    expect(backgroundSource).toContain(
-      'consumeBackgroundSmartSupplyPauseSec(state, "calorie", nowMs)',
-    );
+    expect(backgroundSource).not.toContain("consumeBackgroundSmartSupplyPauseSec");
     expect(backgroundSource).toContain("smartSupplyGradePct");
+    expect(backgroundSource).toContain("smartSupplyIntensityFactor");
   });
 
   it("觸控鎖以指標、取消事件與安全逾時清除幽靈長按，且騎乘開始依設定安排上鎖", () => {
     expect(mapSource).toContain("touchGuardPointerActiveRef");
     expect(mapSource).toContain("touchGuardHoldSafetyTimerRef");
-    expect(mapSource).toContain("onTouchCancel={resetTouchGuardHoldProgress}");
+    // R56：觸控鎖遮罩已抽離；取消事件改以 `onHoldReset` 回呼綁定。
+    const touchGuardSource = readFileSync(
+      resolve(process.cwd(), "components/touch-guard-overlay.tsx"),
+      "utf8",
+    );
+    expect(touchGuardSource).toContain("onTouchCancel={onHoldReset}");
+    expect(touchGuardSource).toContain("onResponderTerminate={onHoldReset}");
     expect(mapSource).toContain("settings.touchGuardAutoRelockSec * 1000");
   });
 

@@ -36,7 +36,12 @@ describe("圖示與繁體中文守門", () => {
     expect(activityDetail).not.toContain("離線回退");
     expect(supplyPlan).toContain("waterBounds.minSec");
     expect(supplyPlan).toContain("waterBounds.maxSec");
-    expect(mapScreen).toContain('t("audit.unnamedSupply")');
+    // R57：補給 Modal 的 props 計算已抽離到 `components/supply-alert-modal.tsx`。
+    const supplyAlertSource = readFileSync(
+      resolve(process.cwd(), "components/supply-alert-modal.tsx"),
+      "utf8",
+    );
+    expect(supplyAlertSource).toContain('t("audit.unnamedSupply")');
     expect(mapScreen).not.toContain("'Unknown'");
   });
 

@@ -33,16 +33,23 @@ describe("彈窗與系統通知同步清理守門", () => {
     )
       .replace(/\s+/g, " ")
       .replace(/\(\s+/g, "(");
+    // R57：補給 Modal 的 props 計算已抽離到 `components/supply-alert-modal.tsx`。
+    const alertSource = readFileSync(
+      resolve(projectRoot, "components/supply-alert-modal.tsx"),
+      "utf8",
+    )
+      .replace(/\s+/g, " ")
+      .replace(/\(\s+/g, "(");
     expect(source).not.toContain("clearAllDaylightAlertNotifications");
     expect(source).toContain("void clearAllSupplyNotifications()");
-    expect(source).toContain(
-      "void clearAllSupplyNotifications().finally(() => {",
+    expect(alertSource).toContain(
+      "void onClearAllSupplyNotifications().finally(() => {",
     );
-    expect(source).toContain('handleSnoozeSupply("calorie", undefined, true)');
-    expect(source).toContain('handleSnoozeSupply("water", undefined, true)');
-    expect(source).toContain("sortedActiveAlerts.forEach((id) =>");
-    expect(source).toContain("Object.entries(intervalSupplyAlerts)");
-    expect(source).toContain("SupplyIntervalKind");
-    expect(source).toContain("handleSnoozeSupply(");
+    expect(alertSource).toContain('onSnoozeSupply("calorie", undefined, true)');
+    expect(alertSource).toContain('onSnoozeSupply("water", undefined, true)');
+    expect(alertSource).toContain("sortedActiveAlerts.forEach((id) =>");
+    expect(alertSource).toContain("Object.entries(intervalSupplyAlerts)");
+    expect(alertSource).toContain("SupplyIntervalKind");
+    expect(alertSource).toContain("onSnoozeSupply(");
   });
 });

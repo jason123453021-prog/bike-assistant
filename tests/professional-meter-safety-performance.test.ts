@@ -26,15 +26,23 @@ describe("專業碼表導航安全與高頻渲染邊界", () => {
       resolve(projectRoot, "app/(tabs)/map.tsx"),
       "utf8",
     );
+    // R53：儀表格已移入葉節點，主畫面不再於頂層訂閱高頻讀數（B2 效能破口已關閉）。
+    const dashboardPanelSource = readFileSync(
+      resolve(projectRoot, "components/ride-dashboard-panel.tsx"),
+      "utf8",
+    );
     const leafletSource = readFileSync(
       resolve(projectRoot, "components/leaflet-map.tsx"),
       "utf8",
     );
 
-    expect(mapSource).toContain(
+    expect(dashboardPanelSource).toContain(
       "const MemoizedDashMetric = React.memo(DashMetric);",
     );
-    expect(mapSource).toContain("<MemoizedDashMetric");
+    expect(dashboardPanelSource).toContain("<MemoizedDashMetric");
+    expect(dashboardPanelSource).toContain("memo(RideDashboardPanelInner)");
+    // 主畫面不得再有 `const live = useRideLiveReadings();` 這種頂層訂閱。
+    expect(mapSource).not.toContain("const live = useRideLiveReadings();");
     expect(leafletSource).toContain("React.memo");
     expect(leafletSource).toContain("postMessage");
   });

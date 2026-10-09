@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { addTrackPoint, createNewRideSession } from "../lib/ride-recovery/ride-session-recovery";
+import {
+  RECOVERY_SNAPSHOT_BASE_FLUSH_MS,
+  RECOVERY_SNAPSHOT_MAX_FLUSH_MS,
+  addTrackPoint,
+  createNewRideSession,
+  resolveRecoverySnapshotFlushDelayMs,
+} from "../lib/ride-recovery/ride-session-recovery";
 
 describe("騎乘復原會話統計", () => {
   it("以公尺保存距離，並只累積有效移動樣本的時間", () => {
@@ -46,5 +52,40 @@ describe("騎乘復原會話統計", () => {
     expect(session.stats.totalDistance).toBe(0);
     expect(session.stats.totalTime).toBe(0);
     expect(session.stats.totalElevationGain).toBe(0);
+  });
+});
+
+describe("崩潰恢復快照寫入節流（R19）", () => {
+  it("點數少時維持基準間隔，點數越多間隔越長", () => {
+    expect(resolveRecoverySnapshotFlushDelayMs(0)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(749)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(750)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS * 2,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(1_499)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS * 2,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(1_500)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS * 3,
+    );
+  });
+
+  it("長騎乘時封頂，異常輸入不至於讓寫入間隔爆走", () => {
+    expect(resolveRecoverySnapshotFlushDelayMs(3_000)).toBe(
+      RECOVERY_SNAPSHOT_MAX_FLUSH_MS,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(30_000)).toBe(
+      RECOVERY_SNAPSHOT_MAX_FLUSH_MS,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(Number.NaN)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS,
+    );
+    expect(resolveRecoverySnapshotFlushDelayMs(-5)).toBe(
+      RECOVERY_SNAPSHOT_BASE_FLUSH_MS,
+    );
   });
 });

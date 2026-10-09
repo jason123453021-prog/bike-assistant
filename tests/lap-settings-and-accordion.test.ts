@@ -16,6 +16,10 @@ const mapSource = readFileSync(
   resolve(projectRoot, "app/(tabs)/map.tsx"),
   "utf8",
 );
+const settingsContextSource = readFileSync(
+  resolve(projectRoot, "lib/settings-context.tsx"),
+  "utf8",
+);
 const themeSource = readFileSync(
   resolve(projectRoot, "lib/theme-provider.tsx"),
   "utf8",
@@ -30,27 +34,32 @@ describe("全域 Lap 設定與設定頁 Accordion", () => {
     expect(normalizeAutoLapDistanceKm(8.7)).toBe(10);
   });
 
-  it("持久化自動計圈主開關與距離，並在設定頁完整呈現控制項", () => {
-    expect(settingsSource).toContain('t("settings.autoLap")');
-    expect(settingsSource).toContain('t("settings.autoLapDistance")');
-    expect(settingsSource).toContain("AUTO_LAP_DISTANCE_PRESETS_KM");
-    expect(settingsSource).toContain("lapEnabled");
-    expect(settingsSource).toContain("autoLapDistanceKm");
+  it("自動計圈已移除設定介面，且底層設定一律停用", () => {
+    expect(settingsSource).not.toContain('t("settings.autoLap")');
+    expect(settingsSource).not.toContain('t("settings.autoLapDistance")');
+    expect(settingsSource).not.toContain("AUTO_LAP_DISTANCE_PRESETS_KM");
+    expect(settingsSource).not.toContain("lapEnabled");
+    expect(settingsSource).not.toContain("autoLapDistanceKm");
     expect(settingsSource).not.toContain("計圈模式");
     expect(settingsSource).not.toContain("手動介入");
     expect(settingsSource).toContain('t("settings.presetSport")');
     expect(settingsSource).toContain('t("settings.autoPauseRules")');
     expect(settingsSource).not.toContain("自動暫停速度門檻");
     expect(settingsSource).not.toContain("自動暫停延遲時間");
+    // 底層自動計圈計算仍保留（見下一個測試），但設定值被強制停用。
+    expect(settingsContextSource).toContain("lapEnabled: false");
+    expect(settingsContextSource).not.toContain("lapEnabled: true");
   });
 
-  it("開啟時以全程里程倍數自動觸發，且不保留手動 Lap 控制", () => {
+  it("底層自動計圈計算仍保留但永不啟用，且不保留手動 Lap 控制", () => {
     expect(mapSource).toContain("advanceAutoLapMilestones");
     expect(mapSource).toContain("autoLapMilestoneStateRef");
     expect(mapSource).toContain("nextAutoLapDistanceMRef");
     expect(mapSource).toContain(
       "nextAutoLapDistanceMRef.current = result.nextDistanceM",
     );
+    expect(mapSource).toContain("settings.lapEnabled");
+    expect(settingsContextSource).toContain("lapEnabled: false");
     expect(mapSource).toContain('type: "SYNC_AUTO_LAPS"');
     expect(mapSource).not.toContain("handleMarkLap");
     expect(mapSource).not.toContain("lapFloatingControlWrap");

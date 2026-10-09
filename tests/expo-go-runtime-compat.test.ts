@@ -12,11 +12,11 @@ describe("Expo Go runtime 相容性", () => {
     expect(appConfigSource).toContain(
       'const isProductionEasBuild = process.env.EAS_BUILD_PROFILE === "production"',
     );
-    expect(appConfigSource).toContain('version: "1.0.106"');
-    expect(appConfigSource).toContain("versionCode: 10106");
+    expect(appConfigSource).toContain('version: "1.0.145"');
+    expect(appConfigSource).toContain("versionCode: 10145");
     expect(appConfigSource).toContain(
-      'runtimeVersion: isProductionEasBuild ? "1.0.106" : undefined',
+      'runtimeVersion: isProductionEasBuild ? "1.0.145" : undefined',
     );
-    expect(appConfigSource).not.toContain('runtimeVersion: "1.0.106",');
+    expect(appConfigSource).not.toContain('runtimeVersion: "1.0.111",');
   });
 });

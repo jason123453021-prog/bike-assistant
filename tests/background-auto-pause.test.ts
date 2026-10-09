@@ -89,15 +89,16 @@ describe("背景自動暫停與前景一致性", () => {
     expect(result).toEqual({ paused: false, accumulatedLowSpeedSec: 0, movingTimeIncrementSec: 10 });
   });
 
-  it("背景任務以同一狀態機凍結距離與功率，且維持絕對時間倒數", () => {
+  it("背景任務以同一狀態機凍結距離與功率，且只在可信樣本累加流失量", () => {
     const source = readFileSync(resolve(__dirname, "../lib/background-location.ts"), "utf8");
     expect(source).toContain("advanceBackgroundAutoPause");
-    expect(source).toContain("if (!isReliablyMovingForSupply)");
+    expect(source).toContain("if (!isReliablyMoving)");
     expect(source).toMatch(
       /state\.movingTimeSec\s*=\s*\(state\.movingTimeSec\s*\?\?\s*0\)\s*\+\s*statisticsIntervalSec/,
     );
-    expect(source).toContain("markBackgroundSmartSupplyPaused");
-    expect(source).toContain("settleBackgroundSmartSupplyPause");
+    // 倒數制（R43）：只累加可信移動樣本的流失量供顯示；提醒改以絕對時間倒數到期判定。
+    expect(source).toContain("smartCalorieLossKcal");
+    expect(source).toContain("smartWaterLossMl");
     expect(source).toContain("smartCalorieCountdownDueAtMs");
   });
 });

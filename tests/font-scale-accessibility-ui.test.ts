@@ -6,6 +6,11 @@ const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
 ).replace(/\s+/g, " ");
+// R55：`map.tsx` 的樣式表已抽離到 `components/map-styles.ts`。
+const mapStylesSource = readFileSync(
+  resolve(process.cwd(), "components/map-styles.ts"),
+  "utf8",
+).replace(/\s+/g, " ");
 const settingsSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/settings.tsx"),
   "utf8",
@@ -22,8 +27,9 @@ const rideDetailSource = readFileSync(
   resolve(process.cwd(), "app/ride-detail.tsx"),
   "utf8",
 );
+// R55：孤兒元件 `custom-supply-item-modal.tsx` 已刪除，改檢查設定頁內嵌的補給品表單。
 const supplyModalSource = readFileSync(
-  resolve(process.cwd(), "components/custom-supply-item-modal.tsx"),
+  resolve(process.cwd(), "app/(tabs)/settings.tsx"),
   "utf8",
 );
 
@@ -52,16 +58,16 @@ describe("130%／200% 字體縮放可讀性守門", () => {
   });
 
   it("使地圖的資訊列、控制列與補給進度列可以換行並保留最小觸控高度", () => {
-    expect(mapSource).toContain("weatherRow: {");
-    expect(mapSource).toContain('flexWrap: "wrap"');
-    expect(mapSource).toContain(
+    expect(mapStylesSource).toContain("weatherRow: {");
+    expect(mapStylesSource).toContain('flexWrap: "wrap"');
+    expect(mapStylesSource).toContain(
       'preRideControls: { flexDirection: "row", flexWrap: "wrap"',
     );
-    expect(mapSource).toContain(
+    expect(mapStylesSource).toContain(
       'activeButtons: { flexDirection: "row", flexWrap: "wrap"',
     );
-    expect(mapSource).toContain("startBtn: {");
-    expect(mapSource).toContain("minHeight: 52");
+    expect(mapStylesSource).toContain("startBtn: {");
+    expect(mapStylesSource).toContain("minHeight: 52");
   });
 
   it("讓設定列標籤保有彈性寬度，且長名稱不在歷史、路線與活動詳情頁被單行截斷", () => {

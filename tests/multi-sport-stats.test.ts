@@ -29,4 +29,16 @@ describe("multi-sport weekly and monthly statistics", () => {
     expect(monthlyTrail.totalDistance).toBe(7);
     expect(monthlyTrail.totalElevation).toBe(100);
   });
+
+  it("週統計均速以移動時間為分母，排除暫停時間", () => {
+    const paused = {
+      ...record("paused", "cycling", new Date("2026-08-13T12:00:00Z").getTime(), 10_000),
+      duration: 3600,
+      totalPausedSec: 1800,
+    };
+    const stats = calculateWeeklySportStats([paused], "cycling", now);
+    // 10 km / 1800 s = 20 km/h；若誤用含暫停的 3600 s 會得到 10 km/h。
+    expect(stats.averageSpeed).toBe(20);
+    expect(stats.totalTime).toBe(3600);
+  });
 });

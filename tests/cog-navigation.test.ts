@@ -2,11 +2,17 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   calculateCourseOverGround,
+  findNearestRoutePoint,
   findNextRouteTurn,
   resolveNavigationCog,
   stabilizeCogHeading,
   shouldWakeForUpcomingTurn,
 } from "../lib/cog-navigation";
+
+/** 計算子字串在原始碼中出現的次數；用於確認每個呼叫點都已帶入提示。 */
+function sourceMatchCount(source: string, needle: string): number {
+  return source.split(needle).length - 1;
+}
 
 describe("純 GPS COG 軌跡導航", () => {
   it("使用最近三秒的 GPS 軌跡計算 COG，而非硬體 heading", () => {
@@ -86,5 +92,82 @@ describe("純 GPS COG 軌跡導航", () => {
     expect(mapSource).not.toContain("coords.heading");
     expect(mapSource).not.toContain("Magnetometer");
     expect(mapSource).not.toContain("DeviceOrientation");
+  });
+
+  it("帶入提示索引時只掃描視窗，且與完整掃描結果完全等價（R20）", () => {
+    const route = Array.from({ length: 400 }, (_, index) => ({
+      lat: 25 + index * 0.0002,
+      lon: 121,
+    }));
+    const position = { lat: 25 + 200 * 0.0002 + 0.00001, lon: 121 };
+    const full = findNearestRoutePoint(position, route);
+    expect(full?.index).toBe(200);
+    expect(findNearestRoutePoint(position, route, { hintIndex: 200 })).toEqual(
+      full,
+    );
+    // 提示過期（例如剛切換路線）：視窗內最佳點落在邊界 → 必須退回完整掃描。
+    expect(findNearestRoutePoint(position, route, { hintIndex: 5 })).toEqual(
+      full,
+    );
+  });
+
+  it("沿線滾動提示時，視窗搜尋每一步都與完整掃描一致（R20）", () => {
+    const route = Array.from({ length: 500 }, (_, index) => ({
+      lat: 25 + index * 0.0002,
+      lon: 121 + Math.sin(index / 12) * 0.0004,
+    }));
+    let hint: number | null = null;
+    for (let index = 0; index < 500; index += 7) {
+      const position = {
+        lat: route[index].lat + 0.00002,
+        lon: route[index].lon - 0.00001,
+      };
+      const windowed = findNearestRoutePoint(position, route, {
+        hintIndex: hint,
+      });
+      expect(windowed).toEqual(findNearestRoutePoint(position, route));
+      hint = windowed?.index ?? null;
+    }
+  });
+
+  it("resolveNavigationCog 接受提示索引，仍能判定在線／偏離（R20）", () => {
+    const route = Array.from({ length: 300 }, (_, index) => ({
+      lat: 25 + index * 0.0002,
+      lon: 121,
+    }));
+    const onTrack = resolveNavigationCog({
+      position: { lat: 25 + 150 * 0.0002, lon: 121 },
+      route,
+      fallbackCog: 280,
+      hintIndex: 150,
+    });
+    expect(onTrack.onTrack).toBe(true);
+    expect(onTrack.nearestIndex).toBe(150);
+    const offTrack = resolveNavigationCog({
+      position: { lat: 25.5, lon: 121.5 },
+      route,
+      fallbackCog: 280,
+      hintIndex: 150,
+    });
+    expect(offTrack.onTrack).toBe(false);
+    expect(offTrack.heading).toBe(280);
+  });
+
+  it("地圖頁每個取樣的路線掃描都帶入提示索引，不再整條 GPX 重掃（R20）", () => {
+    const mapSource = readFileSync("app/(tabs)/map.tsx", "utf8");
+    // 兩個呼叫點：COG 導航與 GPX 路線進度。
+    expect(
+      sourceMatchCount(mapSource, "hintIndex: nearestRouteIndexRef.current"),
+    ).toBe(2);
+    expect(mapSource).toContain(
+      "nearestRouteIndexRef.current = routeCog.nearestIndex;",
+    );
+    expect(mapSource).toContain(
+      "nearestRouteIndexRef.current = nearest?.index ?? null;",
+    );
+    // 不得留下未帶提示的整條路線掃描。
+    expect(mapSource).not.toContain(
+      "findNearestRoutePoint({ lat, lon }, points);",
+    );
   });
 });

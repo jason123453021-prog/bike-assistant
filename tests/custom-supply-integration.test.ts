@@ -14,8 +14,9 @@ describe("自訂補給與共用提醒整合", () => {
     expect(source).not.toContain("pauseOnDownhill?: boolean");
   });
 
-  it("自訂補給編輯器只保留類別與時間或距離，說明其餘行為沿用共用設定", () => {
-    const source = read("components/custom-supply-item-modal.tsx");
+  it("設定頁的自訂補給編輯器只保留類別與時間或距離，說明其餘行為沿用共用設定", () => {
+    // R55：孤兒元件 `custom-supply-item-modal.tsx` 已刪除，類別選擇改由設定頁內嵌表單提供。
+    const source = read("app/(tabs)/settings.tsx");
     expect(source).toContain("forms.supplyItem.reminderCategory");
     expect(source).toContain("forms.supplyItem.reminderCategoryHint");
     expect(source).not.toContain("setRepeatMode");

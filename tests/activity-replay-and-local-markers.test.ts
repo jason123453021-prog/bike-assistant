@@ -25,12 +25,15 @@ function makeRide(id: string, date: number, route = makeRoute(12)): RideRecord {
 
 describe("離線活動標記與本機成果", () => {
   it("優先採用 EXIF 座標，否則以拍攝時間對應最近的本機 GPS 點", () => {
-    const route = makeRoute(4, 10_000);
+    // EXIF 時間無時區資訊，`Date.parse` 會以本地時區解析；測試以同一基準建立軌跡，
+    // 避免結果隨執行環境時區而異（R54 修正：原本固定 10_000 在 UTC+8 會超出 6 小時配對上限）。
+    const exifCapturedAt = Date.parse("1970-01-01T00:00:10");
+    const route = makeRoute(4, exifCapturedAt);
     const exifPhoto = createTimelineEntry("ride", {
       uri: "file:///exif.jpg",
       exif: { DateTimeOriginal: "1970:01:01 00:00:10", GPSLatitude: 24.5, GPSLongitude: 121.5 },
     }, 1, 0);
-    const timedPhoto = { id: "time", rideId: "ride", uri: "file:///time.jpg", selectedAt: 1, capturedAt: 129_000 };
+    const timedPhoto = { id: "time", rideId: "ride", uri: "file:///time.jpg", selectedAt: 1, capturedAt: exifCapturedAt + 119_000 };
     const markers = buildPhotoRouteMarkers([exifPhoto, timedPhoto], route);
     expect(markers[0]).toMatchObject({ source: "exif", latitude: 24.5, longitude: 121.5, altitude: 20 });
     expect(markers[1]).toMatchObject({ source: "route-time", latitude: route[2].latitude, altitude: 20 });

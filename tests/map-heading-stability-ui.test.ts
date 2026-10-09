@@ -6,6 +6,11 @@ const mapScreenSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
 );
+// R55：右側工具列已抽離到 `components/map-toolbar.tsx`。
+const mapToolbarSource = readFileSync(
+  resolve(process.cwd(), "components/map-toolbar.tsx"),
+  "utf8",
+);
 const leafletSource = readFileSync(
   resolve(process.cwd(), "components/leaflet-map.tsx"),
   "utf8",
@@ -39,20 +44,40 @@ describe("導航頁使用者地圖方向守門", () => {
   });
 
   it("提供 COG 朝前、自由角度與正北置中三種定位模式，手動操作後依現行模式歸位", () => {
-    expect(mapScreenSource).toContain("onMapRotateEnd={() => {");
+    // 旋轉結束的處理必須是穩定身分的 callback（地圖 props 需維持穩定，React.memo 才有效）。
+    expect(mapScreenSource).toContain("const handleMapRotateEnd = useCallback(");
+    expect(mapScreenSource).toContain("onMapRotateEnd={handleMapRotateEnd}");
     expect(mapScreenSource).toContain(
       "Date.now() < programmaticBearingUntilRef.current",
     );
     expect(mapScreenSource).toContain(
       "nextLocationCameraMode(locationCameraModeRef.current)",
     );
-    expect(mapScreenSource).toContain('selectLocationCameraMode("heading-up")');
+    // R29：「開始騎乘」時只切換模式——ref 與 state 統一由 selectLocationCameraMode 更新，
+    // 再靠 options.deferRecenter 讓這一步不下鏡頭命令；鏡頭延遲 500ms 才對準
+    // （scheduleRideStartCameraRecenter → recenterForLocationMode("heading-up")），
+    // 避免與 expo-location 首次定位回傳的鏡頭命令同幀互搶（兩個動畫會互相 cancel）。
+    expect(mapScreenSource).toContain(
+      'selectLocationCameraMode("heading-up", { deferRecenter: true });',
+    );
+    expect(mapScreenSource).toContain(
+      "if (!options?.deferRecenter) recenterForLocationMode(nextMode);",
+    );
+    expect(mapScreenSource).toContain(
+      "locationCameraModeRef.current = nextMode;",
+    );
+    expect(mapScreenSource).toContain("setLocationCameraMode(nextMode);");
+    expect(mapScreenSource).toContain("scheduleRideStartCameraRecenter();");
+    expect(mapScreenSource).toContain('recenterForLocationMode("heading-up");');
+    expect(mapScreenSource).not.toContain(
+      'selectLocationCameraMode("heading-up");',
+    );
     expect(mapScreenSource).toContain('label: t("map.freeHeading")');
     expect(mapScreenSource).toContain('label: t("map.northUp")');
     expect(mapScreenSource).toContain(
       'backgroundColor: colorScheme === "dark" ? "#2C2C2E" : "#FFFFFF"',
     );
-    expect(mapScreenSource).toContain("styles.freeHeadingToolBtn");
+    expect(mapToolbarSource).toContain("styles.freeHeadingToolBtn");
     expect(mapScreenSource).toContain("setFollowUser(false);");
     expect(mapScreenSource).toContain("setFollowUser(true);");
     expect(mapScreenSource).not.toContain("applyResponsiveMapBearing(");

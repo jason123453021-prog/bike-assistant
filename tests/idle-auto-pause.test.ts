@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { shouldEnterIdleMonitor, shouldResumeFromIdleMonitor } from "../lib/idle-auto-pause";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import {
+  IDLE_MONITOR_DISTANCE_INTERVAL_M,
+  IDLE_MONITOR_SAMPLE_INTERVAL_MS,
+  RIDE_START_GPS_GRACE_SEC,
+  shouldAutoPauseOnMissingSamples,
+  shouldEnterIdleMonitor,
+  shouldResumeFromIdleMonitor,
+} from "../lib/idle-auto-pause";
 
 describe("idle auto-pause power saving", () => {
   const config = { enabled: true, idleTimeoutSeconds: 120 };
@@ -19,4 +28,73 @@ describe("idle auto-pause power saving", () => {
     expect(shouldResumeFromIdleMonitor(0, 18)).toBe(true);
     expect(shouldResumeFromIdleMonitor(1.5, 8)).toBe(false);
   });
+
+  it("keeps the low-power sampling window short enough to resume promptly", () => {
+    expect(IDLE_MONITOR_SAMPLE_INTERVAL_MS).toBeLessThanOrEqual(20_000);
+    expect(IDLE_MONITOR_DISTANCE_INTERVAL_M).toBe(18);
+    const mapSource = readFileSync(resolve(process.cwd(), "app/(tabs)/map.tsx"), "utf8");
+    expect(mapSource).toContain("IDLE_MONITOR_SAMPLE_INTERVAL_MS");
+    expect(mapSource).toContain("IDLE_MONITOR_DISTANCE_INTERVAL_M");
+  });
 });
+
+describe("看不見定位樣本時的自動暫停", () => {
+  const base = {
+    rideActive: true,
+    autoPauseEnabled: true,
+    autoPauseMode: "automatic" as const,
+    rideStartedAtMs: 0,
+    lastSampleAtMs: 0,
+    receivedSampleSinceRideStart: true,
+    stillForSeconds: 10,
+  };
+
+  it("樣本中斷超過靜止時間才自動暫停", () => {
+    expect(shouldAutoPauseOnMissingSamples({ ...base, nowMs: 9_999 })).toBe(false);
+    expect(shouldAutoPauseOnMissingSamples({ ...base, nowMs: 10_000 })).toBe(true);
+  });
+
+  it("按下開始後的首次定位寬限期內不自動暫停", () => {
+    const pending = {
+      ...base,
+      receivedSampleSinceRideStart: false,
+      lastSampleAtMs: 0,
+    };
+    expect(
+      shouldAutoPauseOnMissingSamples({ ...pending, nowMs: 10_000 }),
+    ).toBe(false);
+    expect(
+      shouldAutoPauseOnMissingSamples({
+        ...pending,
+        nowMs: RIDE_START_GPS_GRACE_SEC * 1_000 - 1,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoPauseOnMissingSamples({
+        ...pending,
+        nowMs: RIDE_START_GPS_GRACE_SEC * 1_000,
+      }),
+    ).toBe(true);
+  });
+
+  it("騎乘未進行中、未啟用或建議模式都不會自動暫停", () => {
+    expect(
+      shouldAutoPauseOnMissingSamples({ ...base, nowMs: 60_000, rideActive: false }),
+    ).toBe(false);
+    expect(
+      shouldAutoPauseOnMissingSamples({ ...base, nowMs: 60_000, autoPauseEnabled: false }),
+    ).toBe(false);
+    expect(
+      shouldAutoPauseOnMissingSamples({ ...base, nowMs: 60_000, autoPauseMode: "suggest" }),
+    ).toBe(false);
+  });
+
+  it("看門狗以每一筆前景定位回呼為樣本，不受軌跡品質檢核影響", () => {
+    const mapSource = readFileSync(resolve(process.cwd(), "app/(tabs)/map.tsx"), "utf8");
+    expect(mapSource).toContain("if (mapRideActive && !trackPointDecision.accepted) {");
+    expect(mapSource).toContain("receivedForegroundSampleSinceRideStartRef.current = true;");
+    expect(mapSource).toContain("shouldRunMissingSampleWatchdog({");
+    expect(mapSource).toContain("isAppForeground: isAppForegroundRef.current");
+  });
+});
+

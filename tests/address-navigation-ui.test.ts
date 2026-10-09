@@ -8,12 +8,17 @@ describe("pinned address navigation", () => {
       path.join(process.cwd(), "app", "(tabs)", "map.tsx"),
       "utf8",
     );
+    // R57：釘選地址覆蓋層已抽離到 `components/pin-address-overlay.tsx`。
+    const overlaySource = fs.readFileSync(
+      path.join(process.cwd(), "components", "pin-address-overlay.tsx"),
+      "utf8",
+    );
 
     expect(source).toContain("const [pinAddress, setPinAddress] = useState");
     expect(source).toContain("const handleResolvePinAddress = useCallback");
     expect(source).toContain("Location.geocodeAsync(address)");
-    expect(source).toContain('t("audit.search")');
-    expect(source).toContain("pinAddressBar");
+    expect(overlaySource).toContain('t("audit.search")');
+    expect(overlaySource).toContain("pinAddressBar");
     expect(source).toContain("setPinnedLocation(nextLocation)");
     expect(source).toContain("fetchBikeRoute(");
   });
@@ -23,11 +28,16 @@ describe("pinned address navigation", () => {
       path.join(process.cwd(), "app", "(tabs)", "map.tsx"),
       "utf8",
     );
+    // R57：釘選地址覆蓋層已抽離到 `components/pin-address-overlay.tsx`。
+    const overlaySource = fs.readFileSync(
+      path.join(process.cwd(), "components", "pin-address-overlay.tsx"),
+      "utf8",
+    );
 
     expect(source).toContain('t("audit.noRoutableRouteTitle")');
     expect(source).toContain('t("audit.noRoutableRouteBody")');
     expect(source).toContain("const [pinAddressNotice, setPinAddressNotice]");
-    expect(source).toContain("styles.pinAddressNotice");
+    expect(overlaySource).toContain("styles.pinAddressNotice");
     expect(source).not.toContain('Alert.alert("地址搜尋暫時不可用"');
   });
 });

@@ -8,20 +8,30 @@ describe("address navigation enhancements", () => {
       path.join(process.cwd(), "app", "(tabs)", "map.tsx"),
       "utf8",
     );
+    // R57：釘選地址覆蓋層已抽離到 `components/pin-address-overlay.tsx`。
+    const overlaySource = fs.readFileSync(
+      path.join(process.cwd(), "components", "pin-address-overlay.tsx"),
+      "utf8",
+    );
 
     expect(source).toContain("loadRecentAddressSearches");
     expect(source).toContain("saveRecentAddressSearches");
     expect(source).toContain(
       "const [pinAddressCandidates, setPinAddressCandidates]",
     );
-    expect(source).toContain('t("audit.chooseDestination")');
-    expect(source).toContain('t("audit.recentSearches")');
-    expect(source).toContain("selectPinAddressDestination(candidate)");
+    expect(overlaySource).toContain('t("audit.chooseDestination")');
+    expect(overlaySource).toContain('t("audit.recentSearches")');
+    expect(overlaySource).toContain("onSelectCandidate(candidate)");
   });
 
   it("refreshes visible map tiles and explains that construction closures need route recomputation", () => {
     const mapSource = fs.readFileSync(
       path.join(process.cwd(), "app", "(tabs)", "map.tsx"),
+      "utf8",
+    );
+    // R56：釘選地點卡片已抽離到 `components/pin-location-card.tsx`。
+    const pinCardSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "pin-location-card.tsx"),
       "utf8",
     );
     const leafletSource = fs.readFileSync(
@@ -30,9 +40,9 @@ describe("address navigation enhancements", () => {
     );
 
     expect(mapSource).toContain("handleRefreshPinMapData");
-    expect(mapSource).toContain('t("audit.mapDataNotice")');
-    expect(mapSource).toContain('t("audit.refreshMapData")');
-    expect(mapSource).toContain("formatNavigationDataFreshness");
+    expect(pinCardSource).toContain('t("audit.mapDataNotice")');
+    expect(pinCardSource).toContain('t("audit.refreshMapData")');
+    expect(pinCardSource).toContain("formatNavigationDataFreshness");
     expect(leafletSource).toContain("refreshBaseTiles");
     expect(leafletSource).toContain(
       "baseTileLayer.setUrl(baseTileUrl + '?refresh=' + Date.now())",

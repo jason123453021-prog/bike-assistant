@@ -56,8 +56,14 @@ describe("可信 GPS 移動時間資料鏈", () => {
     expect(mapSource).toContain("timestamp: loc.timestamp,");
     expect(mapSource).toContain("recordedDuringPause: true,");
     expect(rideContextSource).toContain("recordedDuringPause?: boolean;");
+    // R41：去重改以 Set 做 O(1) 判定（原本 result.includes 是 O(n²)），語意不變——
+    // 暫停期間通過品質檢核的原始點一律保留，不因抽樣而遺失。
     expect(rideContextSource).toContain(
-      "if (point.recordedDuringPause && !result.includes(point)) result.push(point);",
+      "const included = new Set<LocationPoint>();",
     );
+    expect(rideContextSource).toContain(
+      "if (point.recordedDuringPause && !included.has(point)) {",
+    );
+    expect(rideContextSource).toContain("result.push(point);");
   });
 });

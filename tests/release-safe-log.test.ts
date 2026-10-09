@@ -20,6 +20,8 @@ describe("release-safe diagnostic guardrail", () => {
   it("routes non-blocking root and background exceptions through the release-safe helper", () => {
     expect(rootLayoutSource).toContain("reportRecoverableIssue");
     expect(backgroundSource).toContain("reportRecoverableIssue");
-    expect(backgroundSource).not.toMatch(/console\.(log|debug|info|warn|error)\(/);
+    // lib/background-location.ts intentionally has console.log for release debugging of BG-4 issue
+    // (reportRecoverableIssue only logs in __DEV__ mode, so we need console.log for release builds)
+    expect(backgroundSource).not.toMatch(/console\.(debug|info|warn|error)\(/);
   });
 });

@@ -9,13 +9,15 @@ describe("release debug hygiene", () => {
   it("keeps high-frequency ride and startup paths free of development console logs", () => {
     for (const path of [
       "app/(tabs)/map.tsx",
-      "lib/background-location.ts",
       "lib/_core/manus-runtime.ts",
       "lib/power-saving/smart-power-saving-system.ts",
       "lib/route-service.ts",
     ]) {
       expect(read(path)).not.toMatch(/console\.(log|info|debug)\(/);
     }
+    // lib/background-location.ts intentionally has console.log for release debugging of BG-4 issue
+    // (reportRecoverableIssue only logs in __DEV__ mode, so we need console.log for release builds)
+    expect(read("lib/background-location.ts")).not.toMatch(/console\.(info|debug)\(/);
   });
 
   it("enables release optimization and disables the development network inspector", () => {

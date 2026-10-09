@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { shouldRestoreBackgroundSupplyReminder } from "../lib/background-supply-recovery";
+import {
+  isSmartSupplyCountdownReached,
+  resolveSmartSupplyCountdownRestore,
+  shouldRestoreBackgroundSupplyReminder,
+} from "../lib/background-supply-recovery";
 
-describe("background supply reminder recovery", () => {
+describe("background supply reminder recovery（倒數制 R43）", () => {
   it("restores a newly persisted background reminder when no foreground modal is pending", () => {
     expect(
       shouldRestoreBackgroundSupplyReminder({
@@ -14,7 +18,7 @@ describe("background supply reminder recovery", () => {
     ).toBe(true);
   });
 
-  it("restores a smart countdown that elapsed while the app was in the background", () => {
+  it("restores a smart reminder whose countdown expired while the app was in the background", () => {
     expect(
       shouldRestoreBackgroundSupplyReminder({
         persistedPending: false,
@@ -29,6 +33,51 @@ describe("background supply reminder recovery", () => {
       shouldRestoreBackgroundSupplyReminder({
         persistedPending: true,
         countdownDue: true,
+        pendingInForeground: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("只有到期時間已過才視為到期，缺值或非法值一律未到期", () => {
+    expect(
+      isSmartSupplyCountdownReached({ dueAtMs: 1_000, nowMs: 999 }),
+    ).toBe(false);
+    expect(
+      isSmartSupplyCountdownReached({ dueAtMs: 1_000, nowMs: 1_000 }),
+    ).toBe(true);
+    expect(
+      isSmartSupplyCountdownReached({ dueAtMs: 1_000, nowMs: 5_000 }),
+    ).toBe(true);
+    expect(isSmartSupplyCountdownReached({ dueAtMs: null, nowMs: 5_000 })).toBe(
+      false,
+    );
+    expect(
+      isSmartSupplyCountdownReached({ dueAtMs: Number.NaN, nowMs: 5_000 }),
+    ).toBe(false);
+    expect(
+      isSmartSupplyCountdownReached({ dueAtMs: 1_000, nowMs: Number.NaN }),
+    ).toBe(false);
+  });
+
+  it("回到前景時只有到期且前景沒有待確認彈窗才恢復", () => {
+    expect(
+      resolveSmartSupplyCountdownRestore({
+        dueAtMs: 1_000,
+        nowMs: 2_000,
+        pendingInForeground: false,
+      }),
+    ).toBe(true);
+    expect(
+      resolveSmartSupplyCountdownRestore({
+        dueAtMs: 3_000,
+        nowMs: 2_000,
+        pendingInForeground: false,
+      }),
+    ).toBe(false);
+    expect(
+      resolveSmartSupplyCountdownRestore({
+        dueAtMs: 1_000,
+        nowMs: 2_000,
         pendingInForeground: true,
       }),
     ).toBe(false);
@@ -100,9 +149,9 @@ describe("background supply reminder recovery", () => {
     expect(feedbackSource).toContain(
       "importance: Notifications.AndroidImportance.MAX",
     );
-    expect(
-      feedbackSource.match(/channelId: "supply"/g)?.length,
-    ).toBeGreaterThanOrEqual(2);
+    // 門檻制下不再有「預約未來時間」的智慧補給通知；Android 高優先級「supply」頻道
+    // 仍由即時通知使用（前景 showSupplyNotification／背景任務達門檻時發出）。
+    expect(feedbackSource).toContain('channelId: "supply"');
     expect(backgroundSource).toContain("foregroundService:");
     expect(backgroundSource).toContain("killServiceOnDestroy: false");
     expect(configSource).toContain('"expo-notifications"');

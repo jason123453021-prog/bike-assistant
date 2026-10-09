@@ -6,14 +6,29 @@ const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
 );
+// R55：`map.tsx` 的樣式表已抽離到 `components/map-styles.ts`。
+const mapStylesSource = readFileSync(
+  resolve(process.cwd(), "components/map-styles.ts"),
+  "utf8",
+);
+// R56：運動選擇器 Modal 已抽離到 `components/sport-picker-modal.tsx`。
+const sportPickerSource = readFileSync(
+  resolve(process.cwd(), "components/sport-picker-modal.tsx"),
+  "utf8",
+);
+// R57：控制按鈕已抽離到 `components/ride-control-buttons.tsx`。
+const controlButtonsSource = readFileSync(
+  resolve(process.cwd(), "components/ride-control-buttons.tsx"),
+  "utf8",
+);
 
 describe("sport picker presentation", () => {
   it("uses the start control's left-side trigger and a searchable bottom picker instead of the dashboard row", () => {
-    expect(mapSource).toContain("styles.preRideControls");
-    expect(mapSource).toContain("styles.sportInlineTrigger");
+    expect(controlButtonsSource).toContain("styles.preRideControls");
+    expect(controlButtonsSource).toContain("styles.sportInlineTrigger");
     expect(mapSource).toContain("sportPickerVisible");
-    expect(mapSource).toContain('t("audit.chooseSport")');
-    expect(mapSource).toContain('t("audit.searchSports")');
+    expect(sportPickerSource).toContain('t("audit.chooseSport")');
+    expect(sportPickerSource).toContain('t("audit.searchSports")');
     expect(mapSource).not.toContain("<View style={styles.sportSelector}>");
   });
 
@@ -23,8 +38,8 @@ describe("sport picker presentation", () => {
       "const dashboardColumnCount = fontScale >= 1.6 ? 2 : 3;",
     );
     expect(mapSource).toContain("paddingBottom: 0");
-    expect(mapSource).toContain("minHeight: 52");
-    expect(mapSource).toContain("marginBottom: 8");
+    expect(mapStylesSource).toContain("minHeight: 52");
+    expect(mapStylesSource).toContain("marginBottom: 8");
   });
 
   it("選擇運動後立即更新狀態、儲存為預設並關閉 Bottom Sheet", () => {
@@ -34,10 +49,8 @@ describe("sport picker presentation", () => {
       "void updateSettings({ defaultSportType: sportType });",
     );
     expect(mapSource).toContain("setSportPickerVisible(false);");
-    expect(mapSource).toContain(
-      "onPress={() => handleSelectSportType(sportType)}",
-    );
-    expect(mapSource).toContain("SPORT_META[state.sportType]");
+    expect(sportPickerSource).toContain("onPress={() => onSelectSport(sportType)}");
+    expect(controlButtonsSource).toContain("SPORT_META[sportType]");
   });
 
   it("完成活動後允許預選下一項運動，但活動中與暫停時維持鎖定", () => {

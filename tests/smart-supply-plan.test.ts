@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createSupplyPlan,
+  createSupplyPlanSignature,
   resolveCarbohydrateHourlyLimit,
 } from "../lib/smart-supply-plan";
 
@@ -18,6 +19,27 @@ const baseInput = {
 };
 
 describe("smart supply plan", () => {
+  it("簽章只反映內容，數值相同時不變、任一欄位變動時改變", () => {
+    const plan = createSupplyPlan({ ...baseInput, mode: "smart" });
+    const sameContent = createSupplyPlan({ ...baseInput, mode: "smart" });
+    expect(createSupplyPlanSignature(sameContent)).toBe(
+      createSupplyPlanSignature(plan),
+    );
+
+    const hotterRide = createSupplyPlan({
+      ...baseInput,
+      mode: "smart",
+      temperatureC: 36,
+      humidityPct: 80,
+      environmentLoad: 0.9,
+      sweatRatePerHour: 1_100,
+    });
+    expect(createSupplyPlanSignature(hotterRide)).not.toBe(
+      createSupplyPlanSignature(plan),
+    );
+    expect(createSupplyPlanSignature(plan)).toContain(plan.source);
+  });
+
   it("keeps user-defined thresholds unchanged when custom mode is selected", () => {
     const plan = createSupplyPlan({ ...baseInput, mode: "custom" });
 
@@ -321,5 +343,55 @@ describe("smart supply plan", () => {
     expect(plan.reason).toContain("安全區間箝制");
     expect(plan.calorieTriggerKcal).toBeGreaterThan(0);
     expect(plan.waterTriggerMl).toBeGreaterThan(0);
+  });
+
+  it("以「上一輪騎乘強度」修正下一輪門檻，且沒有樣本時完全等同原模型", () => {
+    const base = createSupplyPlan({ ...baseInput, mode: "smart" });
+    const climbing = createSupplyPlan({
+      ...baseInput,
+      mode: "smart",
+      roundEffort: {
+        movingSec: 900,
+        averageGradePct: 7.5,
+        averageSpeedKmh: 12,
+        averageIntensityFactor: 0.85,
+        climbRatio: 0.9,
+        descentRatio: 0,
+      },
+    });
+    const descending = createSupplyPlan({
+      ...baseInput,
+      mode: "smart",
+      roundEffort: {
+        movingSec: 900,
+        averageGradePct: -6,
+        averageSpeedKmh: 45,
+        averageIntensityFactor: 0.25,
+        climbRatio: 0,
+        descentRatio: 0.95,
+      },
+    });
+
+    // 上坡（流失更快）→ 下一輪能量門檻更低（較快補能量）；水分單次量變大（與汗率同向的既有模型）。
+    expect(climbing.calorieTriggerKcal).toBeLessThan(base.calorieTriggerKcal);
+    expect(climbing.waterTriggerMl).toBeGreaterThan(base.waterTriggerMl);
+    // 下坡滑行（流失較慢）→ 下一輪能量門檻更高（較慢提醒）；水分單次量變小（小口、更頻繁）。
+    expect(descending.calorieTriggerKcal).toBeGreaterThan(base.calorieTriggerKcal);
+    expect(descending.waterTriggerMl).toBeLessThan(base.waterTriggerMl);
+    for (const plan of [base, climbing, descending]) {
+      expect(plan.calorieTriggerKcal).toBeGreaterThanOrEqual(160);
+      expect(plan.calorieTriggerKcal).toBeLessThanOrEqual(280);
+      expect(plan.waterTriggerMl).toBeGreaterThanOrEqual(100);
+      expect(plan.waterTriggerMl).toBeLessThanOrEqual(250);
+    }
+    // 強度修正必須可解釋：只有真的帶入樣本時才出現回顧說明。
+    expect(climbing.reason).toContain("上一輪強度回顧");
+    expect(descending.reason).toContain("上一輪強度回顧");
+    expect(base.reason).not.toContain("上一輪強度回顧");
+    // 沒有樣本（例如剛開始騎乘）時，門檻與加入強度修正前完全相同。
+    expect(
+      createSupplyPlan({ ...baseInput, mode: "smart", roundEffort: null })
+        .calorieTriggerKcal,
+    ).toBe(base.calorieTriggerKcal);
   });
 });

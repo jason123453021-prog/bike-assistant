@@ -60,8 +60,13 @@ describe("smart supply priority", () => {
     expect(backgroundSource).toContain('kind: "energy-distance"');
     expect(backgroundSource).toContain('kind: "water-time"');
     expect(backgroundSource).toContain('kind: "water-distance"');
-    expect(mapSource).toContain('id: "supply-interval-energy-time"');
-    expect(mapSource).toContain('id: "supply-interval-water-distance"');
+    // R57：補給 Modal 的 props 計算已抽離到 `components/supply-alert-modal.tsx`。
+    const supplyAlertSource = readFileSync(
+      resolve(process.cwd(), "components/supply-alert-modal.tsx"),
+      "utf8",
+    );
+    expect(supplyAlertSource).toContain('id: "supply-interval-energy-time"');
+    expect(supplyAlertSource).toContain('id: "supply-interval-water-distance"');
   });
 
   it("explains independent smart channels and removes threshold editors", () => {

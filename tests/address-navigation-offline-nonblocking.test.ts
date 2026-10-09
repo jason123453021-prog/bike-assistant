@@ -12,8 +12,13 @@ const mapSource = readFileSync(
 describe("地址導航離線回退", () => {
   it("將網路或地理編碼失敗留在同頁提示，不以 Alert 阻斷騎乘畫面", () => {
     expect(mapSource).toContain('setPinAddressNotice("地址搜尋暫時不可用。');
-    expect(mapSource).toContain("styles.pinAddressNotice");
-    expect(mapSource).toContain('accessibilityLiveRegion="polite"');
+    // R57：釘選地址覆蓋層已抽離到 `components/pin-address-overlay.tsx`。
+    const overlaySource = readFileSync(
+      resolve(process.cwd(), "components/pin-address-overlay.tsx"),
+      "utf8",
+    );
+    expect(overlaySource).toContain("styles.pinAddressNotice");
+    expect(overlaySource).toContain('accessibilityLiveRegion="polite"');
     expect(mapSource).not.toContain('Alert.alert("地址搜尋暫時不可用"');
   });
 

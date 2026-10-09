@@ -4,12 +4,15 @@ import { describe, expect, it } from "vitest";
 
 const projectRoot = process.cwd();
 const settingsContextSource = readFileSync(resolve(projectRoot, "lib/settings-context.tsx"), "utf8");
-const settingsScreenSource = readFileSync(resolve(projectRoot, "app/(tabs)/settings.tsx"), "utf8");
+const settingsScreenSource = readFileSync(resolve(projectRoot, "app/(tabs)/settings.tsx"), "utf8").replace(/\r\n/g, "\n");
 const powerSavingSource = readFileSync(resolve(projectRoot, "lib/power-saving/smart-power-saving-system.ts"), "utf8");
 
 describe("reset all settings", () => {
   it("overwrites only the dedicated settings key with cloned defaults", () => {
-    expect(settingsContextSource).toContain("const resetAllSettings = async () =>");
+    // R43：`resetAllSettings` 改以 `useCallback` 包裝（穩定身分，避免 Provider value 每次重建）。
+    expect(settingsContextSource).toContain(
+      "const resetAllSettings = useCallback(async () =>",
+    );
     expect(settingsContextSource).toContain("const next = createDefaultSettings()");
     expect(settingsContextSource).toContain("AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next))");
     expect(settingsContextSource).not.toContain("AsyncStorage.clear()");

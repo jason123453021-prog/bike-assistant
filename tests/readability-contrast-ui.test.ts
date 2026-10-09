@@ -13,9 +13,14 @@ const settingsSource = readFileSync(
 const historySource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/history.tsx"),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
+  "utf8",
+).replace(/\s+/g, " ");
+// R55：`map.tsx` 的樣式表已抽離到 `components/map-styles.ts`。
+const mapStylesSource = readFileSync(
+  resolve(process.cwd(), "components/map-styles.ts"),
   "utf8",
 ).replace(/\s+/g, " ");
 const themeSource = readFileSync(
@@ -34,8 +39,9 @@ const permissionReadinessSource = readFileSync(
   resolve(process.cwd(), "components/ride-permission-readiness.tsx"),
   "utf8",
 );
+// R55：孤兒元件 `custom-supply-item-modal.tsx` 已刪除，改檢查設定頁內嵌的補給品表單。
 const supplyItemModalSource = readFileSync(
-  resolve(process.cwd(), "components/custom-supply-item-modal.tsx"),
+  resolve(process.cwd(), "app/(tabs)/settings.tsx"),
   "utf8",
 );
 const rideSummarySource = readFileSync(
@@ -83,14 +89,16 @@ describe("small-screen readability guardrails", () => {
   });
 
   it("uses high-contrast dark navigation overlays for dashboard labels and progress text", () => {
-    expect(mapSource).toContain('backgroundColor: "rgba(7, 17, 11, 0.97)"');
-    expect(mapSource).toContain(
+    expect(mapStylesSource).toContain(
+      'backgroundColor: "rgba(7, 17, 11, 0.97)"',
+    );
+    expect(mapStylesSource).toContain(
       'sportChoiceLabel: { color: "#FFFFFF", fontSize: 12',
     );
-    expect(mapSource).toContain(
+    expect(mapStylesSource).toContain(
       'weatherItem: { color: "rgba(255,255,255,0.94)", fontSize: 13',
     );
-    expect(mapSource).toContain(
+    expect(mapStylesSource).toContain(
       'navText: { flex: 1, flexShrink: 1, color: "#fff", fontSize: 16',
     );
   });
@@ -116,11 +124,9 @@ describe("small-screen readability guardrails", () => {
   });
 
   it("uses onAccent foregrounds for dynamic primary and accent action surfaces", () => {
-    expect(supplyItemModalSource).toContain(
-      "triggerType === 'time' ? colors.onAccent : colors.foreground",
-    );
-    expect(supplyItemModalSource).toContain(
-      "triggerType === 'distance' ? colors.onAccent : colors.foreground",
+    // R55：設定頁的觸發方式按鈕以 `supplyForm.triggerType === type` 三元式選色。
+    expect(supplyItemModalSource).toMatch(
+      /supplyForm\.triggerType === type[\s\S]*?colors\.onAccent[\s\S]*?colors\.foreground/,
     );
     expect(supplyItemModalSource).toContain("color: colors.onAccent");
     expect(rideSummarySource).toContain("color={colors.onAccent}");
