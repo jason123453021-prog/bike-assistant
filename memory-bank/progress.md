@@ -1,6 +1,17 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R57：1.0.145／10145，2026-10-09，待實機驗收；`map.tsx` 全面抽離完成、測試全綠）
+## 最新完成輪次（R58～R61：1.0.146／10146，2026-10-09，待實機驗收）
+
+- **R58（風險與清理）**：git 還原點（4 commit ＋ `.tmp\bike_assistant-r58-backup.bundle`）；`.tmp\r58-disk-cleanup.cjs` 釋出 **187.9 MB**；`.gitignore` 補 `.expo-export-*/`／`reports/`／`build/`／`pnpm-lock.yaml`；`map.tsx` 移除 12 處未使用 import；修正 3 處 `exhaustive-deps` 真 bug；**全專案 ESLint warnings 60 → 0**。
+- **R59（頁面顯示優化）**：`history.tsx` 整頁改為**單一捲動容器**（修復統計面板被 tab bar 遮住且無法捲動）；入口格 5 格改 **3 欄**；搜尋欄上移；`navigate.tsx` 快速動作並排；`workouts.tsx` 新增「開始此課表」。
+- **R60（課表套用 ＋ ZWIFT 式提示）**：新增 `lib\workout-session.ts`、`components\workout-progress-panel.tsx`；`resolveWorkoutPowerCue`（±10 W 容差）；`speakWorkoutStep`（與導航語音分開）。
+- **R61（摔車偵測接線）**：啟用 R44 死碼 `lib\incident-detection.ts`；新增 `components\incident-alert-banner.tsx`；設定新增 `incidentDetectionEnabled`／`emergencyContactPhone`；加速度計 100 ms 訂閱；`tel:112` 與 `sms:` 救援動作。
+- **i18n**：13 個 `core-ui.*.json` 各新增 `workouts` 9 鍵、`incident` 8 鍵、`settingsDetail` 5 鍵。
+- **新增測試**：`workout-session`（8）、`workout-progress-panel`（10）、`incident-detection-ui`（7）＝ 25 tests。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **210 passed (210)**、**1088 passed (1088)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.146.cmd`（`BUILD SUCCESSFUL in 6m 38s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,527,892 bytes**／`6cc7edf5ed832386`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`KEPT_OK=1`／`STILL_REMOVED_OK=1`。
+
+## 前次完成輪次（R57：1.0.145／10145，2026-10-09）
 
 - 主題：**`map.tsx` 全面抽離（剩餘所有可抽離區塊）**（無新增使用者可見字串）。
 - **純函式**：`haversine` → 既有 `lib/power-calc.ts` 的 `haversineDistance`（7 處；勿重複定義）；`windIntensityI18nKey` → `lib/weather-service.ts`。

@@ -1,6 +1,74 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-09（**R57 → 1.0.145／10145 已建置交付，實機驗收待使用者；`map.tsx` 全面抽離（減少 444 行）、測試全綠 207 檔／1063 tests**）
+- 更新時間：2026-10-09（**R58～R61 → 1.0.146／10146 已建置交付，實機驗收待使用者；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests**）
+
+## DONE（R58～R61：風險清理 ＋ 頁面優化 ＋ 課表套用 ＋ 摔車偵測）
+
+### R58：風險與清理
+
+| 項目 | 證據 |
+| --- | --- |
+| git 還原點 | 4 個 commit（`d593c13` 設定／`9478716` 原始碼／`474bf43` 測試／`2781164` R58）＋ `.tmp/bike_assistant-r58-backup.bundle`（51.9 MB） |
+| 磁碟清理 | `.tmp/r58-disk-cleanup.cjs` → **釋出 187.9 MB**（`.expo-export-*` ×5、`dist`、舊 APK 備份 ×3、舊 log ×14） |
+| `.gitignore` | 新增 `.expo-export-*/`、`reports/`、`build/`、`pnpm-lock.yaml` |
+| `map.tsx` 未使用 import | 移除 12 處（`Modal`／`StyleSheet`／`Svg`／`Circle`／`formatNavigationDataFreshness`／`SCREEN_W`／`Pressable`／`TextInput`／`LiveClockText`／`StartRideButton`／`Image`／`useRideLiveReadings`／`getAbsoluteWindLabel`／`getWindIntensity`／`IconSymbol`／`SupplyModal`／`SimplifiedNavOverlay`／`weatherWindIntensity`） |
+| `exhaustive-deps` 真 bug | 修正 3 處（`handlePinStartNavigation` 補 `startPinnedNavigationRoute`；`handleRecoveryResume` 補 `dispatch`／`requestBackgroundLocationDisclosure`；`handleRecoveryDiscard` 補 `clearSnapshot`） |
+| 其他清理 | 死碼變數（`intFactor`／`hasReliableMovement`／`smartWaterTriggerMl`／`GpxPoint`）、`array-type` 與 `import/no-duplicates` 自動修正、刻意 `require` 加 `eslint-disable` 註解、`theme.ts` 改 named import |
+| Lint | `npx eslint .` → **0 errors 0 warnings**（原 60 warnings） |
+
+### R59：頁面顯示優化（需求 1、2）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求 2：統計面板截斷修復** | `app/(tabs)/history.tsx` 整頁改為**單一捲動容器**（`FlatList` ＋ `ListHeaderComponent` ＋ `ListEmptyComponent`）；`emptyState` 由 `flex:1` 改 `paddingVertical:48` |
+| 需求 1：入口格 | 5 格由 2 欄（2+2+1）改 **3 欄**（3+2，`flexBasis:"31%"`、`justifyContent:"center"`） |
+| 需求 1：搜尋欄 | 搜尋欄與運動篩選**上移至入口格之前**（常用功能優先） |
+| 需求 1：`navigate.tsx` | 「路線建立」＋「匯入 GPX」兩張滿版大卡片合併為並排「快速動作」區（`minHeight:112`）；RTL 鏡像改由「開始導航」按鈕 `flexDirection` 負責 |
+| 需求 3 前置：`workouts.tsx` | 新增「開始此課表」按鈕（寫入工作階段並導向地圖頁） |
+| 守衛同步 | `tests/i18n-rtl-layout-resilience.test.ts` RTL 斷言改新契約 |
+
+### R60：課表套用 ＋ ZWIFT 式提示（需求 3）
+
+| 項目 | 證據 |
+| --- | --- |
+| 新增模組 | `lib/workout-session.ts`（`loadActiveWorkout`／`saveActiveWorkout`／`clearActiveWorkout`；壞資料一律回 `null` 不拋錯） |
+| 新增元件 | `components/workout-progress-panel.tsx`（`React.memo` 葉節點，**自行訂閱 `useRideLiveReadings()`**，無 `setInterval`） |
+| 純函式 | `lib/workout-builder.ts` 新增 `resolveWorkoutPowerCue` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`（低於下限−10 W → `speed-up`；高於上限＋10 W → `slow-down`；區間內 → `on-target` 靜默） |
+| 語音 | `lib/feedback-service.ts` 新增 `speakWorkoutStep`（**刻意與 `speakNavigationGuidance` 分開**，避免觸發 `map-heading-stability-ui` 守衛） |
+| 整合 | `map.tsx` 載入課表工作階段並渲染面板；`finalizeStopRide` 清除工作階段 |
+| i18n | 13 個 `core-ui.*.json` 各新增 9 鍵（`progressStep`／`remainingLabel`／`targetLabel`／`cueOnTarget`／`cueSpeedUp`／`cueSlowDown`／`cueUnknown`／`complete`／`voiceStepChange`） |
+| 測試 | 新增 `tests/workout-session.test.ts`（8）、`tests/workout-progress-panel.test.ts`（10） |
+
+### R61：摔車偵測 UI 接線（啟用 R44 遺留死碼）
+
+| 項目 | 證據 |
+| --- | --- |
+| 背景 | `lib/incident-detection.ts`（R44 建立）自始**無任何消費者**，屬死碼；本輪接進實際騎乘流程 |
+| 新增元件 | `components/incident-alert-banner.tsx`（`React.memo` 純呈現，無計時器；`accessibilityRole="alert"`） |
+| 設定 | `lib/settings-context.tsx` 新增 `incidentDetectionEnabled`（舊資料預設開啟）與 `emergencyContactPhone`（僅存本機，trim 上限 32 字元） |
+| 整合 | `map.tsx` 加速度計 **100 ms** 訂閱餵入 `updateIncidentDetector`（與自動暫停的 500 ms 分開：撞擊尖峰 < 100 ms）；`confirming` 階段每秒節拍；救援動作 `Linking.openURL("tel:112")` 與 `sms:<phone>?body=...`（iOS 用 `&`）；`alert` 階段震動 |
+| 設定頁 | `settings.tsx` 新增「摔車偵測」區塊（開關 ＋ `phone-pad` 電話輸入） |
+| i18n | 13 個 `core-ui.*.json` 各新增 `incident` 8 鍵與 `settingsDetail` 5 鍵 |
+| 測試 | 新增 `tests/incident-detection-ui.test.ts`（7） |
+| 補給品類別 UI | R54 遺留待辦：**R55 已補**（`forms.supplyItem.reminderCategory`），本輪確認無缺口 |
+
+### 交付（1.0.146／10146）
+
+| 項目 | 證據 |
+| --- | --- |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 210 passed (210)**、**Tests 1088 passed (1088)** ＝ **0 failed**（R57 為 207／1063） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.146 / 10146** |
+| 建置 | `.tmp/build-apk-1.0.146.cmd`：`BUILD SUCCESSFUL in 6m 38s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.146.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.146-recheck.cmd` → `BUILD SUCCESSFUL in 12m 22s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,527,892 bytes**、SHA-256[:16] `6cc7edf5ed832386`、mtime `2026-10-09T20:52:46Z`；備份 `.tmp/app-release-1.0.146-arm.apk`（`.tmp/r62-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10146'`／`versionName='1.0.146'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.146 10146` → 先刪除舊版 `bike_assistant-1.0.145-10145-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r62-delivery-check.cjs` → 三份皆 `6cc7edf5ed832386`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.146：①紀錄頁整頁可捲動（統計面板不再被 tab bar 遮住）②入口格 3 欄 ③搜尋欄位置 ④導航頁快速動作並排 ⑤課表「開始此課表」→ 騎乘中顯示步驟／剩餘／目標功率與語音 ⑥設定頁「摔車偵測」開關與緊急聯絡人 |
 
 ## DONE（R57：`map.tsx` 全面抽離）
 

@@ -1,5 +1,15 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R60／R61 契約（1.0.146）
+
+- **課表執行**：`lib\workout-session.ts`（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`；`loadActiveWorkout()` 對壞資料回 `null` 不拋錯）；`components\workout-progress-panel.tsx` 是葉節點（`React.memo`、自行訂閱 `useRideLiveReadings()`、無 `setInterval`）；功率提示純函式 `resolveWorkoutPowerCue` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`（低於下限−10 W → `speed-up`；高於上限＋10 W → `slow-down`；區間內 → `on-target` 靜默）。
+- **課表語音必須用 `speakWorkoutStep`**，**不可用 `speakNavigationGuidance`**（`tests\map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音）。
+- **`lib\` 內一律用相對路徑 import**（`./release-safe-log`），**不可用 `@/`**：`vitest.config.ts` 沒有 alias 設定，只有 `import type` 會被型別抹除而不報錯。
+- **摔車偵測**：純邏輯在 `lib\incident-detection.ts`（`idle → impact → confirming → alert`，零 I/O）；加速度計訂閱**必須與自動暫停分開**（自動暫停 500 ms、摔車偵測 **100 ms**，撞擊尖峰 < 100 ms）；`confirming` 階段需每秒節拍；救援動作走 `Linking`（`tel:112` 與 `sms:<phone>?body=...`，iOS 用 `&`）；`components\incident-alert-banner.tsx` 是純呈現（`React.memo`、無計時器、`accessibilityRole="alert"`）；設定欄位 `incidentDetectionEnabled`（舊資料預設開啟）與 `emergencyContactPhone`（僅存本機，trim 上限 32 字元）；樣式 `styles.incidentBannerWrap` 在 `components\map-styles.ts`（`zIndex: 210`）。
+- **紀錄頁版面**：`app\(tabs)\history.tsx` 是**單一捲動容器**（`FlatList` ＋ `ListHeaderComponent` ＋ `ListEmptyComponent`）；**不要把 header 內容移回 FlatList 之外**（會重現「統計面板被 tab bar 遮住且無法捲動」）；`emptyState` 必須用 `paddingVertical`（不可用 `flex:1`）；入口格 3 欄（`flexBasis:"31%"`）；搜尋欄在入口格之前。
+- **`navigate.tsx` 快速動作區**（`quickActions`／`quickAction`，`minHeight:112`）合併「路線建立」與「匯入 GPX」；RTL 鏡像由「開始導航」按鈕 `flexDirection: isRTL ? "row-reverse" : "row"` 負責（`tests\i18n-rtl-layout-resilience.test.ts` 已同步）。
+- **未實作（需後端或原生模組）**：BLE 感測器（需 `expo prebuild`）、團騎即時位置與車對車訊息（需 relay 伺服器）、Google Play Console 上傳／送審（需使用者本人帳號）。
+
 ## R55／R56／R57 `map.tsx` 抽離契約（1.0.143～1.0.145）
 
 - **樣式表已抽離到 `components\map-styles.ts`**（`export const styles`，880 行，自行取得 `SCREEN_W`，不依賴主題 `colors`）。新增 `map.tsx` 樣式請寫在該檔。

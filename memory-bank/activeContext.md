@@ -1,6 +1,19 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R57：1.0.145／10145 已建置交付，待使用者實機驗收；`map.tsx` 全面抽離（減少 444 行）、測試全綠 207 檔／1063 tests）
+## 最新狀態（R58～R61：1.0.146／10146 已建置交付，待使用者實機驗收；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests）
+
+- **R58（風險與清理）**：git 還原點（4 commit ＋ `.tmp\bike_assistant-r58-backup.bundle`）；`.tmp\r58-disk-cleanup.cjs` 釋出 **187.9 MB**；`.gitignore` 補 `.expo-export-*/`／`reports/`／`build/`／`pnpm-lock.yaml`；`map.tsx` 移除 12 處未使用 import；修正 3 處 `exhaustive-deps` 真 bug（`handlePinStartNavigation`／`handleRecoveryResume`／`handleRecoveryDiscard`）；**全專案 ESLint warnings 60 → 0**。
+- **R59（頁面顯示優化）**：`app\(tabs)\history.tsx` 整頁改為**單一捲動容器**（`FlatList` ＋ `ListHeaderComponent` ＋ `ListEmptyComponent`），修復「統計面板展開時被 tab bar 遮住且無法捲動」；`emptyState` 由 `flex:1` 改 `paddingVertical:48`；入口格 5 格由 2 欄改 **3 欄**；搜尋欄與運動篩選**上移**；`navigate.tsx` 的「路線建立」＋「匯入 GPX」合併為並排「快速動作」區（RTL 鏡像改由「開始導航」按鈕 `flexDirection` 負責）；`workouts.tsx` 新增「開始此課表」按鈕。
+- **R60（課表套用 ＋ ZWIFT 式提示）**：新增 `lib\workout-session.ts`、`components\workout-progress-panel.tsx`（`React.memo` 葉節點，自行訂閱 `useRideLiveReadings()`，無 `setInterval`）；`lib\workout-builder.ts` 新增 `resolveWorkoutPowerCue` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`；`lib\feedback-service.ts` 新增 `speakWorkoutStep`（**刻意與 `speakNavigationGuidance` 分開**）；`map.tsx` 載入課表工作階段並渲染面板、`finalizeStopRide` 清除工作階段。
+- **R61（摔車偵測接線）**：啟用 R44 遺留死碼 `lib\incident-detection.ts`；新增 `components\incident-alert-banner.tsx`（`React.memo` 純呈現、無計時器、`accessibilityRole="alert"`）；`lib\settings-context.tsx` 新增 `incidentDetectionEnabled`（舊資料預設開啟）與 `emergencyContactPhone`（僅存本機，trim 上限 32 字元）；`map.tsx` 加速度計 **100 ms** 訂閱餵入 `updateIncidentDetector`（與自動暫停的 500 ms 分開）、`confirming` 階段每秒節拍、救援動作 `Linking.openURL("tel:112")` 與 `sms:<phone>?body=...`（iOS 用 `&`）、`alert` 階段震動；`settings.tsx` 新增「摔車偵測」區塊；`components\map-styles.ts` 新增 `incidentBannerWrap`。
+- **i18n**：13 個 `lib\i18n\locales\core-ui.*.json` 各新增 `workouts` 9 鍵、`incident` 8 鍵、`settingsDetail` 5 鍵。
+- **新增測試**：`tests\workout-session.test.ts`（8）、`tests\workout-progress-panel.test.ts`（10）、`tests\incident-detection-ui.test.ts`（7）＝ 25 tests；更新 `tests\i18n-rtl-layout-resilience.test.ts`。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **210 passed (210)**、**1088 passed (1088)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.146.cmd`（`BUILD SUCCESSFUL in 6m 38s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,527,892 bytes**／`6cc7edf5ed832386`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`KEPT_OK=1`／`STILL_REMOVED_OK=1`。
+- **本輪踩到的兩個坑**：①`lib\` 內不可用 `@/` alias import（`vitest.config.ts` 無 alias，只有 `import type` 會被抹除而不報錯）②i18n 文字插入腳本必須補尾逗號（原鍵為該物件最後一鍵時 `comma` 為空）。
+- **未實作（需後端或原生模組）**：BLE 感測器（需 `expo prebuild`）、團騎即時位置與車對車訊息（需 relay 伺服器）、Google Play Console 上傳／送審（需使用者本人帳號）。
+
+## R57 狀態（1.0.145／10145；`map.tsx` 全面抽離（減少 444 行）、測試全綠 207 檔／1063 tests）
 
 - 主題：**`map.tsx` 全面抽離（剩餘所有可抽離區塊）**（無新增使用者可見字串；App 行為與 1.0.144 一致）。
 - **純函式搬移**：`haversine` → 改用**既有** `lib/power-calc.ts` 的 `haversineDistance`（7 處呼叫；**勿重複定義**）；`windIntensityI18nKey` → `lib/weather-service.ts`。

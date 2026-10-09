@@ -1,5 +1,45 @@
 # 系統架構與專案樣式（bike_assistant）
 
+## 課表執行契約（R60，1.0.146）
+
+- **課表工作階段持久化在 `lib/workout-session.ts`**（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`）。
+  - `loadActiveWorkout()` 對壞資料（非 JSON／缺 `workout`／無有效步驟）一律回 `null`，**不拋錯**。
+  - `saveActiveWorkout()` 覆寫既有值（同一時間只有一個課表）；`clearActiveWorkout()` 於騎乘結束呼叫。
+- **`components/workout-progress-panel.tsx` 是葉節點**：`React.memo`、**自行訂閱 `useRideLiveReadings()`**、**無 `setInterval`**。主畫面只傳 `workout`／`ftpW`／`ttsEnabled`。
+- **功率提示純函式在 `lib/workout-builder.ts`**：`resolveWorkoutPowerCue(currentPowerW, targetPowerW)` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`。
+  - 低於下限 − 10 W → `speed-up`；高於上限 ＋ 10 W → `slow-down`；區間內 → `on-target`（畫面靜默、不播報）；無目標／無效功率 → `unknown`。
+- **課表語音必須用 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**：`tests/map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音。
+- **`lib/` 內一律用相對路徑 import**（`./release-safe-log`、`./workout-builder`），**不可用 `@/`**：`vitest.config.ts` 沒有 alias 設定，只有 `import type` 會被型別抹除而不報錯。
+
+## 摔車偵測契約（R61，1.0.146）
+
+- **純邏輯在 `lib/incident-detection.ts`**（狀態機 `idle → impact → confirming → alert`，零 I/O）。
+- **加速度計訂閱必須與自動暫停分開**：
+  - 自動暫停用 **500 ms**（只需「是否靜止」）。
+  - 摔車偵測用 **100 ms**（撞擊尖峰 < 100 ms，500 ms 取樣會漏掉）。
+  - 兩者都只在 `mapRideActive` 時建立；摔車偵測另需 `settings.incidentDetectionEnabled`。
+- **`confirming` 階段需要每秒節拍**：狀態機由樣本推進，但倒數與逾時轉換（`confirming → alert`）在無新樣本時仍需前進。
+- **救援動作走 `Linking`**：`tel:112`（GSM 通用緊急號碼）與 `sms:<phone>?body=...`（iOS 用 `&`）；失敗一律 `reportRecoverableIssue`。
+- **`components/incident-alert-banner.tsx` 是純呈現**：`React.memo`、**無計時器**、`accessibilityRole="alert"`；倒數秒數由父層傳入。
+- **設定欄位**：`incidentDetectionEnabled`（舊資料預設開啟，只有明確 `false` 才關閉）、`emergencyContactPhone`（僅存本機，trim 上限 32 字元）。
+- **樣式 `styles.incidentBannerWrap` 在 `components/map-styles.ts`**（`zIndex: 210`，高於崩潰恢復橫幅的 200）。
+
+## 紀錄頁版面契約（R59，1.0.146）
+
+- **`app/(tabs)/history.tsx` 是單一捲動容器**：`FlatList` ＋ `ListHeaderComponent`（`listHeader` 變數，含標題列／搜尋欄／運動篩選／入口格／統計面板）＋ `ListEmptyComponent`。
+  - ⚠️ **不要把 header 內容移回 FlatList 之外**：原本的寫法讓統計面板展開時日曆下方被 tab bar 遮住且無法捲動（使用者回報的截斷問題）。
+  - `emptyState` 必須用 `paddingVertical`（**不可用 `flex:1`**，在 FlatList 內不會撐開）。
+- **入口格為 3 欄**（`entryGrid` ＋ `entryTile`，`flexBasis:"31%"`、`minHeight:44`）；5 個入口排成 3+2。
+- **搜尋欄與運動篩選在入口格之前**（常用功能優先）。
+- **`app/(tabs)/navigate.tsx` 的「快速動作」區**（`quickActions`／`quickAction`，`minHeight:112`）合併了「路線建立」與「匯入 GPX」。
+  - ⚠️ RTL 鏡像由「開始導航」按鈕的 `flexDirection: isRTL ? "row-reverse" : "row"` 負責（原 chevron 已移除）；`tests/i18n-rtl-layout-resilience.test.ts` 已同步此契約。
+
+## 未實作項目（需後端或原生模組）
+
+- **BLE 感測器**（心率／踏頻／功率計）：需 `expo prebuild`（會刪除 `android/`，須還原 `local.properties`／`release.keystore`／signingConfigs），風險高，尚未執行。
+- **團騎即時位置與車對車訊息**：`lib/group-ride.ts` 已提供資料模型與 `GroupRideTransport` 介面，但需 relay 伺服器才能實際運作。
+- **Google Play Console 上傳／內容分級／送審**：需使用者本人帳號操作；Agent 僅能產出 AAB。
+
 ## `map.tsx` 抽離契約（R55／R56／R57，1.0.143～1.0.145）
 
 - **樣式表已抽離到 `components/map-styles.ts`**（`export const styles`，880 行）。該檔自行以 `Dimensions.get("window")` 取得 `SCREEN_W`，**不依賴主題 `colors`**（全部為靜態樣式）。

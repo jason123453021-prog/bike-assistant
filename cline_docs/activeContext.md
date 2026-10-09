@@ -1,8 +1,70 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-09（**R57 → 1.0.145／10145 已建置及交付，待使用者實機驗收；`map.tsx` 全面抽離（6,513 → 6,069 行，減少 444 行）、測試全綠 207 檔／1063 tests、tsc 0 錯、ESLint 0 errors**）
+- 更新時間：2026-10-09（**R58～R61 → 1.0.146／10146 已建置及交付，待使用者實機驗收；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests、tsc 0 錯**）
 
-## R57 最新狀態（`map.tsx` 全面抽離）
+## R58～R61 最新狀態
+
+### R58：風險與清理
+
+- **git 還原點**：4 個 commit（`d593c13` 設定／`9478716` 原始碼／`474bf43` 測試／`2781164` R58）＋ `.tmp/bike_assistant-r58-backup.bundle`（51.9 MB）。
+- **磁碟清理**：`.tmp/r58-disk-cleanup.cjs` → 釋出 **187.9 MB**。
+- **`.gitignore`**：新增 `.expo-export-*/`、`reports/`、`build/`、`pnpm-lock.yaml`。
+- **`map.tsx` 未使用 import**：移除 12 處（R57 抽離遺留）。
+- **`exhaustive-deps` 真 bug 3 處**（已修）：
+  - `handlePinStartNavigation` 缺 `startPinnedNavigationRoute`
+  - `handleRecoveryResume` 缺 `dispatch`、`requestBackgroundLocationDisclosure`
+  - `handleRecoveryDiscard` 缺 `clearSnapshot`
+- **Lint**：`npx eslint .` → **0 errors 0 warnings**（原 60 warnings）。
+
+### R59：頁面顯示優化（需求 1、2）
+
+- **需求 2（統計面板截斷）**：`app/(tabs)/history.tsx` 整頁改為**單一捲動容器**。
+  - 原本標題列／入口／統計面板／搜尋欄位於**不可捲動**的 header 內 → 統計面板展開時日曆下方被 tab bar 遮住且無法捲動。
+  - 改以 `FlatList` ＋ `ListHeaderComponent`（`listHeader` 變數）＋ `ListEmptyComponent`。
+  - `emptyState` 由 `flex:1` 改 `paddingVertical:48`（在 FlatList 內才正確顯示）。
+- **需求 1**：入口格 5 格由 2 欄（2+2+1）改 **3 欄**（`flexBasis:"31%"`）；搜尋欄與運動篩選**上移**至入口格之前。
+- **`navigate.tsx`**：「路線建立」＋「匯入 GPX」合併為並排「快速動作」區（`quickActions`／`quickAction`，`minHeight:112`）。
+  - ⚠️ RTL 鏡像改由「開始導航」按鈕的 `flexDirection: isRTL ? "row-reverse" : "row"` 負責（原 chevron 已移除）；`tests/i18n-rtl-layout-resilience.test.ts` 已同步。
+- **`workouts.tsx`**：新增「開始此課表」按鈕（`saveActiveWorkout` → `router.push("/map")`）。
+
+### R60：課表套用 ＋ ZWIFT 式提示（需求 3）
+
+- `lib/workout-session.ts`（新增）：`loadActiveWorkout`／`saveActiveWorkout`／`clearActiveWorkout`。
+  - ⚠️ **`lib/` 內一律用相對路徑 import**（`./release-safe-log`），不可用 `@/`（vitest 無 alias，只有 `import type` 會被抹除）。
+- `components/workout-progress-panel.tsx`（新增）：`React.memo` 葉節點，**自行訂閱 `useRideLiveReadings()`**，**無 `setInterval`**。
+- `lib/workout-builder.ts`：新增 `resolveWorkoutPowerCue` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`。
+- `lib/feedback-service.ts`：新增 `speakWorkoutStep`。
+  - ⚠️ **必須與 `speakNavigationGuidance` 分開**：`tests/map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音。
+- `map.tsx`：載入課表工作階段並渲染面板；`finalizeStopRide` 清除工作階段。
+
+### R61：摔車偵測 UI 接線
+
+- **背景**：`lib/incident-detection.ts`（R44 建立）自始**無任何消費者**，屬死碼；本輪接進實際騎乘流程。
+- `components/incident-alert-banner.tsx`（新增）：`React.memo` 純呈現，**無計時器**，`accessibilityRole="alert"`。
+- `lib/settings-context.tsx`：新增 `incidentDetectionEnabled`（舊資料預設開啟）與 `emergencyContactPhone`（僅存本機，trim 上限 32 字元）。
+- `map.tsx`：
+  - 加速度計 **100 ms** 訂閱餵入 `updateIncidentDetector`。
+    - ⚠️ **與自動暫停的 500 ms 訂閱分開**：撞擊尖峰 < 100 ms，500 ms 取樣會漏掉。
+  - `confirming` 階段每秒節拍（讓倒數與逾時轉換在無新樣本時仍前進）。
+  - 救援動作：`Linking.openURL("tel:112")`（GSM 通用緊急號碼）與 `sms:<phone>?body=...`（iOS 用 `&`）；失敗一律 `reportRecoverableIssue`。
+  - `alert` 階段震動（尊重 `settings.vibrationEnabled`）。
+  - 樣式 `styles.incidentBannerWrap` 置於 `components/map-styles.ts`。
+- `settings.tsx`：新增「摔車偵測」區塊（開關 ＋ `phone-pad` 電話輸入）。
+- **補給品類別 UI**：R54 遺留待辦，**R55 已補**（`forms.supplyItem.reminderCategory`），本輪確認無缺口。
+
+### 交付（1.0.146／10146）
+
+- 建置：`.tmp/build-apk-1.0.146.cmd` → `BUILD SUCCESSFUL in 6m 38s`／`GRADLE_EXIT=0`。
+- 凍結複核：`.tmp/build-apk-1.0.146-recheck.cmd` → `BUILD SUCCESSFUL in 12m 22s`，三關鍵任務全 `UP-TO-DATE`。
+- APK：**54,527,892 bytes**、SHA-256[:16] `6cc7edf5ed832386`；桌面交付 `bike_assistant-1.0.146-10146-arm-release.apk`（`COPY OK`）。
+- 交付一致性：`.tmp/r62-delivery-check.cjs` → `DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- BG-4 防護：`.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+
+### 待實機驗收（1.0.146）
+
+①紀錄頁整頁可捲動（統計面板不再被 tab bar 遮住）②入口格 3 欄 ③搜尋欄位置 ④導航頁快速動作並排 ⑤課表「開始此課表」→ 騎乘中顯示步驟／剩餘／目標功率與語音 ⑥設定頁「摔車偵測」開關與緊急聯絡人。
+
+## R57 狀態（`map.tsx` 全面抽離）
 
 - 需求來源：使用者要求「一次抽完，不只這三個，把建議的全部剩餘可抽離區塊一起做完」。
 - **本輪性質：重構**（無新增使用者可見字串；App 行為與 1.0.144 一致）。
