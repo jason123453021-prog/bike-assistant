@@ -1,6 +1,7 @@
 import { Encoder, Profile } from "@garmin/fitsdk";
 import type { LocationPoint, RideRecord } from "./ride-context";
 import { createLocalizedExportFilename } from "./i18n/export-localization";
+import { clampHaversineTerm } from "./geo-distance";
 
 function safeDate(timestamp: number, fallback: number): Date {
   const value = Number.isFinite(timestamp) && timestamp > 0 ? timestamp : fallback;
@@ -50,7 +51,9 @@ export function createFitBytes(record: RideRecord): Uint8Array | null {
       const latitude = previous.latitude * Math.PI / 180;
       const nextLatitude = point.latitude * Math.PI / 180;
       const haversine = Math.sin(latRadians / 2) ** 2 + Math.cos(latitude) * Math.cos(nextLatitude) * Math.sin(lonRadians / 2) ** 2;
-      distanceM += 2 * 6_371_000 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+      // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - haversine) 得到 NaN。
+      const term = clampHaversineTerm(haversine);
+      distanceM += 2 * 6_371_000 * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
     }
     const fields: Record<string, unknown> = {
       timestamp: safeDate(point.timestamp, startTime.getTime() + index * 1_000),

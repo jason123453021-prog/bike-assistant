@@ -1,3 +1,5 @@
+import { maxOf } from "./numeric-aggregate";
+
 export type PersonalBestMetric = "distance" | "ascent" | "averageSpeed";
 
 export interface PersonalBest {
@@ -59,7 +61,7 @@ export function calculatePersonalBests(
     const currentValue = definition.valueOf(currentRide);
     const eligibleHistory = historicalRides.filter(definition.minimum);
     const previousValue = eligibleHistory.length
-      ? Math.max(...eligibleHistory.map(definition.valueOf))
+      ? maxOf(eligibleHistory.map(definition.valueOf))
       : undefined;
 
     if (previousValue !== undefined && currentValue <= previousValue) return [];

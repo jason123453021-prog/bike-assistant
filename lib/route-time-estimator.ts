@@ -35,7 +35,9 @@ function solveSpeedForPower(
 ): number {
   let low = 1.4;
   let high = gradePct < -2 ? 15.5 : 13.5;
-  for (let i = 0; i < 22; i += 1) {
+  // 14 次二分（區間 14.1 m/s）精度已達 0.001 m/s，遠小於坡度與風阻本身的誤差；
+  // 原本 22 次對每段路線都是純浪費（路線時間估算會逐段呼叫本函式）。
+  for (let i = 0; i < 14; i += 1) {
     const middle = (low + high) / 2;
     const required = calculatePower({
       speedMs: middle,
@@ -74,6 +76,9 @@ export function estimateRouteCompletionTime(input: {
 
   let movingSeconds = 0;
   let weightedHeadwindMs = 0;
+  // 迴圈會跳過 <1 m 與 >5 km 的異常區段，因此平均逆風必須以「實際計入的距離」為分母，
+  // 不能沿用 route.totalDistance（兩者不一致時會系統性低估平均逆風）。
+  let countedDistanceM = 0;
   for (let index = 1; index < route.points.length; index += 1) {
     const previous = route.points[index - 1];
     const point = route.points[index];
@@ -91,6 +96,7 @@ export function estimateRouteCompletionTime(input: {
     const speedMs = solveSpeedForPower(targetPowerW, gradePct, riderWeightKg, bikeWeightKg, airDensityKgM3, headwindMs);
     movingSeconds += distanceM / speedMs;
     weightedHeadwindMs += headwindMs * distanceM;
+    countedDistanceM += distanceM;
   }
 
   const estimatedDurationSeconds = Math.max(60, Math.round(movingSeconds || route.estimatedDuration));
@@ -104,7 +110,7 @@ export function estimateRouteCompletionTime(input: {
     movingAverageKmh: Number(((route.totalDistance / estimatedDurationSeconds) * 3.6).toFixed(1)),
     targetPowerW,
     intensityFactor,
-    averageHeadwindMs: route.totalDistance > 0 ? weightedHeadwindMs / route.totalDistance : 0,
+    averageHeadwindMs: countedDistanceM > 0 ? weightedHeadwindMs / countedDistanceM : 0,
     confidence,
     factors: [
       `App 自動 FTP ${Math.round(input.ftpW)} W`,

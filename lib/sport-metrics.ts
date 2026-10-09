@@ -81,7 +81,7 @@ export function formatPaceFromKmh(speedKmh: number): string {
   return `${String(minutes).padStart(2, "0")}'${String(seconds).padStart(2, "0")}\"`;
 }
 
-/** 取最近十秒（最少五秒）的速度樣本平均，避免 GPS 飄移造成配速跳動。 */
+/** 取最近 8 秒（最少 5 秒）的速度樣本平均，避免 GPS 飄移造成配速跳動。 */
 export function smoothSpeedKmh(samples: SpeedSample[], windowSec = 8): number {
   if (!samples.length) return 0;
   const latest = samples[samples.length - 1].timestamp;
@@ -169,7 +169,11 @@ export function buildSportDashboardMetrics(params: {
   vamMPerHour?: number;
 }, translate?: SportMetricTranslator): SportDashboardMetric[] {
   const distance = (Math.max(0, params.distanceM) / 1000).toFixed(2);
-  const elapsed = `${Math.floor(params.elapsedSec / 3600).toString().padStart(2, "0")}:${Math.floor((params.elapsedSec % 3600) / 60).toString().padStart(2, "0")}`;
+  // R41：elapsedSec 可能是 NaN（尚未取得樣本或壞資料），直接運算會顯示「NaN:NaN」。
+  const safeElapsedSec = Number.isFinite(params.elapsedSec)
+    ? Math.max(0, params.elapsedSec)
+    : 0;
+  const elapsed = `${Math.floor(safeElapsedSec / 3600).toString().padStart(2, "0")}:${Math.floor((safeElapsedSec % 3600) / 60).toString().padStart(2, "0")}`;
   if (params.sportType === "running") {
     return [
       { label: metricLabel(translate, "dashboard.currentPace", "當前配速"), value: formatPaceFromKmh(params.speedKmh), unit: "/km" },

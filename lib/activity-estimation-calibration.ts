@@ -14,6 +14,9 @@ const clamp = (value: number, minimum: number, maximum: number) => Math.max(mini
 /**
  * 僅以使用者自行填寫的 RPE 與裝置內歷史騎乘資料進行保守校正。
  * 沒有心率／踏頻器時，此校正只調整生理強度趨勢，不會宣稱為量測校準。
+ *
+ * @internal 目前無呼叫端；依 `systemPatterns.md` 第 3 條「門面移除、底層保留」保留，
+ * 供未來在活動詳情頁顯示估算信心度時重用。
  */
 export function deriveLocalEstimationCalibration(records: RideRecord[], fallbackFtpW: number): LocalEstimationCalibration {
   const samples = records.filter((record) => (

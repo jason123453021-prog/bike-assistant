@@ -16,6 +16,7 @@
  */
 
 import React, {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -27,10 +28,12 @@ import {
   Animated,
   AppState,
   Dimensions,
+  InteractionManager,
   Modal,
   PanResponder,
   Platform,
   Pressable,
+  Linking,
   StyleSheet,
   Text,
   TextInput,
@@ -43,6 +46,11 @@ import LeafletMapView, {
   type LeafletMapHandle,
   type NavigationRouteOverlay,
 } from "@/components/leaflet-map";
+import { LiveClockText } from "@/components/live-clock-text";
+import { RideInsightPanel } from "@/components/ride-insight-panel";
+import { RideDashboardPanel } from "@/components/ride-dashboard-panel";
+import { SupplyProgressPanel } from "@/components/supply-progress-panel";
+import { StartRideButton } from "@/components/start-ride-button";
 import * as Location from "expo-location";
 import * as Battery from "expo-battery";
 import { Accelerometer } from "expo-sensors";
@@ -55,14 +63,11 @@ import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
-import { useRide } from "@/lib/ride-context";
+import { useRide, useRideLiveReadings } from "@/lib/ride-context";
 import {
-  buildSportDashboardMetrics,
-  calculateGapPaceSecPerKm,
   calculateVamMPerHour,
   estimateSportCalories,
   getSportTrackingPolicy,
-  smoothSpeedKmh,
   SPORT_META,
   type SportType,
 } from "@/lib/sport-metrics";
@@ -87,10 +92,11 @@ import {
   vibrateWarning,
   vibrateSuccess,
   speakSupplyReminder,
-  scheduleSmartSupplyDueNotification,
   clearAllSmartSupplyDueNotifications,
   clearAllSupplyNotifications,
   showSupplyNotification,
+  scheduleSmartSupplyDueNotification,
+  showRidingNotification,
   cancelRidingNotification,
   requestNotificationPermission,
   setRideSpeechSuppressed,
@@ -105,8 +111,10 @@ import {
 } from "@/lib/power-calc";
 import {
   fetchWeather,
+  getAbsoluteWindLabel,
   getHeadwindMs,
   getRelativeWindInfo,
+  getWindIntensity,
   type WeatherData,
 } from "@/lib/weather-service";
 import { fetchBikeRoute } from "@/lib/route-service";
@@ -120,26 +128,42 @@ import {
 import {
   calculateSweatLoss,
   DEFAULT_HYDRATION_THRESHOLD_ML,
-  formatSweatRate,
 } from "@/lib/hydration-calc";
 import { calculatePersonalizedCalories } from "@/lib/personalized-ride-calculations";
-import { createSupplyPlan, type SupplyPlan } from "@/lib/smart-supply-plan";
+import {
+  createSupplyPlan,
+  createSupplyPlanSignature,
+  type SupplyPlan,
+  type SupplyPlanInput,
+} from "@/lib/smart-supply-plan";
 import { buildInitialSupplyPlanInput } from "@/lib/initial-supply-plan";
 import {
   awaitHydrationInputs,
-  resolveWaterCountdownFallbackDuration,
   type HydrationSensorSnapshot,
 } from "@/lib/hydration-recalculation";
 import { resolveSmartSupplyChannels } from "@/lib/smart-supply-channels";
+import { resolveSupplyProgressUpdate } from "@/lib/supply-progress";
 import {
-  createSmartSupplyCountdown,
-  isSmartSupplyCountdownDue,
-  restartSmartSupplyCountdown,
-  smartSupplyCountdownRemainingSec,
-  type SmartSupplyCountdown,
-} from "@/lib/smart-supply-countdown";
+  createSupplyCountdownRound,
+  isSupplyCountdownDue,
+  restartSupplyCountdownRound,
+  seedSupplyCountdownRoundFromBackground,
+  supplyCountdownDurationSec,
+  supplyCountdownRemainingSec,
+  type SupplyCountdownRound,
+} from "@/lib/supply-countdown-round";
+import {
+  accumulateRoundEffort,
+  EMPTY_ROUND_EFFORT,
+  normalizeRoundEffortAccumulator,
+  resolveRoundEffortSummary,
+  type RoundEffortAccumulator,
+  type RoundEffortSummary,
+} from "@/lib/supply-round-effort";
 import { deriveAutomaticSweatCalibration } from "@/lib/supply-calibration";
-import { shouldRestoreBackgroundSupplyReminder } from "@/lib/background-supply-recovery";
+import {
+  resolveSmartSupplyCountdownRestore,
+} from "@/lib/background-supply-recovery";
 import {
   normalizeAutoPauseSpeedKmh,
   resolveAutoPauseResumeThresholdKmh,
@@ -158,15 +182,24 @@ import {
   type LocationCameraMode,
 } from "@/lib/map-location-mode";
 import {
+  resolveBearingDeltaDeg,
+  shouldCommandBearingChange,
+  shouldCommandCameraMove,
+} from "@/lib/map-camera-throttle";
+import {
   startBackgroundLocationTracking,
+  startBackgroundLocationTrackingWithDiagnostics,
+  ensureBackgroundLocationTracking,
+  BACKGROUND_TRACKING_FAILURE_CODES,
   stopBackgroundLocationTracking,
   setBackgroundLocationTrackingMode,
+  setBackgroundLocationConsentAccepted,
   initBackgroundState,
   getBackgroundTrackPoints,
   getBackgroundState,
   updateBackgroundEnvironment,
   updateBackgroundRiderProfile,
-  updateBackgroundSmartSupplyCountdown,
+  updateBackgroundSmartSupplyRound,
   updateBackgroundSmartSupplyChannels,
   updateBackgroundAutoLapSettings,
   syncBackgroundRideCheckpoint,
@@ -174,6 +207,7 @@ import {
   setBackgroundSupplyReminderEnabled,
   clearBackgroundData,
   acknowledgeBackgroundSupplyInterval,
+  clearBackgroundSupplyIntervalPending,
   acknowledgeBackgroundSupplyReminder,
   type GpsAccuracyLevel,
 } from "@/lib/background-location";
@@ -187,14 +221,20 @@ import {
   completeRideSession,
   createNewRideSession,
   initializeRideSession,
+  resolveRecoverySnapshotFlushDelayMs,
   saveRideSessionSnapshot,
   type RideSession,
 } from "@/lib/ride-recovery/ride-session-recovery";
 import {
   evaluateTrackPoint,
-  filterTrackPointBatch,
   type TrackQualityPoint,
 } from "@/lib/track-point-quality";
+import {
+  BACKGROUND_TRAIL_CATCH_UP_DELAYS_MS,
+  hasMovingBackgroundActivity,
+  resolveBackgroundTrailMerge,
+  shouldRunMissingSampleWatchdog,
+} from "@/lib/background-trail-continuity";
 import {
   advanceAutoLapMilestones,
   createAutoLapAnchor,
@@ -226,15 +266,14 @@ import {
 } from "@/lib/pinned-navigation-layers";
 import { shouldTrackRideLocation } from "@/lib/ride-tracking-lifecycle";
 import {
+  IDLE_MONITOR_DISTANCE_INTERVAL_M,
+  IDLE_MONITOR_SAMPLE_INTERVAL_MS,
   shouldEnterIdleMonitor,
   shouldResumeFromIdleMonitor,
   type RideLocationTrackingMode,
 } from "@/lib/idle-auto-pause";
 import { shouldSuppressRideAudioForSystemInterruption } from "@/lib/ride-audio-interruption";
-import {
-  buildNavigationDashboardSummaryKeys,
-  type NavigationDashboardSummaryKey,
-} from "@/lib/navigation-dashboard-summary";
+import { buildNavigationDashboardSummaryKeys } from "@/lib/navigation-dashboard-summary";
 import {
   filterPoiMarkers,
   loadPoiMarkers,
@@ -245,9 +284,12 @@ import { shouldRefreshPoiForBounds } from "@/lib/poi-map-refresh";
 import {
   canStartTouchGuardHold,
   hasCompletedTouchGuardHold,
+  isSingleTouchLongPressEvent,
+  resolveTouchGuardTouchCount,
 } from "@/lib/touch-guard";
 import {
   hasReliableRideMovement,
+  nextTouchGuardRelockDelayMs,
   shouldScheduleTouchGuardRelock,
   shouldZeroLiveRideReadings,
 } from "@/lib/live-ride-readings";
@@ -266,12 +308,27 @@ import {
   resolveStatisticsSpeedMs,
 } from "@/lib/activity-statistics";
 import { reportRecoverableIssue } from "@/lib/release-safe-log";
+import { styles } from "@/components/map-styles";
+import { MapToolbar } from "@/components/map-toolbar";
+import { SportPickerModal } from "@/components/sport-picker-modal";
+import { PinLocationCard } from "@/components/pin-location-card";
+import { TouchGuardOverlay } from "@/components/touch-guard-overlay";
+import { SimplifiedNavOverlayLive } from "@/components/simplified-nav-overlay-live";
+import { RideRecoveryBanner } from "@/components/ride-recovery-banner";
+import { WeatherStrip } from "@/components/weather-strip";
+import { RideControlButtons } from "@/components/ride-control-buttons";
+import { PinAddressOverlay } from "@/components/pin-address-overlay";
+import { PoiInfoCard } from "@/components/poi-info-card";
+import { SupplyAlertModal } from "@/components/supply-alert-modal";
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
 
 // ─── 常數 ─────────────────────────────────────────────────────────────────────
 const AUTO_PAUSE_RESUME_THRESHOLD = 1.8; // 0.5 m/s，與單車低速移動門檻一致
-const WEATHER_INTERVAL = 10 * 60 * 1000;
+// 天氣輪詢：固定 5 分鐘；長途騎乘跨區時另以移動距離觸發（見 WEATHER_MOVE_TRIGGER_M）。
+const WEATHER_INTERVAL = 5 * 60 * 1000;
+/** 距上次取得天氣後再移動此距離即提前更新，避免午後天氣變化被固定輪詢延遲。 */
+const WEATHER_MOVE_TRIGGER_M = 3_000;
 const LOCATION_INTERVAL_SEC = 3;
 const POI_FAILED_REQUEST_COOLDOWN_MS = 30_000;
 
@@ -283,27 +340,32 @@ type CustomSupplyTracker = {
   repeatIntervalId: ReturnType<typeof setInterval> | null;
 };
 
+/**
+ * 精簡導航覆蓋層的即時讀數葉節點（R53）。
+ *
+ * `avgSpeed` 由高頻讀數推導（騎乘中約每秒變動）；若在 `MapScreen` 計算，
+ * 會讓 8,500 行的主畫面每秒整體重繪。這裡自行訂閱，主畫面只傳與 `live` 無關的 props。
+ * 未顯示時直接回傳 `null`，連訂閱都不建立。
+ */
+
+
 // 底部面板收縮高度；展開高度由字體縮放與內容自適應計算。
 const PANEL_COLLAPSED_H = Math.round(SCREEN_H / 3);
 
+// 崩潰恢復：主快照節流 3 秒；備份 key（同內容第二次序列化）改為每 60 秒一次。
+const RECOVERY_BACKUP_INTERVAL_MS = 60_000;
+/**
+ * R29：按下「開始騎乘」後延遲多久才把鏡頭對準目前位置。
+ * 立即移動會與 expo-location 首次定位回傳（幾乎同一幀）的 animateCamera 互相取消。
+ */
+const RIDE_START_CAMERA_DELAY_MS = 500;
+
+// 此地圖頁不提供回程路線；固定空陣列可讓 LeafletMapView 的 props 身分穩定（React.memo 才有效）。
+const EMPTY_RETURN_POLYLINE: { latitude: number; longitude: number }[] = [];
+
 // ─── 工具函數 ─────────────────────────────────────────────────────────────────
 
-function haversine(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
-  const R = 6371000;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
+
 
 // ─── 主元件 ───────────────────────────────────────────────────────────────────
 
@@ -391,7 +453,6 @@ export default function MapScreen() {
     lon: number;
     heading: number;
   } | null>(null);
-  const [currentClock, setCurrentClock] = useState(() => new Date());
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
   const idlePauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pausedAtRef = useRef<number | null>(null);
@@ -407,7 +468,21 @@ export default function MapScreen() {
     null,
   );
   const lastRecoverySnapshotAtRef = useRef(0);
+  /** 上次寫入備份 key 的時間；備份頻率較低以避免重複序列化整段軌跡。 */
+  const lastRecoveryBackupAtRef = useRef(0);
   const [followUser, setFollowUser] = useState(true);
+  /** 開始騎乘重複點擊鎖由獨立的 StartRideButton 管理；不可在此更新大型 MapScreen。 */
+  const startingRideRef = useRef(false);
+  const pendingRideStartInitializationRef = useRef<(() => Promise<void>) | null>(
+    null,
+  );
+  /** 以 React commit 為量測終點，補足 R29 未量到的啟動畫面重繪成本。 */
+  const rideStartCommitRequestedAtRef = useRef<number | null>(null);
+  /**
+   * 每次開始騎乘時的序號；結束騎乘會再遞增一次。
+   * 位置與天氣預取是非阻塞的（R16），晚到的結果必須能判斷自己是否已屬於結束的騎乘。
+   */
+  const rideStartSequenceRef = useRef(0);
   const [locationCameraMode, setLocationCameraMode] =
     useState<LocationCameraMode>("heading-up");
   const locationCameraModeRef = useRef<LocationCameraMode>("heading-up");
@@ -426,6 +501,10 @@ export default function MapScreen() {
   const autoRecenterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  /** R29：按下開始後的鏡頭延遲對準計時器（結束騎乘／卸載時必須清除）。 */
+  const rideStartCameraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const routePaddingBottomRef = useRef(PANEL_COLLAPSED_H);
 
   useEffect(() => {
@@ -439,6 +518,8 @@ export default function MapScreen() {
   const requestBackgroundLocationDisclosure = useCallback(async () => {
     if (await hasAcceptedBackgroundLocationDisclosure()) {
       backgroundLocationDisclosureAcceptedRef.current = true;
+      // R35：同意的閘門也必須同步到 lib 層，否則回到前景／精度切換等路徑仍可能啟動背景追蹤。
+      setBackgroundLocationConsentAccepted(true);
       return true;
     }
     return new Promise<boolean>((resolve) => {
@@ -452,7 +533,12 @@ export default function MapScreen() {
       setBackgroundLocationDisclosureVisible(false);
       if (accepted) {
         backgroundLocationDisclosureAcceptedRef.current = true;
+        setBackgroundLocationConsentAccepted(true);
         void recordBackgroundLocationDisclosureAcceptance();
+      } else {
+        // 明確拒絕時同步收回同意，避免自我修復路徑事後又補啟動背景追蹤。
+        backgroundLocationDisclosureAcceptedRef.current = false;
+        setBackgroundLocationConsentAccepted(false);
       }
       const resolve = backgroundLocationDisclosureResolverRef.current;
       backgroundLocationDisclosureResolverRef.current = null;
@@ -460,6 +546,21 @@ export default function MapScreen() {
     },
     [],
   );
+
+  // R35：崩潰恢復或重新進入畫面時，把已持久化的揭露同意同步到模組層閘門，
+  // 讓自我修復（回到前景、精度切換、低電量降級）不會在使用者尚未同意前啟動前景服務。
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      if (!(await hasAcceptedBackgroundLocationDisclosure())) return;
+      if (cancelled) return;
+      backgroundLocationDisclosureAcceptedRef.current = true;
+      setBackgroundLocationConsentAccepted(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const poiInitialLatitude = currentPos?.lat;
   const poiInitialLongitude = currentPos?.lon;
@@ -542,10 +643,7 @@ export default function MapScreen() {
     poiLayersEnabled,
   ]);
 
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentClock(new Date()), 1_000);
-    return () => clearInterval(timer);
-  }, []);
+  // 現在時間顯示交由 `LiveClockText` 自行計時，避免整個地圖頁面每秒重新渲染。
 
   const applyBearingForLocationMode = useCallback(
     (mode: LocationCameraMode, heading: number) => {
@@ -585,15 +683,32 @@ export default function MapScreen() {
   }, [locationCameraMode]);
 
   const selectLocationCameraMode = useCallback(
-    (nextMode: LocationCameraMode) => {
+    (nextMode: LocationCameraMode, options?: { deferRecenter?: boolean }) => {
       if (autoRecenterTimerRef.current)
         clearTimeout(autoRecenterTimerRef.current);
       locationCameraModeRef.current = nextMode;
       setLocationCameraMode(nextMode);
-      recenterForLocationMode(nextMode);
+      // R29：`deferRecenter` 用於按下開始騎乘的當下——只切換模式、不下鏡頭命令，
+      // 鏡頭改由 scheduleRideStartCameraRecenter 在 500ms 後對準，避免與首次定位的
+      // 鏡頭命令同幀互搶（兩個動畫會互相 cancel）。
+      if (!options?.deferRecenter) recenterForLocationMode(nextMode);
     },
     [recenterForLocationMode],
   );
+
+  /**
+   * R29（步驟二）：按下開始後延遲 500ms 才把鏡頭對準目前位置。
+   * 若與首次定位回傳同一幀下達，兩個鏡頭動畫會互相 cancel，
+   * 造成地圖抖動並在主執行緒上疊加成本；延遲後鏡頭命令只由 RN 這條節流路徑下達。
+   */
+  const scheduleRideStartCameraRecenter = useCallback(() => {
+    if (rideStartCameraTimerRef.current)
+      clearTimeout(rideStartCameraTimerRef.current);
+    rideStartCameraTimerRef.current = setTimeout(() => {
+      rideStartCameraTimerRef.current = null;
+      recenterForLocationMode("heading-up");
+    }, RIDE_START_CAMERA_DELAY_MS);
+  }, [recenterForLocationMode]);
 
   const cycleLocationCameraMode = useCallback(() => {
     selectLocationCameraMode(
@@ -609,16 +724,26 @@ export default function MapScreen() {
     const session = pendingRecoverySnapshotRef.current;
     if (!session) return;
     pendingRecoverySnapshotRef.current = null;
-    lastRecoverySnapshotAtRef.current = Date.now();
-    await saveRideSessionSnapshot(session);
+    const nowMs = Date.now();
+    lastRecoverySnapshotAtRef.current = nowMs;
+    // 主 key 每次寫入；備份 key 每分鐘一次，避免重複序列化整段軌跡（成本隨騎乘時間成長）。
+    const writeBackup =
+      nowMs - lastRecoveryBackupAtRef.current >= RECOVERY_BACKUP_INTERVAL_MS;
+    if (writeBackup) lastRecoveryBackupAtRef.current = nowMs;
+    await saveRideSessionSnapshot(session, { writeBackup });
   }, []);
 
   const queueRecoverySnapshot = useCallback(
     (session: RideSession) => {
       pendingRecoverySnapshotRef.current = session;
+      // 主 key 每次寫入都要序列化整段軌跡；點數越多間隔越長（R19），
+      // 避免長騎乘時每 3 秒固定卡一次。
+      const flushDelayMs = resolveRecoverySnapshotFlushDelayMs(
+        session.trackPoints.length,
+      );
       const remainingMs = Math.max(
         0,
-        3_000 - (Date.now() - lastRecoverySnapshotAtRef.current),
+        flushDelayMs - (Date.now() - lastRecoverySnapshotAtRef.current),
       );
       if (remainingMs === 0) {
         void flushRecoverySnapshot();
@@ -653,6 +778,10 @@ export default function MapScreen() {
   const lowSpeedCountRef = useRef(0);
   // 無法取得 GPS 速度時以牆鐘時間推進自動暫停，避免 Android 靜止時不送定位回呼。
   const lastForegroundLocationSampleAtRef = useRef(0);
+  /** 本次騎乘的起始時間；用於首次定位寬限期，避免一開始就被自動暫停。 */
+  const rideStartedAtMsRef = useRef(0);
+  /** 本次騎乘是否已收到任何前景定位回呼（不論軌跡品質檢核是否通過）。 */
+  const receivedForegroundSampleSinceRideStartRef = useRef(false);
   // 速度平滑窗口（用於過濾 GPS 速度抖動）
   const speedWindowRef = useRef<number[]>([]);
   const lastValidSpeedRef = useRef<number>(0);
@@ -690,6 +819,9 @@ export default function MapScreen() {
   // 導航狀態
   const [isNavigating, setIsNavigating] = useState(false);
   const [nearestIdx, setNearestIdx] = useState(0);
+  // R20：最近的「已通過路徑」索引提示。只在 ref 內滾動（不觸發重繪），
+  // 讓每個 GPS 取樣的路線掃描縮到視窗內，而不是整條 GPX 重掃。
+  const nearestRouteIndexRef = useRef<number | null>(null);
   const [distToEnd, setDistToEnd] = useState<number | null>(null);
   const [isOffRoute, setIsOffRoute] = useState(false);
   const arrivedRef = useRef(false);
@@ -704,6 +836,7 @@ export default function MapScreen() {
   useEffect(() => {
     if (gpxRoute && gpxRoute.points.length > 0) {
       setNearestIdx(0);
+      nearestRouteIndexRef.current = null;
       arrivedRef.current = false;
       const coords = gpxRoute.points.map((p) => ({
         latitude: p.lat,
@@ -749,11 +882,26 @@ export default function MapScreen() {
   > | null>(null);
   const weatherRef = useRef<WeatherData | null>(null);
   const weatherTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  /**
+   * R41：畫面是否仍掛載。天氣輪詢與背景追蹤重試都是非同步工作，卸載後仍可能 resolve；
+   * 以單一旗標擋掉「已卸載才回寫 state／呼叫原生 API」的情況。
+   */
+  const screenMountedRef = useRef(true);
+  /** R41：BG-4 靜默自我修復的 8 秒延遲計時器；必須可被卸載清除。 */
+  const backgroundTrackingRetryTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const windDataRef = useRef<{ speed: number; direction: number }>({
     speed: 0,
     direction: 0,
   });
   const airDensityRef = useRef<number>(calcAirDensity(25));
+  /** R44：最近一次 GPS 取樣算出的逆風分量（m/s），供核心洞察面板的功率指導使用。 */
+  const headwindMsRef = useRef(0);
+  /** 上次成功取得天氣的座標；用於「移動超過 WEATHER_MOVE_TRIGGER_M 就提前更新」。 */
+  const lastWeatherFetchRef = useRef<{ lat: number; lon: number } | null>(
+    null,
+  );
   const environmentSummaryRef = useRef({
     sampleCount: 0,
     temperatureTotal: 0,
@@ -771,10 +919,20 @@ export default function MapScreen() {
   const lastFollowCameraCenterRef = useRef<{ lat: number; lon: number } | null>(
     null,
   );
+  /** 上一次實際下達鏡頭置中命令的時間；用於節流，避免每個 GPS 點都重啟動畫（R19）。 */
+  const lastCameraCommandAtRef = useRef(0);
+  /** 上一次實際套用的地圖方位角與時間；用於節流 rotated 地圖的重繪（R19）。 */
+  const lastAppliedBearingRef = useRef<number | null>(null);
+  const lastBearingCommandAtRef = useRef(0);
 
   // 騎乘狀態與背景監聽
   const [mapRideActive, setMapRideActive] = useState(false);
   const [isAppForeground, setIsAppForeground] = useState(true);
+  /**
+   * 缺樣本自動暫停看門狗的唯一輸入是「最後一次前景定位回呼」；App 進入背景後前景回呼可能
+   * 被系統暫停，但此時紀錄由背景任務負責，因此看門狗必須知道目前是否在前景才能避免誤暫停（R18）。
+   */
+  const isAppForegroundRef = useRef(true);
 
   useEffect(() => {
     if (!mapRideActive || !sportTrackingPolicy.autoPause.requiresStillness) {
@@ -815,6 +973,8 @@ export default function MapScreen() {
   const touchGuardRelockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  /** 防誤觸鎖閒置重鎖基準：最後一次使用者觸控／拖曳的時間戳；null 表示尚無互動紀錄。 */
+  const touchGuardLastInteractionAtRef = useRef<number | null>(null);
   const [showTouchGuardUnlockSuccess, setShowTouchGuardUnlockSuccess] =
     useState(false);
   const touchGuardUnlockSuccessOpacity = useRef(new Animated.Value(0)).current;
@@ -857,6 +1017,7 @@ export default function MapScreen() {
             : null,
         });
       }
+      isAppForegroundRef.current = nextState === "active";
       setIsAppForeground(nextState === "active");
       const shouldSuppressAudio =
         shouldSuppressRideAudioForSystemInterruption(nextState);
@@ -865,7 +1026,9 @@ export default function MapScreen() {
         void stopSpeech();
         try {
           alertPlayer.pause();
-        } catch {}
+        } catch {
+          // 音效播放失敗不影響騎乘，刻意忽略。
+        }
       }
     });
     return () => {
@@ -890,59 +1053,77 @@ export default function MapScreen() {
   const [activeSupplyPlan, setActiveSupplyPlan] = useState<
     SupplyPlan | undefined
   >(undefined);
-  const [smartSupplyCountdown, setSmartSupplyCountdown] =
-    useState<SmartSupplyCountdown | null>(null);
-  const [smartSupplyCountdownNowMs, setSmartSupplyCountdownNowMs] = useState(
-    () => Date.now(),
-  );
-  const smartSupplyCountdownRef = useRef<SmartSupplyCountdown | null>(null);
-  const lastBackgroundCountdownSnapshotRef = useRef("");
+  /** 目前狀態中的計畫內容簽章；內容相同時不重新 setState。 */
+  const activeSupplyPlanSignatureRef = useRef("");
+  useEffect(() => {
+    activeSupplyPlanSignatureRef.current = activeSupplyPlan
+      ? createSupplyPlanSignature(activeSupplyPlan)
+      : "";
+  }, [activeSupplyPlan]);
+  const [supplyCountdownRound, setSupplyCountdownRound] =
+    useState<SupplyCountdownRound | null>(null);
+  // 倒數制（R43）：本輪保存倒數長度與到期絕對時間；倒數以絕對時間計時（暫停不停止）。
+  const supplyCountdownRoundRef = useRef<SupplyCountdownRound | null>(null);
+  const lastBackgroundRoundSnapshotRef = useRef("");
+  // 排程到期通知時需要最新的通道開關；callback 以空依賴建立，故以 ref 取值。
+  const smartEnergySupplyEnabledRef = useRef(smartEnergySupplyEnabled);
+  smartEnergySupplyEnabledRef.current = smartEnergySupplyEnabled;
+  const smartWaterSupplyEnabledRef = useRef(smartWaterSupplyEnabled);
+  smartWaterSupplyEnabledRef.current = smartWaterSupplyEnabled;
+  /**
+   * 本輪騎乘強度累加器（回顧式）。
+   *
+   * 使用者規則（R26）：本輪門檻一旦算完就不可變動，強度只能在輪邊界
+   * （按下「已補給／已補水」、開啟通道）被用來重算**下一輪**門檻。
+   * 因此這裡只做 O(1) 累加，不觸發 React state 更新、也不寫背景。
+   * 騎乘開始、確認補給／補水、儲存騎乘後皆歸零，代表新的一輪開始。
+   */
+  const roundEffortRef = useRef<RoundEffortAccumulator>(EMPTY_ROUND_EFFORT);
+  /** 最近一次 GPS 樣本建立的計畫輸入；確認補給時用它加上「上一輪強度」重算下一輪門檻。 */
+  const lastSupplyPlanInputRef = useRef<SupplyPlanInput | null>(null);
 
-  const syncSmartSupplyCountdown = useCallback(
-    (nextCountdown: SmartSupplyCountdown | null) => {
-      smartSupplyCountdownRef.current = nextCountdown;
-      setSmartSupplyCountdown(nextCountdown);
-      if (!nextCountdown) return;
+  const syncSupplyCountdownRound = useCallback(
+    (nextRound: SupplyCountdownRound | null) => {
+      const previousRound = supplyCountdownRoundRef.current;
+      supplyCountdownRoundRef.current = nextRound;
+      // GPS 每個樣本都會同步同一個本輪物件；身分相同時不重複 setState，
+      // 否則每次定位都會多一次被 React bailout 的整頁重繪。
+      if (previousRound !== nextRound) {
+        setSupplyCountdownRound(nextRound);
+      }
+      if (!nextRound) return;
+      // 只在倒數真的改變時寫背景，並同步排程到期通知：
+      // 背景定位任務受 distanceInterval 限制，靜止時不會觸發，必須靠系統排程準時提醒。
       const snapshot = [
-        nextCountdown.calorieDueAtMs,
-        nextCountdown.waterDueAtMs,
-        nextCountdown.calorieDurationSec,
-        nextCountdown.waterDurationSec,
-        supplyRoundPauseRef.current.calorie.pausedAtMs,
-        supplyRoundPauseRef.current.calorie.pausedTotalSec,
-        supplyRoundPauseRef.current.water.pausedAtMs,
-        supplyRoundPauseRef.current.water.pausedTotalSec,
+        nextRound.calorieDurationSec,
+        nextRound.waterDurationSec,
+        nextRound.calorieDueAtMs,
+        nextRound.waterDueAtMs,
       ].join(":");
-      if (snapshot !== lastBackgroundCountdownSnapshotRef.current) {
-        lastBackgroundCountdownSnapshotRef.current = snapshot;
-        void updateBackgroundSmartSupplyCountdown({
-          smartCalorieCountdownStartedElapsedSec:
-            nextCountdown.calorieStartedElapsedSec,
-          smartWaterCountdownStartedElapsedSec:
-            nextCountdown.waterStartedElapsedSec,
-          smartCalorieCountdownDurationSec: nextCountdown.calorieDurationSec,
-          smartWaterCountdownDurationSec: nextCountdown.waterDurationSec,
-          smartCalorieCountdownDueAtMs: nextCountdown.calorieDueAtMs,
-          smartWaterCountdownDueAtMs: nextCountdown.waterDueAtMs,
-          smartCalorieCountdownPausedAtMs:
-            supplyRoundPauseRef.current.calorie.pausedAtMs ?? undefined,
-          smartWaterCountdownPausedAtMs:
-            supplyRoundPauseRef.current.water.pausedAtMs ?? undefined,
-          smartCalorieCountdownPausedTotalMs: Math.round(
-            supplyRoundPauseRef.current.calorie.pausedTotalSec * 1_000,
-          ),
-          smartWaterCountdownPausedTotalMs: Math.round(
-            supplyRoundPauseRef.current.water.pausedTotalSec * 1_000,
-          ),
+      if (snapshot !== lastBackgroundRoundSnapshotRef.current) {
+        lastBackgroundRoundSnapshotRef.current = snapshot;
+        void updateBackgroundSmartSupplyRound({
+          smartCalorieCountdownDurationSec: nextRound.calorieDurationSec,
+          smartWaterCountdownDurationSec: nextRound.waterDurationSec,
+          smartCalorieCountdownDueAtMs: nextRound.calorieDueAtMs,
+          smartWaterCountdownDueAtMs: nextRound.waterDueAtMs,
+          smartCalorieRoundStartedElapsedSec:
+            nextRound.calorieStartedElapsedSec,
+          smartWaterRoundStartedElapsedSec: nextRound.waterStartedElapsedSec,
+          smartRoundEffortAccumulator: roundEffortRef.current,
         });
-        void scheduleSmartSupplyDueNotification(
-          "calorie",
-          nextCountdown.calorieDueAtMs,
-        );
-        void scheduleSmartSupplyDueNotification(
-          "water",
-          nextCountdown.waterDueAtMs,
-        );
+        if (smartEnergySupplyEnabledRef.current) {
+          void scheduleSmartSupplyDueNotification(
+            "calorie",
+            nextRound.calorieDueAtMs,
+          );
+        }
+        if (smartWaterSupplyEnabledRef.current) {
+          void scheduleSmartSupplyDueNotification(
+            "water",
+            nextRound.waterDueAtMs,
+          );
+        }
       }
     },
     [],
@@ -951,6 +1132,7 @@ export default function MapScreen() {
   const calorieReminderSentRef = useRef(false);
   const waterReminderSentRef = useRef(false);
   const notifPermRef = useRef(false);
+
   // 重複提醒計時器
   const supplyRepeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
@@ -961,15 +1143,6 @@ export default function MapScreen() {
   const pendingSupplyPlansRef = useRef<
     Partial<Record<"calorie" | "water", SupplyPlan>>
   >({});
-  const supplyRoundPauseRef = useRef<
-    Record<
-      "calorie" | "water",
-      { pausedAtMs: number | null; pausedTotalSec: number }
-    >
-  >({
-    calorie: { pausedAtMs: null, pausedTotalSec: 0 },
-    water: { pausedAtMs: null, pausedTotalSec: 0 },
-  });
   // 背景通知的「已補給」可能與 AppState 回前景快照同時到達；短暫抑制舊快照重開同一 Modal。
   const backgroundNotificationConfirmationUntilRef = useRef<
     Record<"calorie" | "water", number>
@@ -1027,6 +1200,7 @@ export default function MapScreen() {
       setPinnedNavigationLayers([]);
       setActiveNavigationRoute(null);
       setNearestIdx(0);
+      nearestRouteIndexRef.current = null;
       setIsNavigating(false);
       // 清除導航圖層不等於結束騎乘；騎乘中的 GPS、計時與累計資料必須持續。
       if (
@@ -1065,6 +1239,7 @@ export default function MapScreen() {
         setMapRideActive(true);
         setFollowUser(true);
         setNearestIdx(0);
+        nearestRouteIndexRef.current = null;
         arrivedRef.current = false;
         // 路線啟動後優先顯示使用者目前位置，而非停留在選點或整段路線的縮放畫面。
         requestAnimationFrame(() => recenterForLocationMode());
@@ -1277,13 +1452,15 @@ export default function MapScreen() {
     setWaterAlert(false);
     setSupplyRecommendedMl(undefined);
     setSupplyRecommendation(undefined);
-    syncSmartSupplyCountdown(null);
+    syncSupplyCountdownRound(null);
     calorieReminderSentRef.current = false;
     waterReminderSentRef.current = false;
     void stopSpeech();
     try {
       alertPlayer.pause();
-    } catch {}
+    } catch {
+      // 音效播放失敗不影響騎乘，刻意忽略。
+    }
     Vibration.cancel();
     void clearAllSupplyNotifications();
     void setBackgroundSupplyReminderEnabled(false);
@@ -1292,7 +1469,7 @@ export default function MapScreen() {
     clearIntervalSupplyRepeatTimer,
     clearSupplyAutoDismissTimer,
     clearSupplyRepeatTimer,
-    syncSmartSupplyCountdown,
+    syncSupplyCountdownRound,
   ]);
 
   useEffect(
@@ -1339,6 +1516,11 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!mapRideActive) return;
+    // 智慧通道開啟／切換即代表新的門檻週期：強度樣本視窗一併重新起算（R26），
+    // 這樣「下一輪門檻」才不會混進上一個通道週期的舊樣本（與背景同步歸零一致）。
+    if (smartEnergySupplyEnabled || smartWaterSupplyEnabled) {
+      roundEffortRef.current = EMPTY_ROUND_EFFORT;
+    }
     void updateBackgroundSmartSupplyChannels({
       energyEnabled: smartEnergySupplyEnabled,
       waterEnabled: smartWaterSupplyEnabled,
@@ -1405,6 +1587,14 @@ export default function MapScreen() {
   // 進度條動畫
   const calorieAnim = useRef(new Animated.Value(0)).current;
   const waterAnim = useRef(new Animated.Value(0)).current;
+  /**
+   * 進度條最近一次實際推送的值（量化後）。`useNativeDriver: false` 的
+   * `Animated.View` 每次 `setValue` 都會重算樣式並重繪，而 30 分鐘倒數每秒只
+   * 前進 0.055%，因此只有跨過 0.5% 一格才推送（R21 移除 `Animated.timing`
+   * 的 JS 動畫重啟、R22 再加上量化推送）。
+   */
+  const lastCalorieAnimTargetRef = useRef(0);
+  const lastWaterAnimTargetRef = useRef(0);
 
   const handleConfirmCustomSupply = useCallback(
     (id: string, type: "time" | "distance") => {
@@ -1492,21 +1682,56 @@ export default function MapScreen() {
     [activeSupplyPlan, estimateFtpW, settings, supplyRecommendation],
   );
 
-  const consumePausedRecoveryForNextRound = useCallback(
+  /**
+   * 使用者按下「已補給／已補水」後，該類別必須重新累積到本輪門檻才會再次提醒。
+   *
+   * 門檻制（R25）下不再需要「抑制到某個未來時間點」：確認時會把該類別的本輪累計流失量歸零
+   * （`CONSUME_CALORIES`／`CONSUME_WATER`）並以當下天氣與個人檔案重算門檻，因此確認後到
+   * 再次達門檻之間不可能提前彈窗——參數只剩類別，不再有 dueAtMs。
+   * 這裡另外把共用同一彈窗的間隔提醒從現在重新起算，等同「剛補給過一次」。
+   */
+  const suppressSupplyUntilNextRound = useCallback(
     (kind: "calorie" | "water") => {
-      const nowMs = Date.now();
-      const pauseState = supplyRoundPauseRef.current[kind];
-      if (pauseState.pausedAtMs !== null) {
-        pauseState.pausedTotalSec += Math.max(
-          0,
-          (nowMs - pauseState.pausedAtMs) / 1_000,
-        );
-      }
-      const pausedSec = pauseState.pausedTotalSec;
-      pauseState.pausedTotalSec = 0;
-      pauseState.pausedAtMs =
-        stateRef.current.status === "paused" ? nowMs : null;
-      return pausedSec;
+      supplySnoozedUntilRef.current[kind] = 0;
+      const intervalKinds: readonly SupplyIntervalKind[] =
+        kind === "calorie"
+          ? ["energy-time", "energy-distance"]
+          : ["water-time", "water-distance"];
+      intervalKinds.forEach((intervalKind) => {
+        intervalSnoozedUntilRef.current[intervalKind] = 0;
+        intervalSupplyTrackerRef.current[intervalKind] = intervalKind.endsWith(
+          "time",
+        )
+          ? stateRef.current.elapsed
+          : stateRef.current.distance / 1000;
+      });
+    },
+    [],
+  );
+
+  /**
+   * 以「最近一次 GPS 樣本的計畫輸入」＋「剛結束那一輪的騎乘強度」建立**下一輪**計畫。
+   *
+   * 門檻制（R26）：本輪門檻鎖定後不再變動，強度只能在輪邊界（按下已補給／已補水）影響下一輪門檻。
+   * - 有足夠樣本（預設 ≥ 3 分鐘移動時間）→ 以本輪的平均坡度、平均速度與平均強度係數推導門檻。
+   * - 樣本不足或尚未取得計畫輸入 → 回傳 null，呼叫端沿用原計畫（門檻維持天氣與個人檔案模型）。
+   */
+  const buildNextRoundSupplyPlan = useCallback(
+    (roundEffort: RoundEffortSummary | null): SupplyPlan | null => {
+      const baseInput = lastSupplyPlanInputRef.current;
+      if (!baseInput) return null;
+      return createSupplyPlan({
+        ...baseInput,
+        elapsedSec: stateRef.current.elapsed,
+        isFirstWaterCountdown: false,
+        // 回顧式：以剛結束那一輪的平均強度取代上一次取樣的瞬間值，
+        // 避免在下坡滑行時按下確認、卻把下一輪門檻算成低負荷。
+        intensityFactor: roundEffort
+          ? Math.min(2, roundEffort.averageIntensityFactor)
+          : baseInput.intensityFactor,
+        gradePct: roundEffort ? roundEffort.averageGradePct : baseInput.gradePct,
+        roundEffort,
+      });
     },
     [],
   );
@@ -1515,21 +1740,24 @@ export default function MapScreen() {
     clearSupplyAutoDismissTimer("calorie");
     setCalorieAlert(false);
     const confirmedPlan = resolveConfirmedSupplyPlan("calorie");
-    // 能量倒數依絕對時間持續；v2 不讓本輪暫停時長重排下一輪。
-    consumePausedRecoveryForNextRound("calorie");
-    const nextPlan = confirmedPlan;
-    if (smartEnergySupplyEnabled && smartSupplyCountdownRef.current) {
-      syncSmartSupplyCountdown(
-        restartSmartSupplyCountdown(
-          smartSupplyCountdownRef.current,
-          "calorie",
-          nextPlan,
-          stateRef.current.elapsed,
-        ),
+    // 倒數制（R43）：強度只在輪邊界生效——先取「剛結束那一輪」的回顧摘要重算下一輪倒數，
+    // 再開新的樣本視窗；本輪倒數在此之前完全沒有變動。
+    const roundEffort = resolveRoundEffortSummary(roundEffortRef.current);
+    if (smartEnergySupplyEnabled && supplyCountdownRoundRef.current) {
+      // 下一輪倒數改以「當下天氣＋個人檔案＋上一輪騎乘強度」重算。
+      const nextPlan = buildNextRoundSupplyPlan(roundEffort) ?? confirmedPlan;
+      roundEffortRef.current = EMPTY_ROUND_EFFORT;
+      const nextRound = restartSupplyCountdownRound(
+        supplyCountdownRoundRef.current,
+        "calorie",
+        nextPlan,
+        stateRef.current.elapsed,
       );
-    } else {
-      dispatch({ type: "CONSUME_CALORIES" });
+      syncSupplyCountdownRound(nextRound);
     }
+    // 智慧與自訂模式都必須把本輪累計流失歸零，否則讀值會永遠停在「已達標」。
+    dispatch({ type: "CONSUME_CALORIES" });
+    suppressSupplyUntilNextRound("calorie");
     dispatch({
       type: "SUPPLY_CONFIRMED",
       confirmation: {
@@ -1543,15 +1771,13 @@ export default function MapScreen() {
       },
     });
     calorieAnim.setValue(0);
+    lastCalorieAnimTargetRef.current = 0;
     calorieReminderSentRef.current = false;
     pendingCalorieRef.current = false;
     delete pendingSupplyPlansRef.current.calorie;
     const waterStillPending = pendingWaterRef.current || waterAlert;
     if (!waterStillPending) setSupplyRecommendation(undefined);
-    supplySnoozedUntilRef.current.calorie = 0;
-    void acknowledgeBackgroundSupplyReminder("calorie", {
-      preserveForegroundCountdown: true,
-    });
+    void acknowledgeBackgroundSupplyReminder("calorie");
     void clearAllSupplyNotifications();
     if (settings.vibrationEnabled) vibrateSuccess();
     if (!waterStillPending) clearSupplyRepeatTimer();
@@ -1559,20 +1785,21 @@ export default function MapScreen() {
     calorieAnim,
     clearSupplyAutoDismissTimer,
     clearSupplyRepeatTimer,
-    consumePausedRecoveryForNextRound,
     dispatch,
     resolveConfirmedSupplyPlan,
+    buildNextRoundSupplyPlan,
     settings.vibrationEnabled,
     smartEnergySupplyEnabled,
-    syncSmartSupplyCountdown,
+    suppressSupplyUntilNextRound,
+    syncSupplyCountdownRound,
     waterAlert,
   ]);
 
-  const refreshSmartWaterCountdown = useCallback(
+  const refreshSmartWaterRound = useCallback(
     async (
       confirmedPlan: SupplyPlan,
       previousWaterDurationSec?: number,
-      pausedDuringRoundSec = 0,
+      roundEffort: RoundEffortSummary | null = null,
     ) => {
       const location = lastLocationRef.current;
       const currentHydrationThresholdMl =
@@ -1593,16 +1820,16 @@ export default function MapScreen() {
         weatherPromise,
         sensorPromise,
       });
-      const countdown = smartSupplyCountdownRef.current;
-      if (!countdown) return;
+      const round = supplyCountdownRoundRef.current;
+      if (!round) return;
 
       if (input.status !== "complete") {
         setSupplyRecommendation({
           ...confirmedPlan,
-          waterCountdownSec: resolveWaterCountdownFallbackDuration(
-            previousWaterDurationSec,
-          ),
-          reason: `${confirmedPlan.reason}；資料逾時或不完整，將於下一輪沿用前一輪補水倒數。`,
+          // 資料逾時或不完整時沿用上一輪的水分倒數長度。
+          waterCountdownSec:
+            previousWaterDurationSec ?? confirmedPlan.waterCountdownSec,
+          reason: `${confirmedPlan.reason}；資料逾時或不完整，將於下一輪沿用前一輪水分倒數。`,
         });
         return;
       }
@@ -1646,18 +1873,20 @@ export default function MapScreen() {
         riderWeightKg: settings.weight,
         ftpW: estimateFtpW,
         intensityFactor:
-          stateRef.current.sportType === "cycling"
-            ? Math.min(2, sensors.powerW / Math.max(1, estimateFtpW))
-            : 1,
+          typeof roundEffort?.averageIntensityFactor === "number"
+            ? Math.min(2, roundEffort.averageIntensityFactor)
+            : stateRef.current.sportType === "cycling"
+              ? Math.min(2, sensors.powerW / Math.max(1, estimateFtpW))
+              : 1,
         sweatRatePerHour: sweat.sweatRatePerHour || sensors.sweatRatePerHour,
         environmentLoad: sweat.environmentLoad,
         weatherAvailable: true,
         temperatureC: nextWeather.temperature,
         humidityPct: nextWeather.humidity,
         weatherCode: nextWeather.weatherCode,
-        gradePct: currentGrade,
-        pausedDuringRoundSec,
+        gradePct: roundEffort?.averageGradePct ?? currentGrade,
         isFirstWaterCountdown: false,
+        roundEffort,
         energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
         energyCarbohydrateHourlyLimitMode:
           settings.energyCarbohydrateHourlyLimitMode,
@@ -1665,21 +1894,23 @@ export default function MapScreen() {
       });
       setActiveSupplyPlan(nextPlan);
       setSupplyRecommendation(nextPlan);
-      syncSmartSupplyCountdown(
-        restartSmartSupplyCountdown(
-          countdown,
-          "water",
-          nextPlan,
-          stateRef.current.elapsed,
-        ),
+      // 以剛取得的天氣與感測資料重算本輪水分倒數（這就是「每輪重算」）。
+      const refreshedRound = restartSupplyCountdownRound(
+        round,
+        "water",
+        nextPlan,
+        stateRef.current.elapsed,
       );
+      syncSupplyCountdownRound(refreshedRound);
+      suppressSupplyUntilNextRound("water");
     },
     [
       currentGrade,
       estimateAgeYears,
       estimateFtpW,
       settings,
-      syncSmartSupplyCountdown,
+      suppressSupplyUntilNextRound,
+      syncSupplyCountdownRound,
     ],
   );
 
@@ -1688,12 +1919,13 @@ export default function MapScreen() {
     setWaterAlert(false);
     setSupplyRecommendedMl(undefined);
     const confirmedPlan = resolveConfirmedSupplyPlan("water");
-    const pausedDuringRoundSec = consumePausedRecoveryForNextRound("water");
-    if (smartWaterSupplyEnabled && smartSupplyCountdownRef.current) {
+    if (smartWaterSupplyEnabled && supplyCountdownRoundRef.current) {
       const previousWaterDurationSec =
-        smartSupplyCountdownRef.current.waterDurationSec;
+        supplyCountdownRoundRef.current.waterDurationSec;
       const weather = weatherRef.current;
       const current = stateRef.current;
+      // 倒數制（R43）：強度只在輪邊界生效——先取「剛結束那一輪」的回顧摘要，再去重算下一輪倒數。
+      const roundEffort = resolveRoundEffortSummary(roundEffortRef.current);
       const nextPlan = createSupplyPlan({
         mode: settings.supplyCalculationMode,
         sportType: current.sportType,
@@ -1706,39 +1938,44 @@ export default function MapScreen() {
         riderWeightKg: settings.weight,
         ftpW: estimateFtpW,
         intensityFactor:
-          current.sportType === "cycling"
-            ? Math.min(2, current.currentPower / Math.max(1, estimateFtpW))
-            : 1,
+          typeof roundEffort?.averageIntensityFactor === "number"
+            ? Math.min(2, roundEffort.averageIntensityFactor)
+            : current.sportType === "cycling"
+              ? Math.min(2, current.currentPower / Math.max(1, estimateFtpW))
+              : 1,
         sweatRatePerHour: current.currentSweatRatePerHour,
         environmentLoad: 0,
         weatherAvailable: Boolean(weather),
         temperatureC: weather?.temperature,
         humidityPct: weather?.humidity,
         weatherCode: weather?.weatherCode,
-        gradePct: currentGrade,
-        pausedDuringRoundSec,
+        gradePct: roundEffort?.averageGradePct ?? currentGrade,
         isFirstWaterCountdown: false,
+        roundEffort,
         energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
         energyCarbohydrateHourlyLimitMode:
           settings.energyCarbohydrateHourlyLimitMode,
         energyCarbohydrateHourlyLimitG: settings.energyCarbohydrateHourlyLimitG,
       });
-      syncSmartSupplyCountdown(
-        restartSmartSupplyCountdown(
-          smartSupplyCountdownRef.current,
-          "water",
-          nextPlan,
-          stateRef.current.elapsed,
-        ),
+      // 新的一輪從現在開始累積強度樣本（倒數已用剛結束那一輪的強度鎖定）。
+      roundEffortRef.current = EMPTY_ROUND_EFFORT;
+      const nextRound = restartSupplyCountdownRound(
+        supplyCountdownRoundRef.current,
+        "water",
+        nextPlan,
+        stateRef.current.elapsed,
       );
-      void refreshSmartWaterCountdown(
+      syncSupplyCountdownRound(nextRound);
+      suppressSupplyUntilNextRound("water");
+      // 取得即時天氣與感測資料後再重算一次倒數（沿用同一份上一輪強度摘要）。
+      void refreshSmartWaterRound(
         confirmedPlan,
         previousWaterDurationSec,
-        pausedDuringRoundSec,
+        roundEffort,
       );
-    } else {
-      dispatch({ type: "CONSUME_WATER" });
     }
+    // 智慧與自訂模式都必須把本輪累計流失歸零，否則讀值會永遠停在「已達標」。
+    dispatch({ type: "CONSUME_WATER" });
     dispatch({
       type: "SUPPLY_CONFIRMED",
       confirmation: {
@@ -1752,15 +1989,13 @@ export default function MapScreen() {
       },
     });
     waterAnim.setValue(0);
+    lastWaterAnimTargetRef.current = 0;
     waterReminderSentRef.current = false;
     pendingWaterRef.current = false;
     delete pendingSupplyPlansRef.current.water;
     const calorieStillPending = pendingCalorieRef.current || calorieAlert;
     if (!calorieStillPending) setSupplyRecommendation(undefined);
-    supplySnoozedUntilRef.current.water = 0;
-    void acknowledgeBackgroundSupplyReminder("water", {
-      preserveForegroundCountdown: true,
-    });
+    void acknowledgeBackgroundSupplyReminder("water");
     void clearAllSupplyNotifications();
     if (settings.vibrationEnabled) vibrateSuccess();
     if (!calorieStillPending) clearSupplyRepeatTimer();
@@ -1768,11 +2003,10 @@ export default function MapScreen() {
     calorieAlert,
     clearSupplyAutoDismissTimer,
     clearSupplyRepeatTimer,
-    consumePausedRecoveryForNextRound,
     currentGrade,
     dispatch,
     estimateFtpW,
-    refreshSmartWaterCountdown,
+    refreshSmartWaterRound,
     resolveConfirmedSupplyPlan,
     settings.calorieThreshold,
     settings.energyCarbohydrateHourlyLimitG,
@@ -1784,7 +2018,8 @@ export default function MapScreen() {
     settings.weight,
     smartWaterSupplyEnabled,
     supplyRecommendedMl,
-    syncSmartSupplyCountdown,
+    suppressSupplyUntilNextRound,
+    syncSupplyCountdownRound,
     waterAnim,
   ]);
 
@@ -1961,46 +2196,26 @@ export default function MapScreen() {
   const isRiding = state.status === "active";
   const isPaused = state.status === "paused";
   const isActive = isRiding || isPaused;
+
   useEffect(() => {
-    if (!isActive || !smartSupplyCountdown) return;
-    setSmartSupplyCountdownNowMs(Date.now());
-    const timer = setInterval(
-      () => setSmartSupplyCountdownNowMs(Date.now()),
-      1_000,
-    );
-    return () => clearInterval(timer);
-  }, [isActive, smartSupplyCountdown]);
+    const requestedAt = rideStartCommitRequestedAtRef.current;
+    if (state.status !== "active" || requestedAt === null) return;
+    console.timeEnd("StartRide_ReactCommit");
+    rideStartCommitRequestedAtRef.current = null;
+  }, [state.status]);
+
   useEffect(() => {
-    const nowMs = Date.now();
-    if (isPaused) {
-      for (const kind of ["calorie", "water"] as const) {
-        supplyRoundPauseRef.current[kind].pausedAtMs ??= nowMs;
-      }
-      return;
-    }
-    for (const kind of ["calorie", "water"] as const) {
-      const pauseState = supplyRoundPauseRef.current[kind];
-      if (pauseState.pausedAtMs !== null) {
-        pauseState.pausedTotalSec += Math.max(
-          0,
-          (nowMs - pauseState.pausedAtMs) / 1_000,
-        );
-        pauseState.pausedAtMs = null;
-      }
-    }
-    void updateBackgroundSmartSupplyCountdown({
-      smartCalorieCountdownPausedAtMs:
-        supplyRoundPauseRef.current.calorie.pausedAtMs ?? undefined,
-      smartWaterCountdownPausedAtMs:
-        supplyRoundPauseRef.current.water.pausedAtMs ?? undefined,
-      smartCalorieCountdownPausedTotalMs: Math.round(
-        supplyRoundPauseRef.current.calorie.pausedTotalSec * 1_000,
-      ),
-      smartWaterCountdownPausedTotalMs: Math.round(
-        supplyRoundPauseRef.current.water.pausedTotalSec * 1_000,
-      ),
+    if (state.status !== "active") return;
+    const pendingInitialization = pendingRideStartInitializationRef.current;
+    if (!pendingInitialization) return;
+    pendingRideStartInitializationRef.current = null;
+    const task = InteractionManager.runAfterInteractions(() => {
+      void pendingInitialization().catch((error: unknown) => {
+        reportRecoverableIssue("[MapScreen] 騎乘延遲初始化失敗", error);
+      });
     });
-  }, [isPaused]);
+    return () => task.cancel();
+  }, [state.status]);
   const touchGuardHoldLabel =
     settings.touchGuardUnlockHoldMs >= 1000
       ? `${(settings.touchGuardUnlockHoldMs / 1000).toFixed(settings.touchGuardUnlockHoldMs % 1000 === 0 ? 0 : 1)} 秒`
@@ -2054,16 +2269,39 @@ export default function MapScreen() {
     }
     if (!shouldScheduleTouchGuardRelock(settings.touchGuardEnabled, isActive))
       return;
+    // 閒置重鎖：以「最後一次觸控」為基準計算剩餘等待時間，操作中不會倒數歸零。
+    const delayMs = nextTouchGuardRelockDelayMs({
+      nowMs: Date.now(),
+      lastUserInteractionAtMs: touchGuardLastInteractionAtRef.current,
+      relockAfterMs: settings.touchGuardAutoRelockSec * 1000,
+    });
     touchGuardRelockTimerRef.current = setTimeout(() => {
       setTouchGuardEnabled(true);
       touchGuardRelockTimerRef.current = null;
-    }, settings.touchGuardAutoRelockSec * 1000);
+    }, delayMs);
   }, [isActive, settings.touchGuardAutoRelockSec, settings.touchGuardEnabled]);
+
+  /**
+   * 記錄一次使用者互動（觸控、地圖拖曳、解鎖長按、開始騎乘）。
+   * 防誤觸鎖解鎖後不採固定秒數重鎖：只要使用者仍持續操作就重置閒置計時，
+   * 只有連續未操作超過 `touchGuardAutoRelockSec` 才會再次上鎖。
+   */
+  const noteTouchGuardInteraction = useCallback(() => {
+    // 觸控時間一律更新並重排計時器：鎖定中排定的計時器到期只會重設相同的鎖定狀態
+    // （no-op），因此這裡不可讀取畫面鎖定 state，否則「上鎖 → callback 重建 →
+    // 初次鎖定 effect 重跑 → 立即解鎖」會讓防誤觸鎖永遠鎖不上。
+    touchGuardLastInteractionAtRef.current = Date.now();
+    scheduleTouchGuardRelock();
+  }, [scheduleTouchGuardRelock]);
 
   useEffect(() => {
     if (touchGuardInitialLockTimerRef.current) {
       clearTimeout(touchGuardInitialLockTimerRef.current);
       touchGuardInitialLockTimerRef.current = null;
+    }
+    if (touchGuardRelockTimerRef.current) {
+      clearTimeout(touchGuardRelockTimerRef.current);
+      touchGuardRelockTimerRef.current = null;
     }
     resetTouchGuardHoldProgress();
     if (!isActive || !settings.touchGuardEnabled) {
@@ -2071,22 +2309,14 @@ export default function MapScreen() {
       return;
     }
 
-    // 開始騎乘後即使尚未取得穩定 GPS 或切換頁面，仍依設定的閒置時間確實上鎖。
+    // 開始騎乘視為一次互動：初次上鎖同樣走閒置基準，之後使用者的每次觸控
+    // （noteTouchGuardInteraction）都會延後初次上鎖的時間點。
     setTouchGuardEnabled(false);
-    touchGuardInitialLockTimerRef.current = setTimeout(() => {
-      setTouchGuardEnabled(true);
-      touchGuardInitialLockTimerRef.current = null;
-    }, settings.touchGuardAutoRelockSec * 1000);
-    return () => {
-      if (touchGuardInitialLockTimerRef.current) {
-        clearTimeout(touchGuardInitialLockTimerRef.current);
-        touchGuardInitialLockTimerRef.current = null;
-      }
-    };
+    noteTouchGuardInteraction();
   }, [
     isActive,
     resetTouchGuardHoldProgress,
-    settings.touchGuardAutoRelockSec,
+    noteTouchGuardInteraction,
     settings.touchGuardEnabled,
   ]);
 
@@ -2095,7 +2325,9 @@ export default function MapScreen() {
     const pointerIdentifier = Number(
       nativeEvent.identifier ?? nativeEvent.changedTouches?.[0]?.identifier,
     );
-    const activeTouchCount = nativeEvent.touches?.length ?? 0;
+    // 事件可能沒有 `touches`（新架構只帶 `changedTouches`），交由純函式解析，避免把
+    // 一次真實按下誤判為「0 個觸控點」而使長按進度永遠無法開始（防誤觸鎖解不開）。
+    const activeTouchCount = resolveTouchGuardTouchCount(nativeEvent);
     if (
       !canStartTouchGuardHold({
         isLocked: touchGuardEnabled,
@@ -2130,7 +2362,10 @@ export default function MapScreen() {
     // 原生 pointer-cancel 漏失時仍會清除進度，避免 UI 停在 100%「長按中」。
     touchGuardHoldSafetyTimerRef.current = setTimeout(
       resetTouchGuardHoldProgress,
-      settings.touchGuardUnlockHoldMs + 350,
+      // 原生 pointer-cancel 漏失時仍會清除進度，避免 UI 停在 100%「長按中」。
+      // 但必須留出主執行緒繁忙（地圖重繪）時長按事件延遲抵達的空間，否則合法的
+      // 長按會在事件送出前就被判定失效。
+      settings.touchGuardUnlockHoldMs + 1_500,
     );
   }, [
     isActive,
@@ -2174,31 +2409,40 @@ export default function MapScreen() {
     ]).start(() => setShowTouchGuardUnlockSuccess(false));
   }, [touchGuardUnlockSuccessOpacity, touchGuardUnlockSuccessScale]);
 
-  const completeTouchGuardUnlock = useCallback(() => {
-    if (
-      !hasCompletedTouchGuardHold({
+  const completeTouchGuardUnlock = useCallback(
+    (event?: GestureResponderEvent) => {
+      // 原生 `onLongPress` 必須等滿 `delayLongPress`（＝`touchGuardUnlockHoldMs`）才會
+      // 送出，事件本身就是「按住時間足夠」的證據。若長按進度追蹤因事件缺少 `touches`
+      // 或主執行緒繁忙而未啟動，仍必須允許解鎖，否則防誤觸鎖會完全無法解除。
+      const nativeLongPressProven =
+        event !== undefined && isSingleTouchLongPressEvent(event.nativeEvent);
+      const trackedHoldCompleted = hasCompletedTouchGuardHold({
         pointerActive: touchGuardPointerActiveRef.current,
         pointerIdentifier: touchGuardPointerIdRef.current,
         startedAtMs: touchGuardHoldStartedAtRef.current,
         nowMs: Date.now(),
         requiredHoldMs: settings.touchGuardUnlockHoldMs,
-      })
-    ) {
+      });
+      if (!trackedHoldCompleted && !nativeLongPressProven) {
+        resetTouchGuardHoldProgress();
+        return;
+      }
       resetTouchGuardHoldProgress();
-      return;
-    }
-    resetTouchGuardHoldProgress();
-    if (settings.vibrationEnabled) vibrateLight();
-    showTouchGuardUnlockSuccessFeedback();
-    setTouchGuardEnabled(false);
-    scheduleTouchGuardRelock();
-  }, [
-    scheduleTouchGuardRelock,
-    settings.vibrationEnabled,
-    showTouchGuardUnlockSuccessFeedback,
-    settings.touchGuardUnlockHoldMs,
-    resetTouchGuardHoldProgress,
-  ]);
+      if (settings.vibrationEnabled) vibrateLight();
+      showTouchGuardUnlockSuccessFeedback();
+      setTouchGuardEnabled(false);
+      // 長按解鎖本身是一次互動：以解鎖瞬間為閒置基準重新計時，避免沿用上鎖前的
+      // 舊互動時間讓剩餘延遲為 0（解鎖後立即又被鎖上）。
+      noteTouchGuardInteraction();
+    },
+    [
+      noteTouchGuardInteraction,
+      settings.vibrationEnabled,
+      showTouchGuardUnlockSuccessFeedback,
+      settings.touchGuardUnlockHoldMs,
+      resetTouchGuardHoldProgress,
+    ],
+  );
 
   useEffect(
     () => () => {
@@ -2398,13 +2642,14 @@ export default function MapScreen() {
   const updateWeather = useCallback(async (lat: number, lon: number) => {
     const w = await fetchWeather(lat, lon);
     if (w) {
+      lastWeatherFetchRef.current = { lat, lon };
       setWeather(w);
       weatherRef.current = w;
       windDataRef.current = {
         speed: w.windSpeed / 3.6,
         direction: w.windDirection,
       };
-      airDensityRef.current = calcAirDensity(w.temperature);
+      airDensityRef.current = calcAirDensity(w.temperature, w.humidity);
       setRelativeWindInfo(
         getRelativeWindInfo(headingRef.current, w.windDirection, w.windSpeed),
       );
@@ -2482,7 +2727,9 @@ export default function MapScreen() {
         try {
           alertPlayer.seekTo(0);
           alertPlayer.play();
-        } catch {}
+        } catch {
+          // 音效播放失敗不影響騎乘，刻意忽略。
+        }
       }
       if (settings.notificationEnabled) {
         void showSupplyNotification(
@@ -2562,7 +2809,9 @@ export default function MapScreen() {
             try {
               alertPlayer.seekTo(0);
               alertPlayer.play();
-            } catch {}
+            } catch {
+              // 音效播放失敗不影響騎乘，刻意忽略。
+            }
           }
         }, repeatSec * 1000);
       }
@@ -2578,45 +2827,44 @@ export default function MapScreen() {
     ],
   );
 
-  // GPS 位置回呼可能在手動暫停、室內或訊號中斷時停止；此每秒檢查仍以鎖定的
-  // Date.now() 到期點觸發前景提醒，且由 sent／pending ref 防止與 GPS 回呼重複彈窗。
+  // GPS 位置回呼可能在手動暫停、室內或訊號中斷時停止；此每秒檢查直接讀取絕對時間，
+  // 因此「本輪倒數歸零」即使沒有新的 GPS 樣本也能彈窗（暫停時倒數不停止），
+  // 並由 sent／pending ref 防止重複。檢查不持有每秒 state，避免全頁每秒重繪。
   useEffect(() => {
-    const countdown = smartSupplyCountdownRef.current;
-    if (!isActive || !settings.supplyReminderEnabled || !countdown) return;
+    const round = supplyCountdownRoundRef.current;
+    if (!isActive || !settings.supplyReminderEnabled || !round) return;
     const recommendation = activeSupplyPlan ?? supplyRecommendation;
-    if (
-      smartEnergySupplyEnabled &&
-      isSmartSupplyCountdownDue(
-        countdown,
-        "calorie",
-        smartSupplyCountdownNowMs,
-      ) &&
-      !calorieReminderSentRef.current &&
-      !pendingCalorieRef.current
-    ) {
-      calorieReminderSentRef.current = true;
-      void triggerSupplyReminder("calorie", recommendation);
-    }
-    if (
-      smartWaterSupplyEnabled &&
-      isSmartSupplyCountdownDue(
-        countdown,
-        "water",
-        smartSupplyCountdownNowMs,
-      ) &&
-      !waterReminderSentRef.current &&
-      !pendingWaterRef.current
-    ) {
-      waterReminderSentRef.current = true;
-      void triggerSupplyReminder("water", recommendation);
-    }
+    const checkDue = () => {
+      const nowMs = Date.now();
+      if (
+        smartEnergySupplyEnabled &&
+        isSupplyCountdownDue(round, "calorie", nowMs) &&
+        !calorieReminderSentRef.current &&
+        !pendingCalorieRef.current
+      ) {
+        calorieReminderSentRef.current = true;
+        void triggerSupplyReminder("calorie", recommendation);
+      }
+      if (
+        smartWaterSupplyEnabled &&
+        isSupplyCountdownDue(round, "water", nowMs) &&
+        !waterReminderSentRef.current &&
+        !pendingWaterRef.current
+      ) {
+        waterReminderSentRef.current = true;
+        void triggerSupplyReminder("water", recommendation);
+      }
+    };
+    checkDue();
+    const timer = setInterval(checkDue, 1_000);
+    return () => clearInterval(timer);
   }, [
     activeSupplyPlan,
     isActive,
     settings.supplyReminderEnabled,
     smartEnergySupplyEnabled,
-    smartSupplyCountdownNowMs,
     smartWaterSupplyEnabled,
+    supplyCountdownRound,
     supplyRecommendation,
     triggerSupplyReminder,
   ]);
@@ -2694,7 +2942,9 @@ export default function MapScreen() {
         try {
           alertPlayer.seekTo(0);
           alertPlayer.play();
-        } catch {}
+        } catch {
+          // 音效播放失敗不影響騎乘，刻意忽略。
+        }
       }
       if (settings.notificationEnabled)
         void showSupplyNotification(
@@ -2715,7 +2965,9 @@ export default function MapScreen() {
               try {
                 alertPlayer.seekTo(0);
                 alertPlayer.play();
-              } catch {}
+              } catch {
+                // 音效播放失敗不影響騎乘，刻意忽略。
+              }
             }
           } else {
             if (tracker.repeatIntervalId) {
@@ -2797,7 +3049,9 @@ export default function MapScreen() {
       try {
         alertPlayer.seekTo(0);
         alertPlayer.play();
-      } catch {}
+      } catch {
+        // 音效播放失敗不影響騎乘，刻意忽略。
+      }
     }
     if (settings.notificationEnabled)
       dueKinds.forEach((kind) => {
@@ -2834,7 +3088,9 @@ export default function MapScreen() {
           try {
             alertPlayer.seekTo(0);
             alertPlayer.play();
-          } catch {}
+          } catch {
+            // 音效播放失敗不影響騎乘，刻意忽略。
+          }
         }
       }, repeatSec * 1000);
     }
@@ -2999,6 +3255,17 @@ export default function MapScreen() {
 
     if (!canMonitorIdle) {
       if (state.status === "active") pausedAtRef.current = null;
+      // 從暫停回到進行中（手動繼續、背景同步或自動恢復）時必須回到完整紀錄模式；
+      // 否則會停留在低功耗取樣間隔，速度、距離與軌跡看起來像卡住不動。
+      if (state.status === "active" && rideLocationTrackingMode === "idle_monitor") {
+        setRideLocationTrackingMode("full");
+        if (backgroundLocationDisclosureAcceptedRef.current) {
+          void setBackgroundLocationTrackingMode(
+            settings.gpsAccuracy || "standard",
+            "full",
+          );
+        }
+      }
       if (idlePauseTimerRef.current) clearTimeout(idlePauseTimerRef.current);
       idlePauseTimerRef.current = null;
       return;
@@ -3076,9 +3343,11 @@ export default function MapScreen() {
           accuracy: isIdleMonitor
             ? Location.Accuracy.Balanced
             : Location.Accuracy.BestForNavigation,
-          timeInterval: isIdleMonitor ? 60_000 : LOCATION_INTERVAL_SEC * 1000,
+          timeInterval: isIdleMonitor
+            ? IDLE_MONITOR_SAMPLE_INTERVAL_MS
+            : LOCATION_INTERVAL_SEC * 1000,
           distanceInterval: isIdleMonitor
-            ? 18
+            ? IDLE_MONITOR_DISTANCE_INTERVAL_M
             : sportTrackingPolicy.gpsDistanceIntervalM,
         },
         (loc) => {
@@ -3095,7 +3364,31 @@ export default function MapScreen() {
                 speed,
               })
             : { accepted: true, segmentStart: false };
-          if (mapRideActive && !trackPointDecision.accepted) return;
+          if (mapRideActive && !trackPointDecision.accepted) {
+            // 軌跡品質檢核只決定「是否寫入軌跡」，不代表定位停止：仍須更新樣本時間，
+            // 否則自動暫停看門狗會把 GPS 品質不佳誤判成「完全沒有定位」而擅自暫停。
+            lastForegroundLocationSampleAtRef.current = Date.now();
+            receivedForegroundSampleSinceRideStartRef.current = true;
+            const rejectedState = stateRef.current;
+            const rejectedPolicy = getSportTrackingPolicy(
+              rejectedState.sportType,
+            ).autoPause;
+            const rejectedAutoPauseEnabled =
+              rejectedState.sportType !== "cycling" || settings.idleAutoPauseEnabled;
+            // 明確高速移動時仍要結束自動暫停；品質閘門擋下的樣本不寫入軌跡，
+            // 但不能讓騎乘永久卡在暫停狀態。
+            if (
+              rejectedState.status === "paused" &&
+              rejectedAutoPauseEnabled &&
+              rejectedPolicy.mode === "automatic" &&
+              normalizeAutoPauseSpeedKmh(Number(speed) * 3.6) >=
+                AUTO_PAUSE_RESUME_THRESHOLD
+            ) {
+              pausedAtRef.current = null;
+              dispatch({ type: "RESUME" });
+            }
+            return;
+          }
           if (mapRideActive) {
             lastAcceptedTrackPointRef.current = {
               latitude,
@@ -3109,7 +3402,7 @@ export default function MapScreen() {
           if (isIdleMonitor) {
             const previous = idleMonitorLastPositionRef.current;
             const movementM = previous
-              ? haversine(previous.lat, previous.lon, latitude, longitude)
+              ? haversineDistance(previous.lat, previous.lon, latitude, longitude)
               : 0;
             idleMonitorLastPositionRef.current = {
               lat: latitude,
@@ -3155,25 +3448,44 @@ export default function MapScreen() {
                   position: { lat: latitude, lon: longitude },
                   route: gpxRoute.points,
                   fallbackCog: freeRideCog,
+                  // R20：帶入上一筆取樣的最近點索引，只掃描視窗內的點；提示失效
+                  // 時函式會自動退回完整掃描，結果與舊行為一致。
+                  hintIndex: nearestRouteIndexRef.current,
                 })
               : { heading: freeRideCog, onTrack: false, nearestIndex: null };
-          if (isNavigating && gpxRoute) setIsOffRoute(!routeCog.onTrack);
+          if (isNavigating && gpxRoute) {
+            nearestRouteIndexRef.current = routeCog.nearestIndex;
+          }
           const candidateHeading = routeCog.heading;
           const hdg =
             candidateHeading === null
               ? headingRef.current
               : stabilizeCogHeading(headingRef.current, candidateHeading);
           headingRef.current = hdg;
-          setCurrentPos({ lat: latitude, lon: longitude, heading: hdg });
+          // 天氣更新：除固定 5 分鐘輪詢外，長途騎乘跨區時以移動距離提前觸發。
+          const lastWeatherFetch = lastWeatherFetchRef.current;
           if (
-            followUser &&
-            candidateHeading !== null &&
-            shouldApplyCogRotation(locationCameraModeRef.current)
+            lastWeatherFetch &&
+            haversineDistance(
+              lastWeatherFetch.lat,
+              lastWeatherFetch.lon,
+              latitude,
+              longitude,
+            ) >= WEATHER_MOVE_TRIGGER_M
           ) {
-            requestAnimationFrame(() => {
-              applyBearingForLocationMode("heading-up", hdg);
-            });
+            void updateWeather(latitude, longitude);
           }
+          // R23：即時定位／偏離路線／坡度／軌跡只影響儀表與地圖圖層，屬低優先更新；
+          // 放進 transition 後不會與觸控、導航命令搶同一輪同步渲染。
+          startTransition(() => {
+            if (isNavigating && gpxRoute) setIsOffRoute(!routeCog.onTrack);
+            setCurrentPos({ lat: latitude, lon: longitude, heading: hdg });
+          });
+          // ── 鏡頭命令節流（R19）──────────────────────────────────────────────
+          // 同一次取樣最多只下一個置中命令與一個旋轉命令；Leaflet 端不再自行跟隨
+          // （見 `components/leaflet-map.tsx` 的 setCurrentPos），避免 RN 與 WebView
+          // 各自啟動一個動畫互相 cancel，造成按下開始後畫面抖動與持續卡頓。
+          const cameraNowMs = Date.now();
           if (
             followUser &&
             (locationAccuracyM ?? Number.POSITIVE_INFINITY) <= 35
@@ -3187,7 +3499,14 @@ export default function MapScreen() {
                   longitude,
                 )
               : Number.POSITIVE_INFINITY;
-            if (movementSinceCamera >= 8) {
+            if (
+              shouldCommandCameraMove({
+                nowMs: cameraNowMs,
+                lastCommandedAtMs: lastCameraCommandAtRef.current,
+                distanceSinceLastCommandM: movementSinceCamera,
+              })
+            ) {
+              lastCameraCommandAtRef.current = cameraNowMs;
               lastFollowCameraCenterRef.current = {
                 lat: latitude,
                 lon: longitude,
@@ -3196,6 +3515,30 @@ export default function MapScreen() {
                 { center: { latitude, longitude }, zoom: 17 },
                 { duration: 280 },
               );
+            }
+          }
+          if (
+            followUser &&
+            candidateHeading !== null &&
+            shouldApplyCogRotation(locationCameraModeRef.current)
+          ) {
+            const bearingInstruction = resolveLocationCameraInstruction(
+              "heading-up",
+              candidateHeading,
+            );
+            if (
+              shouldCommandBearingChange({
+                nowMs: cameraNowMs,
+                lastCommandedAtMs: lastBearingCommandAtRef.current,
+                lastBearingDeg: lastAppliedBearingRef.current,
+                nextBearingDeg: bearingInstruction.bearing,
+              })
+            ) {
+              lastBearingCommandAtRef.current = cameraNowMs;
+              lastAppliedBearingRef.current = bearingInstruction.bearing;
+              requestAnimationFrame(() => {
+                applyBearingForLocationMode("heading-up", hdg);
+              });
             }
           }
 
@@ -3207,6 +3550,7 @@ export default function MapScreen() {
           }
 
           lastForegroundLocationSampleAtRef.current = Date.now();
+          if (mapRideActive) receivedForegroundSampleSinceRideStartRef.current = true;
           const speedKmh = normalizeAutoPauseSpeedKmh(Number(speed) * 3.6);
           const currentState = stateRef.current;
 
@@ -3217,7 +3561,7 @@ export default function MapScreen() {
           // 4. 不對稱閾值：暫停 1.5 km/h，恢復 3 km/h（避免頻繁切換）
 
           const displacementM = prevPosRef.current
-            ? haversine(
+            ? haversineDistance(
                 prevPosRef.current.lat,
                 prevPosRef.current.lon,
                 latitude,
@@ -3394,14 +3738,16 @@ export default function MapScreen() {
 
           // 即時軌跡
           if (mapRideActive) {
-            setLiveTrail((prev) => [
-              ...prev,
-              {
-                latitude,
-                longitude,
-                segmentStart: trackPointDecision.segmentStart || undefined,
-              },
-            ]);
+            startTransition(() => {
+              setLiveTrail((prev) => [
+                ...prev,
+                {
+                  latitude,
+                  longitude,
+                  segmentStart: trackPointDecision.segmentStart || undefined,
+                },
+              ]);
+            });
             if (trackPointDecision.segmentStart) {
               prevPosRef.current = { lat: latitude, lon: longitude };
               prevAltRef.current = altitude ?? null;
@@ -3416,7 +3762,7 @@ export default function MapScreen() {
             prevAltRef.current !== null &&
             altitude !== null
           ) {
-            const d = haversine(
+            const d = haversineDistance(
               prevPosRef.current.lat,
               prevPosRef.current.lon,
               latitude,
@@ -3434,7 +3780,7 @@ export default function MapScreen() {
                   gradeWindowRef.current.length;
                 const nextGrade = Math.round(smoothed * 10) / 10;
                 liveGradeRef.current = nextGrade;
-                setCurrentGrade(nextGrade);
+                startTransition(() => setCurrentGrade(nextGrade));
               }
               // 更新參考點（僅在距離足夠時更新）
               prevPosRef.current = { lat: latitude, lon: longitude };
@@ -3538,6 +3884,8 @@ export default function MapScreen() {
             windDataRef.current.direction,
             windDataRef.current.speed * 3.6,
           );
+          // R44：同步給核心洞察面板（功率指導需要最新逆風分量）。
+          headwindMsRef.current = headwindMs;
           const currentWeather = weatherRef.current;
           if (currentWeather) {
             const summary = environmentSummaryRef.current;
@@ -3604,6 +3952,14 @@ export default function MapScreen() {
             )
               ? power
               : 0;
+          // R53：VAM 原本由主畫面的 `live` 推導；現改為在此以當前軌跡即時計算，
+          // 讓主畫面不再訂閱高頻讀數（B2 效能重構）。
+          const sportVam = calculateVamMPerHour(
+            currentState.route.slice(-20).map((point) => ({
+              altitudeM: point.altitude,
+              timestamp: point.timestamp,
+            })),
+          );
           const calIncrement = isCyclingSport
             ? calculatePersonalizedCalories({
                 powerW: power,
@@ -3703,7 +4059,22 @@ export default function MapScreen() {
             queueRecoverySnapshot(recoverySession);
           }
 
-          const supplyPlan = createSupplyPlan({
+          // 本輪強度樣本（回顧式，R26）：只累加通過移動判定的樣本，O(1) 且不觸發任何 state 更新。
+          // 這些樣本**不會**改動本輪門檻，只在按下「已補給／已補水」時用來重算下一輪門檻。
+          if (countMovingTime && movingStatisticsIntervalSec > 0) {
+            roundEffortRef.current = accumulateRoundEffort(
+              roundEffortRef.current,
+              {
+                movingSec: movingStatisticsIntervalSec,
+                gradePct: grade,
+                speedKmh: statisticsSpeedKmh,
+                intensityFactor: isCyclingSport
+                  ? Math.min(2, power / Math.max(1, estimateFtpW))
+                  : 1,
+              },
+            );
+          }
+          const supplyPlanInput: SupplyPlanInput = {
             mode: settings.supplyCalculationMode,
             sportType: currentState.sportType,
             calorieThresholdKcal: settings.calorieThreshold,
@@ -3726,43 +4097,45 @@ export default function MapScreen() {
               settings.energyCarbohydrateHourlyLimitMode,
             energyCarbohydrateHourlyLimitG:
               settings.energyCarbohydrateHourlyLimitG,
-          });
-          setActiveSupplyPlan(supplyPlan);
+          };
+          // 記住這份輸入：確認補給時要用同一組條件＋上一輪騎乘強度重算下一輪門檻。
+          lastSupplyPlanInputRef.current = supplyPlanInput;
+          const supplyPlan = createSupplyPlan(supplyPlanInput);
+          // 計畫內容不變時不建立新物件，避免每個 GPS 點都觸發一次多餘的 state 變更。
+          const supplyPlanSignature = createSupplyPlanSignature(supplyPlan);
+          if (supplyPlanSignature !== activeSupplyPlanSignatureRef.current) {
+            activeSupplyPlanSignatureRef.current = supplyPlanSignature;
+            setActiveSupplyPlan(supplyPlan);
+          }
           const isSmartEnergyMode =
             settings.supplyReminderEnabled && smartEnergySupplyEnabled;
           const isSmartWaterMode =
             settings.supplyReminderEnabled && smartWaterSupplyEnabled;
           const hasSmartSupplyChannel = isSmartEnergyMode || isSmartWaterMode;
-          const currentCountdown = smartSupplyCountdownRef.current;
-          // 倒數建立後保持固定，不能隨環境、功率或天氣更新而延後／提前。
-          // 只有使用者按下「已補給／已補水」時才會建立該類別的新一輪倒數。
-          if (hasSmartSupplyChannel && !currentCountdown) {
-            const nowMs = Date.now();
-            for (const kind of ["calorie", "water"] as const) {
-              supplyRoundPauseRef.current[kind] = {
-                pausedAtMs: isPaused ? nowMs : null,
-                pausedTotalSec: 0,
-              };
-            }
-          }
-          const nextCountdown = hasSmartSupplyChannel
-            ? (currentCountdown ??
-              createSmartSupplyCountdown(supplyPlan, currentState.elapsed))
+          const currentRound = supplyCountdownRoundRef.current;
+          // 本輪倒數長度鎖定後保持固定，不隨環境、功率或天氣更新而飄移；
+          // 只有使用者按下「已補給／已補水」時才會以當下資料重建該類別的倒數。
+          const nextRound = hasSmartSupplyChannel
+            ? (currentRound ??
+              createSupplyCountdownRound(supplyPlan, currentState.elapsed))
             : null;
-          if (hasSmartSupplyChannel && nextCountdown) {
-            syncSmartSupplyCountdown(nextCountdown);
+          if (hasSmartSupplyChannel && nextRound) {
+            syncSupplyCountdownRound(nextRound);
           }
           const newCalories = currentState.calories + calIncrement;
           const newSweatSince =
             currentState.sweatSinceLastRefill + sweatResult.sweatLossMl;
-          const smartCalorieRemainingSec = smartSupplyCountdownRemainingSec(
-            nextCountdown,
-            "calorie",
-          );
-          const smartWaterRemainingSec = smartSupplyCountdownRemainingSec(
-            nextCountdown,
-            "water",
-          );
+          // 進度條以「本輪倒數已過比例」呈現；沒有本輪資料時退回 0。
+          const calorieCountdownDurationSec =
+            supplyCountdownDurationSec(nextRound, "calorie") ?? 0;
+          const waterCountdownDurationSec =
+            supplyCountdownDurationSec(nextRound, "water") ?? 0;
+          const calorieCountdownElapsedSec = nextRound
+            ? Math.max(0, (Date.now() - nextRound.calorieStartedAtMs) / 1_000)
+            : 0;
+          const waterCountdownElapsedSec = nextRound
+            ? Math.max(0, (Date.now() - nextRound.waterStartedAtMs) / 1_000)
+            : 0;
           const manualEnergyKind: SupplyIntervalKind | null =
             settings.supplyReminderEnabled && !isSmartEnergyMode
               ? settings.supplyEnergyTimeIntervalEnabled
@@ -3800,44 +4173,52 @@ export default function MapScreen() {
                   Math.max(0.1, settings.supplyWaterDistanceIntervalKm)
                 : 0;
           const calPct =
-            isSmartEnergyMode && nextCountdown
+            isSmartEnergyMode && nextRound
               ? Math.min(
                   1,
-                  1 -
-                    Math.max(0, smartCalorieRemainingSec ?? 0) /
-                      Math.max(1, nextCountdown.calorieDurationSec),
+                  calorieCountdownElapsedSec /
+                    Math.max(1, calorieCountdownDurationSec),
                 )
               : manualEnergyKind
                 ? Math.min(1, Math.max(0, manualEnergyProgress))
                 : Math.min(1, newCalories / supplyPlan.calorieTriggerKcal);
           const waterPct =
-            isSmartWaterMode && nextCountdown
+            isSmartWaterMode && nextRound
               ? Math.min(
                   1,
-                  1 -
-                    Math.max(0, smartWaterRemainingSec ?? 0) /
-                      Math.max(1, nextCountdown.waterDurationSec),
+                  waterCountdownElapsedSec /
+                    Math.max(1, waterCountdownDurationSec),
                 )
               : manualWaterKind
                 ? Math.min(1, Math.max(0, manualWaterProgress))
                 : Math.min(1, newSweatSince / supplyPlan.waterTriggerMl);
 
-          Animated.timing(calorieAnim, {
-            toValue: calPct,
-            duration: 500,
-            useNativeDriver: false,
-          }).start();
-          Animated.timing(waterAnim, {
-            toValue: waterPct,
-            duration: 500,
-            useNativeDriver: false,
-          }).start();
+          // 進度條以 setValue 直接更新，避免 Animated.timing(useNativeDriver: false)
+          // 每 GPS 取樣（~3 秒）都會重啟、佔用 JS thread（R21）。
+          // 再以量化值過濾：只有跨過 0.5% 一格才真的推送，因為 setValue 仍會讓
+          // Animated.View 重繪一次，而倒數每秒只前進 0.055%，每個取樣都推送純屬浪費（R22）。
+          const nextCalorieBar = resolveSupplyProgressUpdate(
+            lastCalorieAnimTargetRef.current,
+            calPct,
+          );
+          if (nextCalorieBar !== null) {
+            lastCalorieAnimTargetRef.current = nextCalorieBar;
+            calorieAnim.setValue(nextCalorieBar);
+          }
+          const nextWaterBar = resolveSupplyProgressUpdate(
+            lastWaterAnimTargetRef.current,
+            waterPct,
+          );
+          if (nextWaterBar !== null) {
+            lastWaterAnimTargetRef.current = nextWaterBar;
+            waterAnim.setValue(nextWaterBar);
+          }
 
-          // 智慧模式改由倒數到期觸發；提醒不因坡度而被延後或抑制。
+          // 智慧模式改由「本輪倒數歸零」觸發；提醒不因坡度而被延後或抑制。
           const calorieDue =
             settings.supplyReminderEnabled &&
             isSmartEnergyMode &&
-            isSmartSupplyCountdownDue(nextCountdown, "calorie");
+            isSupplyCountdownDue(nextRound, "calorie");
           if (
             calorieDue &&
             !calorieReminderSentRef.current &&
@@ -3850,7 +4231,7 @@ export default function MapScreen() {
           const waterDue =
             settings.supplyReminderEnabled &&
             isSmartWaterMode &&
-            isSmartSupplyCountdownDue(nextCountdown, "water");
+            isSupplyCountdownDue(nextRound, "water");
           if (
             waterDue &&
             !waterReminderSentRef.current &&
@@ -3870,7 +4251,8 @@ export default function MapScreen() {
               triggerCustomSupplyReminder(supplyItem);
             }
           }
-          triggerIntervalSupplyReminder();
+          // 間隔補給提醒只由下方的 10 秒 timer 驅動：這裡（每個 GPS 取樣）
+          // 再呼叫一次只是重複建立相同的判定物件與 reduce，對即時性毫無幫助（R22）。
 
           if (
             notifPermRef.current &&
@@ -3907,23 +4289,35 @@ export default function MapScreen() {
 
   // Android 在室內、靜止或尚未鎖定 GPS 時可能完全不送出 speed 樣本。無樣本滿足既有
   // 靜止時間後，直接以 0 km/h 進入自動暫停；不依賴距離大於 0 或下一次定位回呼。
+  // 但「剛按下開始」到首次定位完成之間本來就不會有樣本（權限對話框、衛星未鎖定），
+  // 因此由 shouldAutoPauseOnMissingSamples 保留一段定位寬限期，避免騎乘一開始就卡在暫停。
   useEffect(() => {
     if (!mapRideActive) return;
-    lastForegroundLocationSampleAtRef.current = Date.now();
+    const watchdogStartedAtMs = Date.now();
+    lastForegroundLocationSampleAtRef.current = watchdogStartedAtMs;
+    rideStartedAtMsRef.current = watchdogStartedAtMs;
+    receivedForegroundSampleSinceRideStartRef.current = false;
     const watchdog = setInterval(() => {
       const current = stateRef.current;
       const policy = getSportTrackingPolicy(current.sportType).autoPause;
       const autoPauseEnabledForSport =
         current.sportType !== "cycling" || settings.idleAutoPauseEnabled;
+      // App 在背景時前景回呼可能被系統暫停，樣本由背景任務提供；此時暫停判定一律交給背景
+      // 任務（`advanceBackgroundAutoPause`），否則背景期間的誤暫停會讓返回前景後補進來的
+      // 移動點因 `status === "paused"` 只進軌跡、不進統計（R18）。
       if (
-        current.status !== "active" ||
-        !autoPauseEnabledForSport ||
-        policy.mode !== "automatic"
-      )
-        return;
-      if (
-        Date.now() - lastForegroundLocationSampleAtRef.current <
-        policy.stillForSeconds * 1_000
+        !shouldRunMissingSampleWatchdog({
+          isAppForeground: isAppForegroundRef.current,
+          rideActive: current.status === "active",
+          autoPauseEnabled: autoPauseEnabledForSport,
+          autoPauseMode: policy.mode,
+          nowMs: Date.now(),
+          lastSampleAtMs: lastForegroundLocationSampleAtRef.current,
+          rideStartedAtMs: rideStartedAtMsRef.current,
+          receivedSampleSinceRideStart:
+            receivedForegroundSampleSinceRideStartRef.current,
+          stillForSeconds: policy.stillForSeconds,
+        })
       )
         return;
 
@@ -3947,17 +4341,26 @@ export default function MapScreen() {
     (lat: number, lon: number) => {
       if (!gpxRoute) return;
       const points = gpxRoute.points;
-      const nearest = findNearestRoutePoint({ lat, lon }, points);
+      // R20：整條 GPX（常見數千點）的 haversine 掃描是每個 GPS 取樣一次的主
+      // 執行緒長停頓來源；帶入上一次的最近點索引後只掃描視窗內的點，提示失效
+      // （偏離路線、切換路線）時函式會自動退回完整掃描。
+      const nearest = findNearestRoutePoint({ lat, lon }, points, {
+        hintIndex: nearestRouteIndexRef.current,
+      });
+      nearestRouteIndexRef.current = nearest?.index ?? null;
       setNearestIdx(nearest?.index ?? 0);
       const endPoint = points[points.length - 1];
       if (endPoint)
-        setDistToEnd(haversine(lat, lon, endPoint.lat, endPoint.lon));
+        setDistToEnd(haversineDistance(lat, lon, endPoint.lat, endPoint.lon));
     },
     [gpxRoute],
   );
 
   // ─── 開始/停止騎乘 ────────────────────────────────────────────────────────────
-  const handleStart = useCallback(async () => {
+  const startRideInternal = useCallback(async () => {
+    // R29（步驟三）：隔離排查法——逐一量測每個關鍵節點耗時（輸出於 Metro／logcat），
+    // 找出真正超過 100ms 的步驟再針對它優化；每次按下開始只輸出一次，成本可忽略。
+    console.time("StartRide_Permission");
     try {
       const servicesEnabled = await Location.hasServicesEnabledAsync();
       if (!servicesEnabled) {
@@ -3990,24 +4393,45 @@ export default function MapScreen() {
       Alert.alert("無法確認定位狀態", "請確認定位服務與權限後再試一次。");
       return;
     }
-    const initialKnownLocation = await Location.getLastKnownPositionAsync({
-      maxAge: 2 * 60 * 1000,
-      requiredAccuracy: 100,
-    }).catch(() => null);
-    const initialWeather = initialKnownLocation
-      ? await resolveInitialWeather(
-          initialKnownLocation.coords.latitude,
-          initialKnownLocation.coords.longitude,
-        )
-      : weatherRef.current;
+    console.timeEnd("StartRide_Permission");
+    // R30：位置 Native API 預取必須等 active React commit 後才啟動，避免 bridge 呼叫搶占首次畫面提交。
+    const rideStartSequence = rideStartSequenceRef.current;
     if (idlePauseTimerRef.current) clearTimeout(idlePauseTimerRef.current);
     idlePauseTimerRef.current = null;
     pausedAtRef.current = null;
     idleMonitorLastPositionRef.current = null;
-    setRideLocationTrackingMode("full");
     pausedElapsedRef.current = 0;
+    // 開始按鈕的 busy 回饋已由 StartRideButton 葉節點處理；此處一次提交必要騎乘狀態，
+    // 不再先讓大型 MapScreen 為 isStarting／transition pending 重繪，再提交 START。
+    console.time("StartRide_Immediate");
+    rideStartCommitRequestedAtRef.current = Date.now();
+    console.time("StartRide_ReactCommit");
     dispatch({ type: "START", hydrationThresholdMl });
-    const initialAutoLapTotals: AutoLapTotals = {
+    setMapRideActive(true);
+    setRideLocationTrackingMode((previous) =>
+      previous === "full" ? previous : "full",
+    );
+    selectLocationCameraMode("heading-up", { deferRecenter: true });
+    setTouchGuardEnabled(false);
+    // 鏡頭計時器是副作用，放在 transition callback 外；避免排程期間漏掉相機對準。
+    scheduleRideStartCameraRecenter();
+    console.timeEnd("StartRide_Immediate");
+
+    // 延遲初始化只在 active 畫面完成 React commit 後才交給 InteractionManager；
+    // 僅排程 interaction 不代表畫面已提交，故不可在此處直接啟動同步初始化工作。
+    pendingRideStartInitializationRef.current = async () => {
+      if (rideStartSequenceRef.current !== rideStartSequence) return;
+      // R39：按下開始後在通知欄顯示不可被使用者滑掉的常駐通知，直到結束騎乘才移除。
+      void showRidingNotification();
+      // 首次位置查詢會跨入 expo-location Native API；不可在啟動畫面 commit 前啟動。
+      const initialKnownLocationPromise = Location.getLastKnownPositionAsync({
+        maxAge: 2 * 60 * 1000,
+        requiredAccuracy: 100,
+      }).catch(() => null);
+      console.time("StartRide_Deferred_Total");
+      console.time("StartRide_Deferred_Sync");
+      // 這些重初始化工作不需要立即完成，延遲到 UI 回饋完成後執行
+      const initialAutoLapTotals: AutoLapTotals = {
       elapsedSec: 0,
       distanceM: 0,
       ascentM: 0,
@@ -4032,49 +4456,19 @@ export default function MapScreen() {
     };
     calorieReminderSentRef.current = false;
     waterReminderSentRef.current = false;
-    // 首輪直接使用可信快取位置、快取／短時限天氣與物理功率推導；資料不足時才回退離線基準。
-    // 後續 GPS／天氣僅更新建議量，不重設已建立的倒數。
-    const initialSupplyPlanInput = buildInitialSupplyPlanInput({
-      mode: settings.supplyCalculationMode,
-      sportType: state.sportType,
-      calorieThresholdKcal: settings.calorieThreshold,
-      waterThresholdMl: hydrationThresholdMl,
-      riderWeightKg: settings.weight,
-      riderHeightCm: settings.height,
-      riderAgeYears: estimateAgeYears ?? 32,
-      bikeWeightKg: settings.bikeWeight ?? DEFAULT_ROAD_BIKE_MASS_KG,
-      ftpW: estimateFtpW,
-      sweatRateCalibrationMultiplier: settings.sweatRateCalibrationMultiplier,
-      energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
-      energyCarbohydrateHourlyLimitMode:
-        settings.energyCarbohydrateHourlyLimitMode,
-      energyCarbohydrateHourlyLimitG: settings.energyCarbohydrateHourlyLimitG,
-      snapshot: {
-        speedMs: initialKnownLocation?.coords.speed,
-        headingDeg: headingRef.current,
-        gradePct: currentGrade,
-        weather: initialWeather,
-      },
-    });
-    const initialSupplyPlan = createSupplyPlan(initialSupplyPlanInput);
-    setActiveSupplyPlan(initialSupplyPlan);
-    lastBackgroundCountdownSnapshotRef.current = "";
-    syncSmartSupplyCountdown(null);
-    if (
-      settings.supplyReminderEnabled &&
-      (smartEnergySupplyEnabled || smartWaterSupplyEnabled)
-    ) {
-      syncSmartSupplyCountdown(
-        createSmartSupplyCountdown(initialSupplyPlan, 0),
-      );
-    }
+    // 先清掉上一趟的本輪倒數與強度樣本；首輪計畫改由下方 R16 區塊在快取位置與天氣回來後建立。
+    roundEffortRef.current = EMPTY_ROUND_EFFORT;
+    lastSupplyPlanInputRef.current = null;
+    syncSupplyCountdownRound(null);
     calorieAnim.setValue(0);
     waterAnim.setValue(0);
+    lastCalorieAnimTargetRef.current = 0;
+    lastWaterAnimTargetRef.current = 0;
     lastLocationRef.current = null;
     lastAcceptedTrackPointRef.current = null;
     lastBgSyncTsRef.current = 0;
-    setLiveTrail([]);
-    setCurrentGrade(0);
+    setLiveTrail((previous) => (previous.length === 0 ? previous : []));
+    setCurrentGrade((previous) => (previous === 0 ? previous : 0));
     prevAltRef.current = null;
     prevPosRef.current = null;
     liveElevationFilterRef.current = createLiveElevationFilterState();
@@ -4094,13 +4488,16 @@ export default function MapScreen() {
     lowSpeedCountRef.current = 0;
     nextAutoLapDistanceMRef.current = null;
     arrivedRef.current = false;
-    setMapRideActive(true);
-    selectLocationCameraMode("heading-up");
-    setTouchGuardEnabled(false);
-    setCustomSupplyAlerts({}); // 重置自訂補給品提醒狀態
+    // setMapRideActive／定位模式／觸控鎖已在按下按鈕的同步階段完成（R29），
+    // 此處不再重複呼叫，避免延遲區塊又觸發一次不必要的畫面重繪。
+    customSupplyAlertsRef.current = {};
+    setCustomSupplyAlerts((previous) =>
+      Object.keys(previous).length === 0 ? previous : {},
+    ); // 重置自訂補給品提醒狀態
     recoverySessionRef.current = createNewRideSession();
     lastRecoverySnapshotAtRef.current = Date.now();
     void saveRideSessionSnapshot(recoverySessionRef.current);
+    console.timeEnd("StartRide_Deferred_Sync");
 
     // 記錄騎乘開始座標（用於「回起點」功能）
     if (currentPos) {
@@ -4130,14 +4527,68 @@ export default function MapScreen() {
       "water-distance": 0,
     };
     intervalSupplyAlertsRef.current = {};
-    setIntervalSupplyAlerts({});
+    intervalSupplyAlertsRef.current = {};
+    setIntervalSupplyAlerts((previous) =>
+      Object.keys(previous).length === 0 ? previous : {},
+    );
     clearIntervalSupplyRepeatTimer();
 
-    if (gpxRoute) {
-      setIsNavigating(true);
+    if (gpxRoute) setIsNavigating(true);
+
+      // ── R16：畫面已切換為「騎乘中」，這裡才等待快取位置與天氣補上首輪補給計畫 ──
+      // 位置是系統快取讀取（通常數十毫秒），天氣最多等 1.5 秒（見 resolveInitialWeather），
+      // 兩者都只影響建議量，因此不得放在 dispatch({ type: "START" }) 之前。
+      console.time("StartRide_Deferred_Location");
+    const initialKnownLocation = await initialKnownLocationPromise;
+    console.timeEnd("StartRide_Deferred_Location");
+    if (rideStartSequenceRef.current !== rideStartSequence) return;
+    console.time("StartRide_Deferred_Weather");
+    const initialWeather = initialKnownLocation
+      ? await resolveInitialWeather(
+          initialKnownLocation.coords.latitude,
+          initialKnownLocation.coords.longitude,
+        )
+      : weatherRef.current;
+    console.timeEnd("StartRide_Deferred_Weather");
+    if (rideStartSequenceRef.current !== rideStartSequence) return;
+    // 首輪直接使用可信快取位置、快取／短時限天氣與物理功率推導；資料不足時才回退離線基準。
+    // 等待期間 GPS 若已用實測位置建立本輪倒數，代表輸入更好，僅保留 GPS 的結果不覆蓋。
+    if (!supplyCountdownRoundRef.current) {
+      const initialSupplyPlanInput = buildInitialSupplyPlanInput({
+        mode: settings.supplyCalculationMode,
+        sportType: state.sportType,
+        calorieThresholdKcal: settings.calorieThreshold,
+        waterThresholdMl: hydrationThresholdMl,
+        riderWeightKg: settings.weight,
+        riderHeightCm: settings.height,
+        riderAgeYears: estimateAgeYears ?? 32,
+        bikeWeightKg: settings.bikeWeight ?? DEFAULT_ROAD_BIKE_MASS_KG,
+        ftpW: estimateFtpW,
+        sweatRateCalibrationMultiplier: settings.sweatRateCalibrationMultiplier,
+        energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
+        energyCarbohydrateHourlyLimitMode:
+          settings.energyCarbohydrateHourlyLimitMode,
+        energyCarbohydrateHourlyLimitG: settings.energyCarbohydrateHourlyLimitG,
+        snapshot: {
+          speedMs: initialKnownLocation?.coords.speed,
+          headingDeg: headingRef.current,
+          gradePct: currentGrade,
+          weather: initialWeather,
+        },
+      });
+      const initialSupplyPlan = createSupplyPlan(initialSupplyPlanInput);
+      setActiveSupplyPlan(initialSupplyPlan);
+      lastBackgroundRoundSnapshotRef.current = "";
+      if (
+        settings.supplyReminderEnabled &&
+        (smartEnergySupplyEnabled || smartWaterSupplyEnabled)
+      ) {
+        syncSupplyCountdownRound(createSupplyCountdownRound(initialSupplyPlan, 0));
+      }
     }
 
     // 初始化背景狀態（確保背景中能計算距離和觸發補給提醒）
+    console.time("StartRide_Deferred_BackgroundState");
     const lastPos =
       initialKnownLocation ?? (await Location.getLastKnownPositionAsync());
     await initBackgroundState({
@@ -4204,30 +4655,73 @@ export default function MapScreen() {
           }
         : undefined,
     });
-    lastBackgroundCountdownSnapshotRef.current = "";
-    syncSmartSupplyCountdown(smartSupplyCountdownRef.current);
-    const backgroundTrackingStarted =
-      backgroundLocationDisclosureAcceptedRef.current &&
-      (await startBackgroundLocationTracking(
-        settings.gpsAccuracy || "standard",
-      ));
+    console.timeEnd("StartRide_Deferred_BackgroundState");
+    lastBackgroundRoundSnapshotRef.current = "";
+    syncSupplyCountdownRound(supplyCountdownRoundRef.current);
+    console.time("StartRide_Deferred_BackgroundTracking");
+    const backgroundTrackingResult = backgroundLocationDisclosureAcceptedRef.current
+      ? await startBackgroundLocationTrackingWithDiagnostics(
+          settings.gpsAccuracy || "standard",
+        )
+      : null;
+    const backgroundTrackingStarted = backgroundTrackingResult?.ok === true;
+    console.timeEnd("StartRide_Deferred_BackgroundTracking");
     if (
       backgroundLocationDisclosureAcceptedRef.current &&
       !backgroundTrackingStarted
     ) {
-      Alert.alert(
-        "背景騎乘未啟用",
-        "目前會在 App 開啟時持續記錄；若鎖定螢幕或切到背景，請在系統設定允許背景定位與電池不受限制，以維持完整軌跡。",
-      );
+      // R37：BG-4（start-error）不再彈阻斷 Alert。真正根因是 release 版 R8 移除了
+      // expo-location 的 pika 內省資料（$__Pika.INSTANCE），使原生 Record 轉換
+      // 退回 kotlin-reflect 路徑並拋出 NullPointerException；已由
+      // android/app/proguard-rules.pro 的 keep 規則修復。此處只保留非阻斷提示，
+      // 並在稍後自我修復，服務恢復後提示會自動消失。
+      const needsSystemPermission =
+        backgroundTrackingResult?.failure === "background-permission-denied";
+      const failureCode = backgroundTrackingResult?.failure
+        ? BACKGROUND_TRACKING_FAILURE_CODES[backgroundTrackingResult.failure]
+        : BACKGROUND_TRACKING_FAILURE_CODES["start-error"];
+      if (needsSystemPermission) {
+        Alert.alert(
+          "背景騎乘未啟用",
+          `系統設定目前未允許背景定位，因此無法在鎖定螢幕時持續記錄。請在系統設定允許背景定位與電池不受限制，以維持完整軌跡。（診斷碼：${failureCode}）`,
+          [
+            { text: "稍後", style: "cancel" },
+            {
+              text: "前往系統設定",
+              onPress: () => {
+                void Linking.openSettings().catch(() => undefined);
+              },
+            },
+          ],
+        );
+      } else {
+        // R39：BG-4（start-error）不再顯示任何提示視窗；僅在背景靜默自我修復，
+        // 服務恢復後由既有看門狗與回前景路徑維持追蹤，使用者不需被通知打擾。
+        // R41：計時器存進 ref，卸載時一併清除，避免畫面已離開仍呼叫原生 API。
+        if (backgroundTrackingRetryTimerRef.current)
+          clearTimeout(backgroundTrackingRetryTimerRef.current);
+        backgroundTrackingRetryTimerRef.current = setTimeout(() => {
+          backgroundTrackingRetryTimerRef.current = null;
+          if (!screenMountedRef.current) return;
+          void ensureBackgroundLocationTracking(
+            settings.gpsAccuracy || "standard",
+          );
+        }, 8_000);
+      }
     }
 
     const loc =
       initialKnownLocation ?? (await Location.getLastKnownPositionAsync());
     if (loc) updateWeather(loc.coords.latitude, loc.coords.longitude);
     weatherTimerRef.current = setInterval(async () => {
+      // R41：卸載後不得再回寫天氣 state（非同步 resolve 可能晚於 cleanup）。
+      if (!screenMountedRef.current) return;
       const l = await Location.getLastKnownPositionAsync();
+      if (!screenMountedRef.current) return;
       if (l) updateWeather(l.coords.latitude, l.coords.longitude);
     }, WEATHER_INTERVAL);
+    console.timeEnd("StartRide_Deferred_Total");
+    };
   }, [
     activeLanguage,
     clearIntervalSupplyRepeatTimer,
@@ -4242,14 +4736,32 @@ export default function MapScreen() {
     settings,
     smartEnergySupplyEnabled,
     smartWaterSupplyEnabled,
+    scheduleRideStartCameraRecenter,
     selectLocationCameraMode,
     state.sportType,
-    syncSmartSupplyCountdown,
+    syncSupplyCountdownRound,
     updateWeather,
     calorieAnim,
     waterAnim,
     requestBackgroundLocationDisclosure,
   ]);
+
+  /**
+   * 開始騎乘入口。
+   * 點擊後立即顯示「進行中」狀態（初始化含權限、位置與天氣預取，最長約 1.5 秒），
+   * 並以 ref 防止重複觸發；無論流程成功、失敗或權限被拒都會解除該狀態。
+   */
+  const handleStart = useCallback(async (): Promise<void> => {
+    if (startingRideRef.current) return;
+    startingRideRef.current = true;
+    try {
+      await startRideInternal();
+    } catch (error) {
+      reportRecoverableIssue("[MapScreen] 開始騎乘失敗", error);
+    } finally {
+      startingRideRef.current = false;
+    }
+  }, [startRideInternal]);
 
   useEffect(() => {
     if (!mapRideActive) return;
@@ -4362,10 +4874,27 @@ export default function MapScreen() {
     state.totalDescent,
   ]);
 
+  /**
+   * 回到前景後的尾端補抓計時器。因為 `finalizeStopRide` 需要在結束騎乘時清除它們，
+   * 這個 ref 與清除函式必須宣告在 `finalizeStopRide` 之前（R18）。
+   */
+  const backgroundTrailCatchUpTimersRef = useRef<ReturnType<typeof setTimeout>[]>(
+    [],
+  );
+
+  const clearBackgroundTrailCatchUp = useCallback(() => {
+    for (const timer of backgroundTrailCatchUpTimersRef.current)
+      clearTimeout(timer);
+    backgroundTrailCatchUpTimersRef.current = [];
+  }, []);
+
   const finalizeStopRide = useCallback(async () => {
     // 在所有非同步儲存與後續畫面重設之前，封存這次騎乘完整統計。
     const completedRideSnapshot = createRideSummarySnapshot(stateRef.current);
     dispatch({ type: "STOP" });
+    // 讓仍在等待快取位置／天氣的 R16 非阻塞初始化知道自己已失效，不得再寫入任何狀態。
+    rideStartSequenceRef.current += 1;
+    pendingRideStartInitializationRef.current = null;
     setMapRideActive(false);
     setIsNavigating(false);
     if (idlePauseTimerRef.current) clearTimeout(idlePauseTimerRef.current);
@@ -4378,6 +4907,12 @@ export default function MapScreen() {
     await stopBackgroundLocationTracking();
     await clearBackgroundData(); // 清除背景軌跡數據避免存儲空間增長
     lastBgSyncTsRef.current = 0; // 重置去重時間戳
+    clearBackgroundTrailCatchUp(); // 結束騎乘後不得再補抓背景軌跡
+    // 結束騎乘時取消仍在等待中的「開始後鏡頭延遲對準」，避免對已停止的騎乘移動鏡頭（R29）。
+    if (rideStartCameraTimerRef.current) {
+      clearTimeout(rideStartCameraTimerRef.current);
+      rideStartCameraTimerRef.current = null;
+    }
 
     if (weatherTimerRef.current) clearInterval(weatherTimerRef.current);
     await cancelRidingNotification();
@@ -4386,7 +4921,7 @@ export default function MapScreen() {
     clearSupplyRepeatTimer();
     setCalorieAlert(false);
     setWaterAlert(false);
-    syncSmartSupplyCountdown(null);
+    syncSupplyCountdownRound(null);
     calorieReminderSentRef.current = false;
     waterReminderSentRef.current = false;
     pendingCalorieRef.current = false;
@@ -4506,6 +5041,9 @@ export default function MapScreen() {
       setLiveTrail([]);
       clearAllNavigationLayers(true);
       setCurrentGrade(0);
+      // 強度樣本屬於剛結束的那一趟騎乘：儲存後一律清空，下一趟重新累積。
+      roundEffortRef.current = EMPTY_ROUND_EFFORT;
+      lastSupplyPlanInputRef.current = null;
       prevAltRef.current = null;
       prevPosRef.current = null;
       liveElevationFilterRef.current = createLiveElevationFilterState();
@@ -4528,6 +5066,7 @@ export default function MapScreen() {
     }
   }, [
     clearAllNavigationLayers,
+    clearBackgroundTrailCatchUp,
     clearIntervalSupplyRepeatTimer,
     clearSnapshot,
     clearSupplyRepeatTimer,
@@ -4536,7 +5075,7 @@ export default function MapScreen() {
     flushRecoverySnapshot,
     saveRecord,
     settings,
-    syncSmartSupplyCountdown,
+    syncSupplyCountdownRound,
     updateSettings,
   ]);
 
@@ -4580,7 +5119,295 @@ export default function MapScreen() {
     },
   }[locationCameraMode];
 
+  // R55：工具列抽離後，釘選與觸控鎖的互動邏輯留在畫面層。
+  const handleToolbarPinPress = useCallback(() => {
+    if (pinSelectMode) {
+      if (centerPinLocation) {
+        setPinnedLocation(centerPinLocation);
+        setPinnedLocationLabel(null);
+        setPinRouteInfo(null);
+        setShowPinCard(true);
+        setPinSelectMode(false);
+        setCenterPinLocation(null);
+      }
+    } else if (currentPos) {
+      setCenterPinLocation({ lat: currentPos.lat, lon: currentPos.lon });
+      setPinAddress("");
+      setPinnedLocationLabel(null);
+      setPinAddressCandidates([]);
+      setPinSelectMode(true);
+    }
+  }, [pinSelectMode, centerPinLocation, currentPos]);
+
+  const handleToolbarTouchGuardPressIn = useCallback(
+    (event: GestureResponderEvent) => {
+      powerSavingManagerRef.current.onUserInteraction();
+      if (touchGuardEnabled) beginTouchGuardHoldProgress(event);
+    },
+    [touchGuardEnabled, beginTouchGuardHoldProgress],
+  );
+
+  const handleToolbarClearNavigationLayers = useCallback(() => {
+    Alert.alert(
+      t("audit.clearNavigationLayersTitle"),
+      t("audit.clearNavigationLayersBody"),
+      [
+        { text: t("audit.cancel"), style: "cancel" },
+        {
+          text: t("audit.clear"),
+          style: "destructive",
+          onPress: clearAllNavigationLayers,
+        },
+      ],
+    );
+  }, [t, clearAllNavigationLayers]);
+
+  // R56：釘選地點卡片與觸控鎖遮罩抽離後，副作用留在畫面層。
+  const handlePinClose = useCallback(() => {
+    setShowPinCard(false);
+    setPinnedLocation(null);
+    setPinnedLocationLabel(null);
+    setPinRouteInfo(null);
+  }, []);
+
+  const handlePinCalculateRoute = useCallback(() => {
+    if (!currentPos || !pinnedLocation) return;
+    setIsFetchingPinRoute(true);
+    fetchBikeRoute(
+      { latitude: currentPos.lat, longitude: currentPos.lon },
+      { latitude: pinnedLocation.lat, longitude: pinnedLocation.lon },
+      preferCycleway,
+    )
+      .then((result) => {
+        setLastNavigationDataRefreshAt(Date.now());
+        if (result) {
+          setPinRouteInfo({
+            distM: result.distanceM,
+            durSec: result.durationSec,
+            polyline: result.coordinates,
+          });
+        } else {
+          setPinRouteInfo(null);
+          Alert.alert(
+            t("audit.noRoutableRouteTitle"),
+            t("audit.noRoutableRouteBody"),
+          );
+        }
+      })
+      .catch(() => {
+        setPinRouteInfo(null);
+        Alert.alert(
+          t("audit.routeServiceUnavailableTitle"),
+          t("audit.routeServiceUnavailableBody"),
+        );
+      })
+      .finally(() => {
+        setIsFetchingPinRoute(false);
+      });
+  }, [currentPos, pinnedLocation, preferCycleway, t]);
+
+  const handlePinStartNavigation = useCallback(() => {
+    if (!pinRouteInfo || !pinnedLocation) {
+      Alert.alert(t("audit.calculateRoute"), t("audit.calculateRouteFirst"));
+      return;
+    }
+    const osmrRoute = {
+      name: t("audit.pinnedNavigationName", {
+        location: pinnedLocationLabel ?? t("audit.pinnedLocation"),
+      }),
+      points: pinRouteInfo.polyline.map((p) => ({
+        lat: p.latitude,
+        lon: p.longitude,
+        ele: 0,
+      })),
+      totalDistance: pinRouteInfo.distM,
+      totalAscent: 0,
+      totalDescent: 0,
+      estimatedDuration: pinRouteInfo.durSec,
+      estimatedCalories: 0,
+      elevationProfile: [],
+      gradientDistribution: {},
+      avgGradient: 0,
+      maxGradient: 0,
+    };
+    startPinnedNavigationRoute(
+      osmrRoute,
+      t("audit.startingNavigation", {
+        location: pinnedLocationLabel ?? t("audit.pinnedLocation"),
+      }),
+    );
+    setShowPinCard(false);
+  }, [pinRouteInfo, pinnedLocation, pinnedLocationLabel, t]);
+
+  const handleTouchGuardUserInteraction = useCallback(() => {
+    powerSavingManagerRef.current.onUserInteraction();
+  }, []);
+
+  // R57：崩潰恢復橫幅與 POI 資訊卡抽離後，副作用留在畫面層。
+  const handleRecoveryResume = useCallback(() => {
+    if (!recoverySnapshot) return;
+    dispatch({ type: "RESTORE", snapshot: recoverySnapshot });
+    setMapRideActive(true);
+    setShowRecoveryAlert(false);
+    setRecoverySnapshot(null);
+    void (async () => {
+      if (await requestBackgroundLocationDisclosure()) {
+        await startBackgroundLocationTracking(settings.gpsAccuracy || "standard");
+      }
+    })();
+  }, [recoverySnapshot, settings.gpsAccuracy]);
+
+  const handleRecoveryDiscard = useCallback(() => {
+    clearSnapshot();
+    setShowRecoveryAlert(false);
+    setRecoverySnapshot(null);
+    // R39：放棄恢復即代表沒有進行中的騎乘，常駐通知必須一併移除。
+    void cancelRidingNotification();
+  }, []);
+
+  const handlePoiPinDestination = useCallback(() => {
+    if (!selectedPoi) return;
+    setPinnedLocation({
+      lat: selectedPoi.latitude,
+      lon: selectedPoi.longitude,
+    });
+    setPinnedLocationLabel(selectedPoi.name);
+    setPinRouteInfo(null);
+    setShowPinCard(true);
+    setSelectedPoi(null);
+    mapRef.current?.animateCamera(
+      {
+        center: {
+          latitude: selectedPoi.latitude,
+          longitude: selectedPoi.longitude,
+        },
+        zoom: 16,
+      },
+      { duration: 320 },
+    );
+  }, [selectedPoi]);
+
+  // 前台恢復流程（下方 AppState 監聽）需要「最新的補給計畫」來決定還原時的預設倒數長度；
+  // 若把計畫放進該 effect 的依賴陣列，監聽器會隨每次計畫更新而重建，因此改用 ref 取值。
+  const latestSupplyPlan =
+    activeSupplyPlan ?? supplyRecommendation ?? fallbackSupplyPlan;
+  const latestSupplyPlanRef = useRef<SupplyPlan>(latestSupplyPlan);
+  useEffect(() => {
+    latestSupplyPlanRef.current = latestSupplyPlan;
+  }, [latestSupplyPlan]);
+
   // ─── 前台恢復背景數據（AppState 監聽） ───────────────────────────────────────────────────────
+  // ─── 背景軌跡補抓（R18：背景／鎖屏期間由背景任務記錄，回前景後無縫接軌）──────────────────────
+  /** 背景軌跡讀取中的重入保護；AppState 回復與尾端補抓可能幾乎同時觸發。 */
+  const backgroundDrainInFlightRef = useRef(false);
+
+  /**
+   * 把背景任務在背景／鎖屏期間寫入的軌跡補進前景（含統計與恢復會話）。
+   *
+   * 背景任務每 5 秒才合併寫入一次 `@bike_bg_track_points`，且回到前景後任務不再執行
+   * （`executionInfo.appState === "active"` 直接 return），因此單次讀取必定漏掉尾端；
+   * 由 AppState 回復時呼叫，並依 `BACKGROUND_TRAIL_CATCH_UP_DELAYS_MS` 再補抓數次。
+   *
+   * 背景批次內的移動區間（`intervalSec > 0`）代表鎖屏期間確實有在騎；若前景因背景樣本
+   * 中斷而自動暫停，必須先恢復「進行中」，否則這些點只會進軌跡、不計入距離與移動時間。
+   * 手動暫停不在此限（由使用者明確決定）。
+   */
+  const drainBackgroundTrackPoints = useCallback(async () => {
+    if (backgroundDrainInFlightRef.current) return;
+    backgroundDrainInFlightRef.current = true;
+    try {
+      const backgroundPoints = await getBackgroundTrackPoints();
+      if (backgroundPoints.length === 0) return;
+      const merge = resolveBackgroundTrailMerge({
+        points: backgroundPoints,
+        lastSyncedTs: lastBgSyncTsRef.current,
+        anchor: lastAcceptedTrackPointRef.current,
+      });
+      if (merge.lastSyncedTs > lastBgSyncTsRef.current)
+        lastBgSyncTsRef.current = merge.lastSyncedTs;
+      if (merge.accepted.length === 0) return;
+
+      const currentRide = stateRef.current;
+      if (
+        currentRide.status === "paused" &&
+        currentRide.pauseSource === "automatic" &&
+        hasMovingBackgroundActivity(merge.accepted)
+      ) {
+        pausedAtRef.current = null;
+        setRideLocationTrackingMode("full");
+        dispatch({ type: "RESUME" });
+      }
+
+      setLiveTrail((previous) => [
+        ...previous,
+        ...merge.accepted.map((point) => ({
+          latitude: point.latitude,
+          longitude: point.longitude,
+          segmentStart: point.segmentStart,
+        })),
+      ]);
+
+      const recoverySession = recoverySessionRef.current;
+      for (const point of merge.accepted) {
+        dispatch({
+          type: "LOCATION_UPDATE",
+          point: {
+            latitude: point.latitude,
+            longitude: point.longitude,
+            altitude: point.altitude ?? 0,
+            speed: point.speed ?? 0,
+            timestamp: point.timestamp,
+            segmentStart: point.segmentStart,
+          },
+          power: point.powerW ?? 0,
+          calories: point.caloriesKcal ?? 0,
+          ascent: point.ascentM ?? 0,
+          descent: point.descentM ?? 0,
+          acceptedElevationM: point.acceptedElevationM,
+          distanceM: point.segmentStart ? 0 : (point.distanceM ?? 0),
+          intervalSec: point.intervalSec ?? 0,
+          isBackgroundRecovery: true,
+          powerSource: point.powerW !== undefined ? "estimated" : "unavailable",
+          caloriesSource:
+            point.caloriesKcal !== undefined ? "power-estimate" : "unavailable",
+        });
+        // 與前景路徑一致：背景段也必須寫入恢復會話，否則行程被系統終止後還原的軌跡會缺這段。
+        if (recoverySession) {
+          addTrackPoint(
+            recoverySession,
+            {
+              timestamp: point.timestamp,
+              latitude: point.latitude,
+              longitude: point.longitude,
+              altitude: point.altitude,
+              speed: point.speed,
+              accuracy: point.accuracy ?? undefined,
+              segmentStart: point.segmentStart,
+            },
+            recoverySession.trackPoints.at(-1),
+          );
+        }
+      }
+      if (recoverySession) queueRecoverySnapshot(recoverySession);
+      lastAcceptedTrackPointRef.current =
+        merge.accepted.at(-1) ?? lastAcceptedTrackPointRef.current;
+    } catch (error) {
+      reportRecoverableIssue("[MapScreen] 背景軌跡補抓失敗", error);
+    } finally {
+      backgroundDrainInFlightRef.current = false;
+    }
+  }, [dispatch, queueRecoverySnapshot]);
+
+  /** 回到前景後再補抓數次，補上背景任務尚未寫入本機的尾端軌跡。 */
+  const scheduleBackgroundTrailCatchUp = useCallback(() => {
+    for (const timer of backgroundTrailCatchUpTimersRef.current)
+      clearTimeout(timer);
+    backgroundTrailCatchUpTimersRef.current =
+      BACKGROUND_TRAIL_CATCH_UP_DELAYS_MS.map((delayMs) =>
+        setTimeout(() => void drainBackgroundTrackPoints(), delayMs),
+      );
+  }, [drainBackgroundTrackPoints]);
+
   useEffect(() => {
     const appStateRef = { current: AppState.currentState };
     const subscription = AppState.addEventListener(
@@ -4592,8 +5419,14 @@ export default function MapScreen() {
           mapRideActive
         ) {
           try {
+            // 回到前景時確保背景定位任務仍在執行；Android 可能在鎖定或省電期間終止前景服務。
+            // R35：同意閘門是前提；AppState 會因權限視窗開關而變 active，未同意前不得再次啟動。
+            if (backgroundLocationDisclosureAcceptedRef.current) {
+              void ensureBackgroundLocationTracking(
+                settings.gpsAccuracy || "standard",
+              );
+            }
             const bgState = await getBackgroundState();
-            const bgTrack = await getBackgroundTrackPoints();
             if (bgState?.autoPausedSec !== undefined) {
               dispatch({
                 type: "SET_AUTO_PAUSED_SECONDS",
@@ -4644,6 +5477,13 @@ export default function MapScreen() {
               pausedAtRef.current = null;
               setRideLocationTrackingMode("full");
               dispatch({ type: "RESUME" });
+              // R40：背景任務在背景只會把模式標記為 full（不得在背景 stop／start 前景服務，
+              // 否則 expo-location 原生會拋 ForegroundServiceStartNotAllowedException 並讓任務消失）。
+              // 因此回到前景時必須以 full 選項重建任務，恢復完整取樣率。
+              void setBackgroundLocationTrackingMode(
+                settings.gpsAccuracy || "standard",
+                "full",
+              );
             }
             if (
               settings.supplyReminderEnabled &&
@@ -4652,37 +5492,54 @@ export default function MapScreen() {
             ) {
               const backgroundSmartChannels =
                 resolveSmartSupplyChannels(bgState);
-              const backgroundElapsedSec = Math.max(
-                0,
-                Math.floor(
-                  (Date.now() - (bgState.rideStartedAt || Date.now())) / 1000,
-                ),
-              );
-              const smartCalorieDue =
-                backgroundSmartChannels.energy &&
-                typeof bgState.smartCalorieCountdownDurationSec === "number" &&
-                backgroundElapsedSec >=
-                  (bgState.smartCalorieCountdownStartedElapsedSec ?? 0) +
-                    bgState.smartCalorieCountdownDurationSec;
-              const smartWaterDue =
-                backgroundSmartChannels.water &&
-                typeof bgState.smartWaterCountdownDurationSec === "number" &&
-                backgroundElapsedSec >=
-                  (bgState.smartWaterCountdownStartedElapsedSec ?? 0) +
-                    bgState.smartWaterCountdownDurationSec;
+              const restoreNowMs = Date.now();
+              // 倒數制（R43）：回到前景時只看「本輪倒數是否已到期」。
+              const liveRound = supplyCountdownRoundRef.current;
+              // 回顧式強度樣本也要還原：行程被系統回收後前景累加器是空的，
+              // 若不補上背景累加器，下一次確認補給會被誤判為「樣本不足」而失去強度修正。
+              if (!liveRound) {
+                roundEffortRef.current = normalizeRoundEffortAccumulator(
+                  bgState.smartRoundEffortAccumulator,
+                );
+              }
+              // 行程被系統回收後重建時，必須沿用背景保存的本輪倒數與到期點：
+              // 已到期者立即維持待確認，未到期者不因為回到前景而重算成新的一輪。
+              if (
+                !liveRound &&
+                (backgroundSmartChannels.energy || backgroundSmartChannels.water)
+              ) {
+                const restoredRound = seedSupplyCountdownRoundFromBackground({
+                  nowMs: restoreNowMs,
+                  elapsedSec: stateRef.current.elapsed,
+                  plan: latestSupplyPlanRef.current,
+                  calorie: {
+                    durationSec: bgState.smartCalorieCountdownDurationSec,
+                    dueAtMs: bgState.smartCalorieCountdownDueAtMs,
+                    startedElapsedSec:
+                      bgState.smartCalorieRoundStartedElapsedSec,
+                  },
+                  water: {
+                    durationSec: bgState.smartWaterCountdownDurationSec,
+                    dueAtMs: bgState.smartWaterCountdownDueAtMs,
+                    startedElapsedSec: bgState.smartWaterRoundStartedElapsedSec,
+                  },
+                });
+                if (restoredRound) syncSupplyCountdownRound(restoredRound);
+              }
               const shouldSkipCalorieReminderRestore =
                 backgroundNotificationConfirmationUntilRef.current.calorie >
-                Date.now();
+                restoreNowMs;
               const shouldSkipWaterReminderRestore =
                 backgroundNotificationConfirmationUntilRef.current.water >
-                Date.now();
-              // 只有背景有尚未處理的新到期提醒時才重新開啟彈窗；前景已確認後的 ref
-              // 不得成為重複彈窗來源，否則每次背景返回都會重新顯示。
+                restoreNowMs;
+              // 只有「本輪倒數已到期」且前景沒有同類別待確認提醒時才重新開啟彈窗；
+              // 背景殘留的旗標不再單獨成為開啟條件，否則還沒到時間就會彈窗。
               if (
                 !shouldSkipCalorieReminderRestore &&
-                shouldRestoreBackgroundSupplyReminder({
-                  persistedPending: bgState.calorieReminderSent,
-                  countdownDue: smartCalorieDue,
+                backgroundSmartChannels.energy &&
+                resolveSmartSupplyCountdownRestore({
+                  dueAtMs: bgState.smartCalorieCountdownDueAtMs,
+                  nowMs: restoreNowMs,
                   pendingInForeground: pendingCalorieRef.current,
                 })
               ) {
@@ -4690,12 +5547,17 @@ export default function MapScreen() {
                 pendingCalorieRef.current = true;
                 setCalorieAlert(true);
                 void setBackgroundSupplyReminderPending("calorie", true);
+              } else if (bgState.calorieReminderSent) {
+                // 尚未到期卻殘留背景待確認旗標時必須清掉，否則每次切回前景
+                // 都會讓還沒到時間的提醒提前彈出。
+                void setBackgroundSupplyReminderPending("calorie", false);
               }
               if (
                 !shouldSkipWaterReminderRestore &&
-                shouldRestoreBackgroundSupplyReminder({
-                  persistedPending: bgState.waterReminderSent,
-                  countdownDue: smartWaterDue,
+                backgroundSmartChannels.water &&
+                resolveSmartSupplyCountdownRestore({
+                  dueAtMs: bgState.smartWaterCountdownDueAtMs,
+                  nowMs: restoreNowMs,
                   pendingInForeground: pendingWaterRef.current,
                 })
               ) {
@@ -4703,92 +5565,84 @@ export default function MapScreen() {
                 pendingWaterRef.current = true;
                 setWaterAlert(true);
                 void setBackgroundSupplyReminderPending("water", true);
+              } else if (bgState.waterReminderSent) {
+                void setBackgroundSupplyReminderPending("water", false);
               }
             }
             // 軌跡恢復與補給提醒是獨立功能；即使使用者關閉提醒，也必須恢復鎖定期間的軌跡。
-            if (bgState && bgTrack.length > 0) {
-              // 只合併尚未同步的背景點，並再次套用品質檢核，防止鎖定期間的延遲批次產生跨區直線。
-              const newPoints = filterTrackPointBatch(
-                bgTrack
-                  .filter((point) => point.ts > lastBgSyncTsRef.current)
-                  .map((point) => ({
-                    latitude: point.lat,
-                    longitude: point.lon,
-                    timestamp: point.ts,
-                    accuracy: point.accuracy,
-                    altitude: point.altitude,
-                    speed: point.speed,
-                    segmentStart: point.segmentStart,
-                    distanceM: point.distanceM,
-                    ascentM: point.ascentM,
-                    descentM: point.descentM,
-                    acceptedElevationM: point.acceptedElevationM,
-                    powerW: point.powerW,
-                    caloriesKcal: point.caloriesKcal,
-                    intervalSec: point.intervalSec,
-                    autoLapCompleted: point.autoLapCompleted,
-                  })),
-                lastAcceptedTrackPointRef.current,
-              );
-              if (newPoints.length > 0) {
-                setLiveTrail((previous) => [
-                  ...previous,
-                  ...newPoints.map((point) => ({
-                    latitude: point.latitude,
-                    longitude: point.longitude,
-                    segmentStart: point.segmentStart,
-                  })),
-                ]);
-                for (const point of newPoints) {
-                  dispatch({
-                    type: "LOCATION_UPDATE",
-                    point: {
-                      latitude: point.latitude,
-                      longitude: point.longitude,
-                      altitude: point.altitude ?? 0,
-                      speed: point.speed ?? 0,
-                      timestamp: point.timestamp,
-                      segmentStart: point.segmentStart,
-                    },
-                    power: point.powerW ?? 0,
-                    calories: point.caloriesKcal ?? 0,
-                    ascent: point.ascentM ?? 0,
-                    descent: point.descentM ?? 0,
-                    acceptedElevationM: point.acceptedElevationM,
-                    distanceM: point.segmentStart ? 0 : (point.distanceM ?? 0),
-                    intervalSec: point.intervalSec ?? 0,
-                    isBackgroundRecovery: true,
-                    powerSource:
-                      point.powerW !== undefined ? "estimated" : "unavailable",
-                    caloriesSource:
-                      point.caloriesKcal !== undefined
-                        ? "power-estimate"
-                        : "unavailable",
-                  });
-                }
-                lastAcceptedTrackPointRef.current =
-                  newPoints.at(-1) ?? lastAcceptedTrackPointRef.current;
-                // 更新最大同步時間戳
-                lastBgSyncTsRef.current = Math.max(
-                  ...newPoints.map((point) => point.timestamp),
-                );
-              }
-            }
+            // R18：合併邏輯統一抽到 `drainBackgroundTrackPoints`，尾端補抓會以相同規則再讀數次。
+            await drainBackgroundTrackPoints();
+            scheduleBackgroundTrailCatchUp();
             if (
               settings.supplyReminderEnabled &&
               bgState &&
               bgState.supplyReminderEnabled !== false
             ) {
+              const foregroundIntervalConfig = {
+                energy: {
+                  timeEnabled: smartEnergySupplyEnabled
+                    ? false
+                    : settings.supplyEnergyTimeIntervalEnabled,
+                  timeMinutes: settings.supplyEnergyTimeIntervalMinutes,
+                  distanceEnabled: smartEnergySupplyEnabled
+                    ? false
+                    : settings.supplyEnergyDistanceIntervalEnabled,
+                  distanceKm: settings.supplyEnergyDistanceIntervalKm,
+                },
+                water: {
+                  timeEnabled: smartWaterSupplyEnabled
+                    ? false
+                    : settings.supplyWaterTimeIntervalEnabled,
+                  timeMinutes: settings.supplyWaterTimeIntervalMinutes,
+                  distanceEnabled: smartWaterSupplyEnabled
+                    ? false
+                    : settings.supplyWaterDistanceIntervalEnabled,
+                  distanceKm: settings.supplyWaterDistanceIntervalKm,
+                },
+              };
+              // 背景間隔旗標只有在「前景 tracker 也判定到期」時才恢復彈窗；
+              // 背景時間基準若含暫停時間，會比前景更早到期，切回前景就會看到倒數未跑完的提醒。
+              const dueIntervalKinds = new Set(
+                getDueSupplyIntervals(
+                  foregroundIntervalConfig,
+                  intervalSupplyTrackerRef.current,
+                  stateRef.current.elapsed,
+                  stateRef.current.distance / 1000,
+                  {},
+                ),
+              );
+              const backgroundIntervalPending: [
+                SupplyIntervalKind,
+                boolean,
+              ][] = [
+                [
+                  "energy-time",
+                  bgState.intervalEnergyTimeReminderSent === true,
+                ],
+                [
+                  "energy-distance",
+                  bgState.intervalEnergyDistanceReminderSent === true,
+                ],
+                [
+                  "water-time",
+                  bgState.intervalWaterTimeReminderSent === true,
+                ],
+                [
+                  "water-distance",
+                  bgState.intervalWaterDistanceReminderSent === true,
+                ],
+              ];
               const restoredIntervalAlerts: Partial<
                 Record<SupplyIntervalKind, boolean>
-              > = {
-                "energy-time": bgState.intervalEnergyTimeReminderSent || false,
-                "energy-distance":
-                  bgState.intervalEnergyDistanceReminderSent || false,
-                "water-time": bgState.intervalWaterTimeReminderSent || false,
-                "water-distance":
-                  bgState.intervalWaterDistanceReminderSent || false,
-              };
+              > = {};
+              for (const [kind, backgroundPending] of backgroundIntervalPending) {
+                if (!backgroundPending) continue;
+                if (dueIntervalKinds.has(kind)) {
+                  restoredIntervalAlerts[kind] = true;
+                } else {
+                  void clearBackgroundSupplyIntervalPending(kind);
+                }
+              }
               if (Object.values(restoredIntervalAlerts).some(Boolean)) {
                 intervalSupplyAlertsRef.current = restoredIntervalAlerts;
                 setIntervalSupplyAlerts(restoredIntervalAlerts);
@@ -4809,8 +5663,22 @@ export default function MapScreen() {
     mapRideActive,
     dispatch,
     rideLocationTrackingMode,
+    settings.gpsAccuracy,
+    settings.supplyEnergyDistanceIntervalEnabled,
+    settings.supplyEnergyDistanceIntervalKm,
+    settings.supplyEnergyTimeIntervalEnabled,
+    settings.supplyEnergyTimeIntervalMinutes,
     settings.supplyReminderEnabled,
+    settings.supplyWaterDistanceIntervalEnabled,
+    settings.supplyWaterDistanceIntervalKm,
+    settings.supplyWaterTimeIntervalEnabled,
+    settings.supplyWaterTimeIntervalMinutes,
     settings.ttsEnabled,
+    smartEnergySupplyEnabled,
+    smartWaterSupplyEnabled,
+    syncSupplyCountdownRound,
+    drainBackgroundTrackPoints,
+    scheduleBackgroundTrailCatchUp,
   ]);
 
   // ─── GPS 精度即時切換（騎乘中更改設定時自動重啟背景追蹤）────────────────────────────
@@ -4827,13 +5695,25 @@ export default function MapScreen() {
     ) {
       prevGpsAccuracyRef.current = currentAccuracy;
       (async () => {
-        await stopBackgroundLocationTracking();
-        await startBackgroundLocationTracking(currentAccuracy);
+        // R35：非手勢時機不得再走「會彈權限」的啟動路徑（Android 14 會以 BAL 封鎖並與揭露流程競態）。
+        // 模式切換會以新精度在同一背景任務上重建（單飛、只讀權限），失敗時再由自我修復補上。
+        await setBackgroundLocationTrackingMode(currentAccuracy, "full");
+        await ensureBackgroundLocationTracking(currentAccuracy);
       })();
     } else {
       prevGpsAccuracyRef.current = currentAccuracy;
     }
   }, [settings.gpsAccuracy, mapRideActive]);
+
+  // ─── 背景追蹤自我修復（騎乘中前景每 90 秒確認任務仍在執行）────────────────────────
+  useEffect(() => {
+    if (!mapRideActive || !isAppForeground || Platform.OS === "web") return;
+    if (!backgroundLocationDisclosureAcceptedRef.current) return;
+    const interval = setInterval(() => {
+      void ensureBackgroundLocationTracking(settings.gpsAccuracy || "standard");
+    }, 90_000);
+    return () => clearInterval(interval);
+  }, [mapRideActive, isAppForeground, settings.gpsAccuracy]);
 
   // ─── 電量低自動降級 GPS 精度 ──────────────────────────────────────────────────────
   const batteryDegradedRef = useRef(false);
@@ -4854,8 +5734,9 @@ export default function MapScreen() {
           const currentAccuracy: GpsAccuracyLevel =
             settings.gpsAccuracy || "standard";
           if (currentAccuracy !== "power_saving") {
-            await stopBackgroundLocationTracking();
-            await startBackgroundLocationTracking("power_saving");
+            // R35：低電量降級屬非手勢時機，改用只讀權限的模式切換，避免在被封鎖狀態下啟動前景服務。
+            await setBackgroundLocationTrackingMode("power_saving", "full");
+            void ensureBackgroundLocationTracking("power_saving");
             Alert.alert(
               "低電量提示",
               `電量剩餘 ${pct}%，已自動將背景 GPS 切換為省電模式以延長續航。`,
@@ -4866,8 +5747,9 @@ export default function MapScreen() {
           batteryDegradedRef.current = false;
           const userAccuracy: GpsAccuracyLevel =
             settings.gpsAccuracy || "standard";
-          await stopBackgroundLocationTracking();
-          await startBackgroundLocationTracking(userAccuracy);
+          // R35：同屬非手勢時機，只做模式切換；若因缺權限失敗，交由自我修復與 UI 提示接手。
+          await setBackgroundLocationTrackingMode(userAccuracy, "full");
+          void ensureBackgroundLocationTracking(userAccuracy);
           Alert.alert(
             "電量已恢復",
             `電量已回升至 ${pct}%，已自動恢復背景 GPS 為「${userAccuracy === "power_saving" ? "省電" : userAccuracy === "standard" ? "標準" : "高精度"}」模式。`,
@@ -4889,22 +5771,50 @@ export default function MapScreen() {
 
   // ─── Cleanup ─────────────────────────────────────────────────────────────────────────
   useEffect(() => {
+    screenMountedRef.current = true;
     return () => {
+      screenMountedRef.current = false;
       locationSubRef.current?.remove();
       if (weatherTimerRef.current) clearInterval(weatherTimerRef.current);
+      if (backgroundTrackingRetryTimerRef.current)
+        clearTimeout(backgroundTrackingRetryTimerRef.current);
       if (autoRecenterTimerRef.current)
         clearTimeout(autoRecenterTimerRef.current);
+      if (rideStartCameraTimerRef.current)
+        clearTimeout(rideStartCameraTimerRef.current);
+      // R41：防誤觸鎖的 4 個計時器原本不在卸載清理範圍，會持續持有已卸載畫面的閉包。
+      if (touchGuardHoldTimerRef.current)
+        clearInterval(touchGuardHoldTimerRef.current);
+      if (touchGuardHoldSafetyTimerRef.current)
+        clearTimeout(touchGuardHoldSafetyTimerRef.current);
+      if (touchGuardInitialLockTimerRef.current)
+        clearTimeout(touchGuardInitialLockTimerRef.current);
+      if (touchGuardRelockTimerRef.current)
+        clearTimeout(touchGuardRelockTimerRef.current);
+      // R41：自訂補給品的重複提醒／自動關閉計時器同樣必須清除，否則會在背景
+      // 持續觸發震動與音效。此處只清計時器，不動補給狀態與背景提醒開關。
+      Object.values(supplyItemsTrackerRef.current).forEach((tracker) => {
+        if (tracker.dismissTimeoutId) clearTimeout(tracker.dismissTimeoutId);
+        if (tracker.repeatIntervalId) clearInterval(tracker.repeatIntervalId);
+        tracker.dismissTimeoutId = null;
+        tracker.repeatIntervalId = null;
+      });
+      clearBackgroundTrailCatchUp();
     };
-  }, []);
+  }, [clearBackgroundTrailCatchUp]);
 
   // ─── 騎乘進度快照（每 10 秒儲存一次，用於崩潰恢復）───────────────────────────────────────
+  // `saveSnapshot` 的身分隨 ride state 每秒變動；必須用 ref 固定，否則此 interval 會被
+  // 每秒重建，騎乘期間的進度快照實際上永遠不會寫入。
+  const saveSnapshotRef = useRef(saveSnapshot);
+  saveSnapshotRef.current = saveSnapshot;
   useEffect(() => {
     if (state.status !== "active" && state.status !== "paused") return;
     const timer = setInterval(() => {
-      saveSnapshot();
+      void saveSnapshotRef.current();
     }, 10000);
     return () => clearInterval(timer);
-  }, [state.status, saveSnapshot]);
+  }, [state.status]);
 
   // ─── 精簡導航閒置計時器（自動模式）─────────────────────────────────────────
   const resetIdleTimer = useCallback(() => {
@@ -4976,12 +5886,11 @@ export default function MapScreen() {
     return overlays;
   }, [activeNavigationRoute, pinnedNavigationLayers, sharedRoute]);
 
-  const passedPolyline = useMemo(() => {
-    if (!gpxRoute || nearestIdx <= 0) return [];
-    return gpxRoute.points
-      .slice(0, nearestIdx + 1)
-      .map((p) => ({ latitude: p.lat, longitude: p.lon }));
-  }, [gpxRoute, nearestIdx]);
+  // R23：不再為每個 GPS 取樣重建「已通過路徑」陣列。
+  // 原本 `passedPolyline` 每次都要配置與整條路線等長的新陣列（數千個物件），
+  // 是騎乘中持續卡頓的來源之一；改為傳出穩定身分的路線座標與已通過點數，
+  // 由 LeafletMapView 只轉換新增尾段。
+  const passedRouteCount = nearestIdx > 0 ? nearestIdx + 1 : 0;
 
   // 計算里程標記（每 1 公里一個）
   const kilometersMarkers = useMemo(() => {
@@ -4989,526 +5898,211 @@ export default function MapScreen() {
     return calculateKilometerMarkers(gpxRoute);
   }, [gpxRoute]);
 
-  const avgSpeed = useMemo(() => {
-    if (state.elapsed < 5 || state.distance < 10) return 0;
-    return state.distance / 1000 / (state.elapsed / 3600);
-  }, [state.elapsed, state.distance]);
+  // 天氣列的風強分級：未騎乘時仍以絕對風速分級，與相對風向無關。
+  const weatherWindIntensity = getWindIntensity(weather?.windSpeed ?? 0);
 
-  const sportSpeedKmh = useMemo(() => {
-    if (state.sportType === "cycling" || state.route.length === 0)
-      return state.currentSpeed;
-    return smoothSpeedKmh(
-      state.route.slice(-12).map((point) => ({
-        speedKmh: Math.max(0, (point.speed ?? 0) * 3.6),
-        timestamp: point.timestamp,
-      })),
-    );
-  }, [state.currentSpeed, state.route, state.sportType]);
-  const sportVam = useMemo(
+  // 插值節點必須保持身分：每次 render 新建 AnimatedInterpolation 會讓
+  // Animated.View 重新掛載監聽器（等於每個 GPS 取樣都白做一次，R22）。
+  const calorieWidth = useMemo(
     () =>
-      calculateVamMPerHour(
-        state.route.slice(-20).map((point) => ({
-          altitudeM: point.altitude,
-          timestamp: point.timestamp,
-        })),
-      ),
-    [state.route],
-  );
-  const sportGapPace = useMemo(() => {
-    const paceSeconds = sportSpeedKmh > 0 ? 3600 / sportSpeedKmh : 0;
-    return calculateGapPaceSecPerKm(paceSeconds, currentGrade);
-  }, [currentGrade, sportSpeedKmh]);
-  const sportDashboardMetrics = useMemo(
-    () =>
-      buildSportDashboardMetrics(
-        {
-          sportType: state.sportType,
-          speedKmh: sportSpeedKmh,
-          averageSpeedKmh: avgSpeed,
-          distanceM: state.distance,
-          elapsedSec: state.elapsed,
-          altitudeM: state.currentAltitude,
-          totalAscentM: state.totalAscent,
-          gradePct: currentGrade,
-          gapPaceSecPerKm: sportGapPace,
-          vamMPerHour: sportVam,
-        },
-        t,
-      ),
-    [
-      avgSpeed,
-      currentGrade,
-      sportGapPace,
-      sportSpeedKmh,
-      sportVam,
-      state.currentAltitude,
-      state.distance,
-      state.elapsed,
-      state.sportType,
-      state.totalAscent,
-      t,
-    ],
+      calorieAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ["0%", "100%"],
+        extrapolate: "clamp",
+      }),
+    [calorieAnim],
   );
 
-  const calorieWidth = calorieAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0%", "100%"],
-    extrapolate: "clamp",
-  });
-  const waterWidth = waterAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0%", "100%"],
-    extrapolate: "clamp",
-  });
+  const waterWidth = useMemo(
+    () =>
+      waterAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ["0%", "100%"],
+        extrapolate: "clamp",
+      }),
+    [waterAnim],
+  );
 
-  const sweatCurrent = Math.round(state.sweatSinceLastRefill);
-  const calorieTarget = Math.round(dashboardSupplyPlan.calorieTriggerKcal);
-  const sweatTarget = Math.round(dashboardSupplyPlan.waterTriggerMl);
-  const manualEnergyDashboard = !smartEnergySupplyEnabled
-    ? settings.supplyEnergyTimeIntervalEnabled
-      ? {
-          label: "能量時間",
-          value: `${formatDuration(Math.max(0, state.elapsed - (intervalSupplyTrackerRef.current["energy-time"] ?? 0)))} / ${settings.supplyEnergyTimeIntervalMinutes} ${t("forms.supplyItem.minutes")}`,
-        }
-      : settings.supplyEnergyDistanceIntervalEnabled
-        ? {
-            label: t("dashboard.energyCountdown"),
-            value: `${Math.max(0, state.distance / 1000 - (intervalSupplyTrackerRef.current["energy-distance"] ?? 0)).toFixed(1)} / ${settings.supplyEnergyDistanceIntervalKm} km`,
-          }
-        : null
-    : null;
-  const manualWaterDashboard = !smartWaterSupplyEnabled
-    ? settings.supplyWaterTimeIntervalEnabled
-      ? {
-          label: t("dashboard.hydrationCountdown"),
-          value: `${formatDuration(Math.max(0, state.elapsed - (intervalSupplyTrackerRef.current["water-time"] ?? 0)))} / ${settings.supplyWaterTimeIntervalMinutes} ${t("forms.supplyItem.minutes")}`,
-        }
-      : settings.supplyWaterDistanceIntervalEnabled
-        ? {
-            label: t("dashboard.hydrationCountdown"),
-            value: `${Math.max(0, state.distance / 1000 - (intervalSupplyTrackerRef.current["water-distance"] ?? 0)).toFixed(1)} / ${settings.supplyWaterDistanceIntervalKm} km`,
-          }
-        : null
-    : null;
-  const waterProgress = sweatCurrent / sweatTarget;
-  const waterBarColor =
-    waterProgress < 0.5
-      ? "#4FC3F7"
-      : waterProgress < 0.8
-        ? "#F59E0B"
-        : "#EF4444";
-  const smartCalorieRemainingSec = smartSupplyCountdownRemainingSec(
-    smartSupplyCountdown,
+  // ── 倒數儀表（R43）───────────────────────────────────────────────────────────
+  // 主數值顯示「本輪倒數剩餘時間」；倒數長度在該輪建立時以當下身體素質、環境與騎乘強度
+  // 科學計算並鎖定（見 `lib/smart-supply-plan.ts` 的 `deriveCountdowns`）。
+  // 倒數以絕對時間計時，暫停不停止；歸零即提醒，使用者確認後才重算下一輪。
+  //
+  // R52（B2 效能破口）：其餘補給顯示（流失量、手動間隔、汗率、進度條顏色）已移入
+  // `components/supply-progress-panel.tsx`。該葉節點自行訂閱高頻讀數，主畫面不再
+  // 因 `live` 變更而重繪；本頁只保留與 `live` 無關的倒數秒數。
+  const calorieCountdownRemainingSec = supplyCountdownRemainingSec(
+    supplyCountdownRound,
     "calorie",
-    smartSupplyCountdownNowMs,
   );
-  const smartWaterRemainingSec = smartSupplyCountdownRemainingSec(
-    smartSupplyCountdown,
+  const waterCountdownRemainingSec = supplyCountdownRemainingSec(
+    supplyCountdownRound,
     "water",
-    smartSupplyCountdownNowMs,
   );
-  const smartCalorieStatus =
-    pendingCalorieRef.current || calorieAlert
-      ? t("dashboard.refuel")
-      : smartCalorieRemainingSec === null
-        ? t("dashboard.calculating")
-        : t("dashboard.nextCountdown", {
-            time: formatDuration(smartCalorieRemainingSec),
-          });
-  const smartWaterStatus =
-    pendingWaterRef.current || waterAlert
-      ? t("dashboard.hydrate")
-      : smartWaterRemainingSec === null
-        ? t("dashboard.calculating")
-        : t("dashboard.nextCountdown", {
-            time: formatDuration(smartWaterRemainingSec),
-          });
-
-  const sweatRateLabel =
-    isActive && state.currentSweatRatePerHour > 0
-      ? formatSweatRate(state.currentSweatRatePerHour)
-      : null;
 
   const tabBarH = 60 + Math.max(insets.bottom, 8);
+
+  // 地圖（WebView）子樹很重：這些 props 必須保持穩定身分，React.memo 才能真的擋掉
+  // 每秒的計時／統計更新，否則地圖會跟著每個 tick 重新協調。
+  const mapViewStyle = useMemo(
+    () => [styles.map, { height: SCREEN_H - tabBarH }],
+    [tabBarH],
+  );
+  const mapInitialRegion = useMemo(
+    () => ({
+      latitude: 25.0478,
+      longitude: 121.5319,
+      latitudeDelta: 0.05,
+      longitudeDelta: 0.05,
+    }),
+    [],
+  );
+  const handleMapLongPress = useCallback(
+    (lat: number, lon: number) => {
+      setPinnedLocation({ lat, lon });
+      setPinnedLocationLabel(null);
+      setPinRouteInfo(null);
+      setShowPinCard(true);
+      scheduleAutoRecenter();
+      // 視覺回饋：縮放到釘選位置
+      mapRef.current?.animateCamera(
+        { center: { latitude: lat, longitude: lon }, zoom: 18 },
+        { duration: 300 },
+      );
+    },
+    [scheduleAutoRecenter],
+  );
+  const handleMapPanDrag = useCallback(() => {
+    // 使用者拖曳地圖＝一次互動：延後防誤觸鎖的閒置重鎖倒數（程式化鏡頭移動不會觸發）。
+    noteTouchGuardInteraction();
+    scheduleAutoRecenter();
+  }, [noteTouchGuardInteraction, scheduleAutoRecenter]);
+  // 觸控地圖（WebView 內）時由 Leaflet HTML 回報；自動調暗據此立即還原亮度。
+  const handleMapUserInteraction = useCallback(() => {
+    powerSavingManagerRef.current.onUserInteraction();
+  }, []);
+  const handleMapCenterChanged = useCallback(
+    (lat: number, lon: number) => {
+      if (pinSelectMode) {
+        setCenterPinLocation({ lat, lon });
+      }
+    },
+    [pinSelectMode],
+  );
+  const handleMapMoveEnd = useCallback(
+    (bounds: PoiBounds) => {
+      void loadPoiMarkersForBounds(bounds);
+    },
+    [loadPoiMarkersForBounds],
+  );
+  const handleMapRotateEnd = useCallback(
+    (bearing: number) => {
+      // 程式化的 COG 旋轉動畫結束時也會回報 rotateend；若回報角度與剛套用的角度相同，
+      // 代表是我們自己造成的，不得因此停掉跟隨（否則騎乘中會反覆「停跟隨後又跳回」）。
+      if (Date.now() < programmaticBearingUntilRef.current) return;
+      if (
+        lastAppliedBearingRef.current !== null &&
+        resolveBearingDeltaDeg(lastAppliedBearingRef.current, bearing) <= 2
+      ) {
+        return;
+      }
+      scheduleAutoRecenter();
+    },
+    [scheduleAutoRecenter],
+  );
+  const handlePoiMarkerPress = useCallback(
+    (id: string) => {
+      const poi = visiblePoiMarkers.find((marker) => marker.id === id);
+      if (poi) setSelectedPoi(poi);
+    },
+    [visiblePoiMarkers],
+  );
 
   // ─── 渲染 ────────────────────────────────────────────────────────────────────
   return (
     <View
       style={styles.container}
-      onTouchStart={() => powerSavingManagerRef.current.onUserInteraction()}
+      onTouchStart={() => {
+        powerSavingManagerRef.current.onUserInteraction();
+        noteTouchGuardInteraction();
+      }}
     >
-      {/* ── 崩潰恢復強調表示 */}
-      {showRecoveryAlert && recoverySnapshot && (
-        <View style={[styles.recoveryBanner, { top: insets.top + 8 }]}>
-          <Text style={styles.recoveryTitle}>{t("audit.recoveryTitle")}</Text>
-          <Text style={styles.recoveryDesc}>
-            {t("audit.recoveryDescription", {
-              time: formatDuration(recoverySnapshot.elapsed ?? 0),
-              distance: ((recoverySnapshot.distance ?? 0) / 1000).toFixed(2),
-            })}
-          </Text>
-          <View style={styles.recoveryBtns}>
-            <Pressable
-              style={[styles.recoveryBtn, { backgroundColor: "#007AFF" }]}
-              onPress={() => {
-                if (recoverySnapshot) {
-                  dispatch({ type: "RESTORE", snapshot: recoverySnapshot });
-                  setMapRideActive(true);
-                  setShowRecoveryAlert(false);
-                  setRecoverySnapshot(null);
-                  void (async () => {
-                    if (await requestBackgroundLocationDisclosure()) {
-                      await startBackgroundLocationTracking(
-                        settings.gpsAccuracy || "standard",
-                      );
-                    }
-                  })();
-                }
-              }}
-            >
-              <Text style={styles.recoveryBtnText}>
-                {t("audit.resumeRide")}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[
-                styles.recoveryBtn,
-                { backgroundColor: "rgba(255,255,255,0.15)" },
-              ]}
-              onPress={() => {
-                clearSnapshot();
-                setShowRecoveryAlert(false);
-                setRecoverySnapshot(null);
-              }}
-            >
-              <Text style={styles.recoveryBtnText}>{t("audit.newRide")}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+      {/* ── 崩潰恢復橫幅（R57 抽離至 components/ride-recovery-banner.tsx） ── */}
+      <RideRecoveryBanner
+        visible={showRecoveryAlert}
+        snapshot={recoverySnapshot}
+        insetsTop={insets.top}
+        onResume={handleRecoveryResume}
+        onDiscard={handleRecoveryDiscard}
+      />
 
       {/* ── 全螢幕地圖（Leaflet WebView） ── */}
       <LeafletMapView
         ref={mapRef}
-        style={[styles.map, { height: SCREEN_H - tabBarH }]}
-        initialRegion={{
-          latitude: 25.0478,
-          longitude: 121.5319,
-          latitudeDelta: 0.05,
-          longitudeDelta: 0.05,
-        }}
-        onPanDrag={scheduleAutoRecenter}
-        onMapLongPress={(lat, lon) => {
-          setPinnedLocation({ lat, lon });
-          setPinnedLocationLabel(null);
-          setPinRouteInfo(null);
-          setShowPinCard(true);
-          scheduleAutoRecenter();
-          // 視覺回饋：縮放到釘選位置
-          mapRef.current?.animateCamera(
-            { center: { latitude: lat, longitude: lon }, zoom: 18 },
-            { duration: 300 },
-          );
-        }}
+        style={mapViewStyle}
+        initialRegion={mapInitialRegion}
+        onPanDrag={handleMapPanDrag}
+        onUserInteraction={handleMapUserInteraction}
+        onMapLongPress={handleMapLongPress}
         currentPos={currentPos}
         gpxPolyline={gpxPolyline}
         routeOverlays={routeOverlays}
-        passedPolyline={passedPolyline}
+        passedRouteCoords={gpxPolyline}
+        passedRouteCount={passedRouteCount}
         liveTrail={liveTrail}
-        returnPolyline={[]}
+        returnPolyline={EMPTY_RETURN_POLYLINE}
         isOffRoute={isOffRoute}
         centerPinLocation={pinSelectMode ? centerPinLocation : null}
-        onMapCenterChanged={(lat, lon) => {
-          if (pinSelectMode) {
-            setCenterPinLocation({ lat, lon });
-          }
-        }}
-        onMapMoveEnd={(bounds) => {
-          void loadPoiMarkersForBounds(bounds);
-        }}
+        onMapCenterChanged={handleMapCenterChanged}
+        onMapMoveEnd={handleMapMoveEnd}
         kilometersMarkers={kilometersMarkers}
         poiMarkers={visiblePoiMarkers}
-        onPoiMarkerPress={(id) => {
-          const poi = visiblePoiMarkers.find((marker) => marker.id === id);
-          if (poi) setSelectedPoi(poi);
-        }}
-        onMapRotateEnd={() => {
-          if (Date.now() < programmaticBearingUntilRef.current) return;
-          scheduleAutoRecenter();
-        }}
+        onPoiMarkerPress={handlePoiMarkerPress}
+        onMapRotateEnd={handleMapRotateEnd}
       />
 
-      {pinSelectMode && (
-        <View style={[styles.pinAddressOverlay, { top: insets.top + 10 }]}>
-          <View style={styles.pinAddressBar}>
-            <TextInput
-              value={pinAddress}
-              onChangeText={(value) => {
-                setPinAddress(value);
-                setPinAddressCandidates([]);
-                setPinAddressNotice(null);
-              }}
-              placeholder={t("audit.addressPlaceholder")}
-              placeholderTextColor="rgba(255,255,255,0.52)"
-              style={styles.pinAddressInput}
-              returnKeyType="search"
-              autoCorrect={false}
-              onSubmitEditing={() => {
-                void handleResolvePinAddress();
-              }}
-            />
-            <Pressable
-              style={[
-                styles.pinAddressSearchButton,
-                isResolvingPinAddress && styles.pinAddressSearchButtonDisabled,
-              ]}
-              disabled={isResolvingPinAddress}
-              onPress={() => {
-                void handleResolvePinAddress();
-              }}
-            >
-              <Text style={styles.pinAddressSearchText}>
-                {isResolvingPinAddress
-                  ? t("audit.searching")
-                  : t("audit.search")}
-              </Text>
-            </Pressable>
-          </View>
-          {pinAddressNotice && (
-            <View
-              style={styles.pinAddressNotice}
-              accessibilityLiveRegion="polite"
-            >
-              <Text style={styles.pinAddressNoticeText}>
-                {pinAddressNotice}
-              </Text>
-            </View>
-          )}
-          {pinAddressCandidates.length > 1 && (
-            <View style={styles.pinAddressResults}>
-              <Text style={styles.pinAddressResultsTitle}>
-                {t("audit.chooseDestination")}
-              </Text>
-              {pinAddressCandidates.map((candidate, index) => (
-                <Pressable
-                  key={`${candidate.latitude}-${candidate.longitude}`}
-                  style={styles.pinAddressResultRow}
-                  onPress={() => selectPinAddressDestination(candidate)}
-                >
-                  <Text style={styles.pinAddressResultTitle}>
-                    {candidate.label}
-                  </Text>
-                  <Text style={styles.pinAddressResultMeta}>
-                    {t("audit.candidate", {
-                      index: index + 1,
-                      latitude: candidate.latitude.toFixed(5),
-                      longitude: candidate.longitude.toFixed(5),
-                    })}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-          {!pinAddress.trim() &&
-            pinAddressCandidates.length === 0 &&
-            recentAddressSearches.length > 0 && (
-              <View style={styles.pinAddressResults}>
-                <Text style={styles.pinAddressResultsTitle}>
-                  {t("audit.recentSearches")}
-                </Text>
-                {recentAddressSearches.slice(0, 3).map((item) => (
-                  <Pressable
-                    key={`${item.label}-${item.latitude}-${item.longitude}`}
-                    style={styles.pinAddressResultRow}
-                    onPress={() => selectPinAddressDestination(item)}
-                  >
-                    <Text style={styles.pinAddressResultTitle}>
-                      {item.label}
-                    </Text>
-                    <Text style={styles.pinAddressResultMeta}>
-                      {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-        </View>
-      )}
+      {/* ── 釘選地址覆蓋層（R57 抽離至 components/pin-address-overlay.tsx） ── */}
+      <PinAddressOverlay
+        visible={pinSelectMode}
+        insetsTop={insets.top}
+        address={pinAddress}
+        onAddressChange={(value) => {
+          setPinAddress(value);
+          setPinAddressCandidates([]);
+          setPinAddressNotice(null);
+        }}
+        isResolving={isResolvingPinAddress}
+        onResolveAddress={() => {
+          void handleResolvePinAddress();
+        }}
+        notice={pinAddressNotice}
+        candidates={pinAddressCandidates}
+        onSelectCandidate={selectPinAddressDestination}
+        recentSearches={recentAddressSearches}
+      />
 
-      {/* ── 右側工具列 ── */}
-      <View style={[styles.toolBar, { top: insets.top + 8, right: 16 }]}>
-        {/* 三階段定位：COG 朝前 → 自由角度 → 正北置中。 */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={locationModeControl.accessibilityLabel}
-          style={[
-            styles.toolBtn,
-            locationModeControl.isFreeHeading && styles.freeHeadingToolBtn,
-            {
-              backgroundColor: locationModeControl.backgroundColor,
-              borderColor: locationModeControl.color,
-            },
-          ]}
-          onPress={cycleLocationCameraMode}
-        >
-          <IconSymbol
-            name={locationModeControl.icon}
-            size={20}
-            color={locationModeControl.color}
-          />
-          <Text
-            style={[
-              styles.returnBtnLabel,
-              { color: locationModeControl.color },
-            ]}
-          >
-            {locationModeControl.label}
-          </Text>
-        </Pressable>
-        {isActive && settings.touchGuardEnabled && (
-          <Pressable
-            style={[
-              styles.toolBtn,
-              touchGuardEnabled && styles.touchGuardToolBtnActive,
-            ]}
-            onPress={() => {
-              if (!touchGuardEnabled) setTouchGuardEnabled(true);
-            }}
-            onPressIn={(event) => {
-              if (touchGuardEnabled) beginTouchGuardHoldProgress(event);
-            }}
-            onPressOut={resetTouchGuardHoldProgress}
-            onResponderTerminate={resetTouchGuardHoldProgress}
-            onTouchCancel={resetTouchGuardHoldProgress}
-            onLongPress={() => {
-              completeTouchGuardUnlock();
-            }}
-            delayLongPress={settings.touchGuardUnlockHoldMs}
-          >
-            <Text
-              style={{
-                color: touchGuardEnabled ? "#34C759" : "rgba(255,255,255,0.8)",
-                fontSize: 16,
-                fontWeight: "800",
-              }}
-            >
-              {touchGuardEnabled
-                ? t("audit.touchGuardOn")
-                : t("audit.touchGuardOff")}
-            </Text>
-            <Text
-              style={[
-                styles.returnBtnLabel,
-                {
-                  color: touchGuardEnabled
-                    ? "#34C759"
-                    : "rgba(255,255,255,0.8)",
-                },
-              ]}
-            >
-              {t("audit.touchControl")}
-            </Text>
-          </Pressable>
-        )}
-        {/* GPX 路線狀態指示（有路線時顯示清除按鈕） */}
-        {hasExistingRouteLayers && !mapRideActive && (
-          <Pressable
-            style={styles.toolBtn}
-            onPress={() => {
-              Alert.alert(
-                t("audit.clearNavigationLayersTitle"),
-                t("audit.clearNavigationLayersBody"),
-                [
-                  { text: t("audit.cancel"), style: "cancel" },
-                  {
-                    text: t("audit.clear"),
-                    style: "destructive",
-                    onPress: clearAllNavigationLayers,
-                  },
-                ],
-              );
-            }}
-          >
-            <IconSymbol name="xmark.circle.fill" size={20} color="#FF3B30" />
-          </Pressable>
-        )}
-        {/* 精簡導航手動觸發按鈕（騎乘中且設定為手動模式時顯示） */}
-        {isActive && settings.simplifiedNavMode === "manual" && (
-          <Pressable
-            style={[
-              styles.toolBtn,
-              simplifiedNavVisible && styles.toolBtnActive,
-            ]}
-            onPress={() => {
-              setSimplifiedNavVisible(true);
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 16,
-                color: simplifiedNavVisible
-                  ? "#FFD60A"
-                  : "rgba(255,255,255,0.8)",
-              }}
-            >
-              &#9632;
-            </Text>
-            <Text
-              style={[
-                styles.returnBtnLabel,
-                {
-                  color: simplifiedNavVisible
-                    ? "#FFD60A"
-                    : "rgba(255,255,255,0.8)",
-                },
-              ]}
-            >
-              {t("audit.simplified")}
-            </Text>
-          </Pressable>
-        )}
-        {/* 釘選按鈕（中心圖釘釋選導航位置） */}
-        <Pressable
-          style={[styles.toolBtn, pinSelectMode && styles.toolBtnActive]}
-          onPress={() => {
-            if (pinSelectMode) {
-              if (centerPinLocation) {
-                setPinnedLocation(centerPinLocation);
-                setPinnedLocationLabel(null);
-                setPinRouteInfo(null);
-                setShowPinCard(true);
-                setPinSelectMode(false);
-                setCenterPinLocation(null);
-              }
-            } else {
-              if (currentPos) {
-                setCenterPinLocation({
-                  lat: currentPos.lat,
-                  lon: currentPos.lon,
-                });
-                setPinAddress("");
-                setPinnedLocationLabel(null);
-                setPinAddressCandidates([]);
-                setPinSelectMode(true);
-              }
-            }
-          }}
-        >
-          <IconSymbol
-            name="mappin.circle.fill"
-            size={20}
-            color={pinSelectMode ? "#FFD60A" : "#fff"}
-          />
-          <Text
-            style={[
-              styles.returnBtnLabel,
-              { color: pinSelectMode ? "#FFD60A" : "rgba(255,255,255,0.8)" },
-            ]}
-          >
-            {pinSelectMode ? "確認" : "釘選"}
-          </Text>
-        </Pressable>
-      </View>
+      {/* ── 右側工具列（R55 抽離至 components/map-toolbar.tsx） ── */}
+      <MapToolbar
+        insets={insets}
+        isActive={isActive}
+        mapRideActive={mapRideActive}
+        locationModeControl={locationModeControl}
+        onCycleLocationCameraMode={cycleLocationCameraMode}
+        showTouchGuard={settings.touchGuardEnabled}
+        touchGuardEnabled={touchGuardEnabled}
+        touchGuardUnlockHoldMs={settings.touchGuardUnlockHoldMs}
+        onEnableTouchGuard={() => setTouchGuardEnabled(true)}
+        onTouchGuardPressIn={handleToolbarTouchGuardPressIn}
+        onTouchGuardPressOut={resetTouchGuardHoldProgress}
+        onTouchGuardLongPress={completeTouchGuardUnlock}
+        hasExistingRouteLayers={hasExistingRouteLayers}
+        onClearNavigationLayers={handleToolbarClearNavigationLayers}
+        simplifiedNavMode={settings.simplifiedNavMode}
+        simplifiedNavVisible={simplifiedNavVisible}
+        onShowSimplifiedNav={() => setSimplifiedNavVisible(true)}
+        pinSelectMode={pinSelectMode}
+        onPinPress={handleToolbarPinPress}
+      />
 
       {/* ── 底部面板（螢幕下方三分之一，可上滑展開） ── */}
       <Animated.View
@@ -5519,588 +6113,107 @@ export default function MapScreen() {
         <View style={styles.handleArea}>
           <View style={styles.panelHandle} />
           {/* 天氣列 */}
-          {(weather || isActive) && (
-            <View style={styles.weatherRow}>
-              <Text style={styles.weatherItem}>
-                {currentClock.toLocaleTimeString("zh-TW", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hour12: false,
-                })}
-              </Text>
-              {weather && (
-                <>
-                  <Text style={styles.weatherSep}>·</Text>
-                  <Text style={styles.weatherItem}>
-                    {weather.temperature}°C
-                  </Text>
-                  <Text style={styles.weatherSep}>·</Text>
-                  <Text style={styles.weatherItem}>{weather.humidity}%</Text>
-                </>
-              )}
-              {weather && relativeWindInfo && (
-                <>
-                  <Text style={styles.weatherSep}>·</Text>
-                  <Text
-                    style={[
-                      styles.weatherItem,
-                      {
-                        color:
-                          relativeWindInfo.intensity === "強"
-                            ? "#EF4444"
-                            : relativeWindInfo.intensity === "中"
-                              ? "#F59E0B"
-                              : "rgba(255,255,255,0.5)",
-                      },
-                    ]}
-                  >
-                    {relativeWindInfo.label}
-                  </Text>
-                </>
-              )}
-              {isPaused && (
-                <View style={styles.pausedBadge}>
-                  <Text style={styles.pausedText}>{t("audit.paused")}</Text>
-                </View>
-              )}
-            </View>
-          )}
-        </View>
-
-        {/* ── 儀表板（依排序動態顯示，前6格在收縮面板） ── */}
-        <View style={styles.sixGrid}>
-          {state.sportType === "cycling"
-            ? dashPanelFields.map((key) => (
-                <MemoizedDashMetric
-                  key={key}
-                  fieldKey={key}
-                  state={state}
-                  isActive={isActive}
-                  currentGrade={currentGrade}
-                  avgSpeed={avgSpeed}
-                  columnCount={dashboardColumnCount}
-                />
-              ))
-            : sportDashboardMetrics.map((metric) => (
-                <View
-                  key={metric.label}
-                  style={[
-                    styles.sportMetric,
-                    {
-                      width: dashboardCellWidth,
-                      minHeight: dashboardCellMinHeight,
-                    },
-                  ]}
-                >
-                  <Text style={styles.sportMetricLabel}>{metric.label}</Text>
-                  <View style={styles.sportMetricValueRow}>
-                    <Text style={styles.sportMetricValue}>{metric.value}</Text>
-                    {metric.unit ? (
-                      <Text style={styles.sportMetricUnit}>{metric.unit}</Text>
-                    ) : null}
-                  </View>
-                </View>
-              ))}
-        </View>
-
-        {/* ── 展開後：不重複的摘要 + 補給進度條 ── */}
-        {panelExpanded && (
-          <View style={styles.expandedSection}>
-            {/* 超出6格的儀表板欄位（上拉展開後顯示） */}
-            {dashOverflowFields.length > 0 && (
-              <View
-                style={[
-                  styles.sixGrid,
-                  { marginBottom: 8 /* internal spacing */ },
-                ]}
-              >
-                {dashOverflowFields.map((key) => (
-                  <MemoizedDashMetric
-                    key={key}
-                    fieldKey={key}
-                    state={state}
-                    isActive={isActive}
-                    currentGrade={currentGrade}
-                    avgSpeed={avgSpeed}
-                    columnCount={dashboardColumnCount}
-                  />
-                ))}
-              </View>
-            )}
-            {/* 摘要列只補上主儀表板未呈現的獨立指標；總爬升僅保留一處。 */}
-            <View style={styles.ascentRow}>
-              {dashboardSummaryKeys.map((metric, index) => (
-                <React.Fragment key={metric}>
-                  <DashboardSummaryMetric
-                    metric={metric}
-                    state={state}
-                    isActive={isActive}
-                    currentGrade={currentGrade}
-                    avgSpeed={avgSpeed}
-                  />
-                  {index < dashboardSummaryKeys.length - 1 ? (
-                    <View style={styles.ascentDivider} />
-                  ) : null}
-                </React.Fragment>
-              ))}
-            </View>
-            {/* 卡路里進度條 */}
-            <View style={styles.progressSection}>
-              <View style={styles.progressHeader}>
-                <View style={styles.progressLabelRow}>
-                  <IconSymbol name="flame.fill" size={13} color="#F59E0B" />
-                  <Text style={styles.progressLabel}>
-                    {smartEnergySupplyEnabled
-                      ? t("dashboard.energyCountdown")
-                      : (manualEnergyDashboard?.label ??
-                        t("dashboard.calories"))}
-                  </Text>
-                </View>
-                <Text style={styles.progressValue}>
-                  {smartEnergySupplyEnabled
-                    ? smartCalorieStatus
-                    : manualEnergyDashboard
-                      ? manualEnergyDashboard.value
-                      : `${Math.round(state.calories)} / ${calorieTarget} kcal`}
-                </Text>
-              </View>
-              <View style={styles.progressTrack}>
-                <Animated.View
-                  style={[
-                    styles.progressFill,
-                    { width: calorieWidth, backgroundColor: "#F59E0B" },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* 自訂補給品進度條 */}
-            {settings.supplyReminderEnabled &&
-              settings.supplyItems
-                .filter((s) => s.enabled)
-                .map((item) => {
-                  const tracker = supplyItemsTrackerRef.current[item.id] || {
-                    lastTriggerTime: 0,
-                    lastTriggerDistance: 0,
-                    triggered: false,
-                  };
-                  let progress = 0;
-                  let currentVal = 0;
-                  let targetVal = 0;
-                  let unit = "";
-
-                  if (item.triggerType === "time") {
-                    const targetSec =
-                      (item.triggerHours || 0) * 3600 +
-                      (item.triggerMinutes || 0) * 60 +
-                      (item.triggerSeconds || 0);
-                    if (targetSec > 0) {
-                      currentVal = state.elapsed - tracker.lastTriggerTime;
-                      targetVal = targetSec;
-                      progress = Math.min(1, currentVal / targetVal);
-                      unit = "分";
-                      currentVal = Math.floor(currentVal / 60);
-                      targetVal = Math.floor(targetVal / 60);
-                    }
-                  } else {
-                    if (item.triggerValue && item.triggerValue > 0) {
-                      currentVal =
-                        state.distance / 1000 - tracker.lastTriggerDistance;
-                      targetVal = item.triggerValue;
-                      progress = Math.min(1, currentVal / targetVal);
-                      unit = "km";
-                      currentVal = Number(currentVal.toFixed(1));
-                    }
-                  }
-
-                  const isAlerting = customSupplyAlerts[item.id];
-                  const barColor = isAlerting ? "#EF4444" : "#9C27B0";
-
-                  return (
-                    <View
-                      key={item.id}
-                      style={[styles.progressSection, { marginTop: 10 }]}
-                    >
-                      <View style={styles.progressHeader}>
-                        <View style={styles.progressLabelRow}>
-                          <IconSymbol
-                            name="bag.fill"
-                            size={13}
-                            color={barColor}
-                          />
-                          <Text style={styles.progressLabel}>{item.name}</Text>
-                        </View>
-                        <Text style={styles.progressValue}>
-                          {currentVal} / {targetVal} {unit}
-                        </Text>
-                      </View>
-                      <View style={styles.progressTrack}>
-                        <View
-                          style={[
-                            styles.progressFill,
-                            {
-                              width: `${progress * 100}%`,
-                              backgroundColor: barColor,
-                            },
-                          ]}
-                        />
-                      </View>
-                      {isAlerting && (
-                        <Pressable
-                          style={[
-                            styles.supplyConfirmBtn,
-                            { backgroundColor: barColor },
-                          ]}
-                          onPress={() =>
-                            handleConfirmCustomSupply(item.id, item.triggerType)
-                          }
-                        >
-                          <Text style={styles.supplyConfirmText}>
-                            {t("dashboard.confirmRefuel")}
-                          </Text>
-                        </Pressable>
-                      )}
-                    </View>
-                  );
-                })}
-
-            {/* 水分進度條 */}
-            <View style={[styles.progressSection, { marginTop: 10 }]}>
-              <View style={styles.progressHeader}>
-                <View style={styles.progressLabelRow}>
-                  <IconSymbol
-                    name="drop.fill"
-                    size={13}
-                    color={waterBarColor}
-                  />
-                  <Text style={styles.progressLabel}>
-                    {smartWaterSupplyEnabled
-                      ? t("dashboard.hydrationCountdown")
-                      : (manualWaterDashboard?.label ??
-                        t("dashboard.hydrationCountdown"))}
-                  </Text>
-                  {sweatRateLabel && (
-                    <View
-                      style={[
-                        styles.ratePill,
-                        { backgroundColor: waterBarColor + "30" },
-                      ]}
-                    >
-                      <Text style={[styles.rateText, { color: waterBarColor }]}>
-                        {sweatRateLabel}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.progressValue}>
-                  {smartWaterSupplyEnabled
-                    ? smartWaterStatus
-                    : manualWaterDashboard
-                      ? manualWaterDashboard.value
-                      : `${sweatCurrent} / ${sweatTarget} ml`}
-                </Text>
-              </View>
-              <View style={styles.progressTrack}>
-                <Animated.View
-                  style={[
-                    styles.progressFill,
-                    { width: waterWidth, backgroundColor: waterBarColor },
-                  ]}
-                />
-              </View>
-            </View>
-          </View>
-        )}
-
-        {/* ── 控制按鈕 ── */}
-        <View style={styles.btnRow}>
-          {!isActive ? (
-            <View style={styles.preRideControls}>
-              <Pressable
-                accessibilityLabel={t("dashboard.selectSport")}
-                style={({ pressed }) => [
-                  styles.sportInlineTrigger,
-                  {
-                    borderColor: SPORT_META[state.sportType].accent,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() => setSportPickerVisible(true)}
-              >
-                <Text style={styles.sportInlineIcon}>
-                  {SPORT_META[state.sportType].icon}
-                </Text>
-                <Text style={styles.sportInlineLabel}>
-                  {t(
-                    `sports.${state.sportType === "trail_running" ? "trailRunning" : state.sportType}`,
-                  )}
-                </Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.startBtn,
-                  { opacity: pressed ? 0.85 : 1 },
-                ]}
-                onPress={handleStart}
-              >
-                <IconSymbol name="play.fill" size={20} color="#fff" />
-                <Text style={styles.startBtnText}>{t("dashboard.start")}</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <View style={styles.activeButtons}>
-              {isRiding ? (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.controlBtn,
-                    { opacity: pressed ? 0.7 : 1 },
-                  ]}
-                  onPress={handlePause}
-                >
-                  <IconSymbol name="pause.fill" size={22} color="#fff" />
-                </Pressable>
-              ) : (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.controlBtn,
-                    { borderColor: "#00C853", opacity: pressed ? 0.7 : 1 },
-                  ]}
-                  onPress={handleResume}
-                >
-                  <IconSymbol name="play.fill" size={22} color="#00C853" />
-                </Pressable>
-              )}
-              <Pressable
-                style={({ pressed }) => [
-                  styles.startBtn,
-                  styles.stopBtn,
-                  { opacity: pressed ? 0.85 : 1 },
-                ]}
-                onPress={handleStop}
-              >
-                <IconSymbol name="stop.fill" size={18} color="#fff" />
-                <Text style={styles.startBtnText}>{t("audit.finishRide")}</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-
-        {/* 展開/收縮提示 */}
-        <Pressable
-          style={styles.expandHint}
-          onPress={() => togglePanel(!panelExpanded)}
-        >
-          <Text style={styles.expandHintText}>
-            {panelExpanded ? t("audit.collapsePanel") : t("audit.expandPanel")}
-          </Text>
-          <IconSymbol
-            name="chevron.right"
-            size={12}
-            color="rgba(255,255,255,0.3)"
-            style={{
-              transform: [{ rotate: panelExpanded ? "90deg" : "-90deg" }],
-            }}
+          {/* ── 天氣列（R57 抽離至 components/weather-strip.tsx） ── */}
+          <WeatherStrip
+            weather={weather}
+            isActive={isActive}
+            relativeWindInfo={relativeWindInfo}
+            isPaused={isPaused}
           />
-        </Pressable>
+        </View>
+
+        {/* ── 儀表板（R53：收縮六格 ＋ 展開溢位格 ＋ 摘要列，皆由葉節點自行訂閱高頻讀數） ── */}
+        <RideDashboardPanel
+          sportType={state.sportType}
+          isActive={isActive}
+          currentGrade={currentGrade}
+          panelExpanded={panelExpanded}
+          dashPanelFields={dashPanelFields}
+          dashOverflowFields={dashOverflowFields}
+          dashboardSummaryKeys={dashboardSummaryKeys}
+          dashboardColumnCount={dashboardColumnCount}
+          dashboardCellWidth={dashboardCellWidth}
+          dashboardCellMinHeight={dashboardCellMinHeight}
+          totalPausedSec={state.totalPausedSec}
+          gradeDistribution={state.gradeDistribution}
+          gradeAscentDistribution={state.gradeAscentDistribution}
+        >
+            {/* R52：補給進度區塊已抽成葉節點（自行訂閱高頻讀數，主畫面不再每秒重繪） */}
+            <SupplyProgressPanel
+              isActive={isActive}
+              settings={settings}
+              smartEnergySupplyEnabled={smartEnergySupplyEnabled}
+              smartWaterSupplyEnabled={smartWaterSupplyEnabled}
+              calorieTriggerKcal={dashboardSupplyPlan.calorieTriggerKcal}
+              waterTriggerMl={dashboardSupplyPlan.waterTriggerMl}
+              calorieCountdownRemainingSec={calorieCountdownRemainingSec}
+              waterCountdownRemainingSec={waterCountdownRemainingSec}
+              supplyItemsTrackerRef={supplyItemsTrackerRef}
+              intervalSupplyTrackerRef={intervalSupplyTrackerRef}
+              pendingCalorie={pendingCalorieRef.current || calorieAlert}
+              pendingWater={pendingWaterRef.current || waterAlert}
+              customSupplyAlerts={customSupplyAlerts}
+              onConfirmCustomSupply={handleConfirmCustomSupply}
+              calorieWidth={calorieWidth}
+              waterWidth={waterWidth}
+            />
+
+            {/* ── R44 核心騎乘洞察（體力／功率指導／ClimbPro）── */}
+            <RideInsightPanel
+              isActive={isActive}
+              gradePct={currentGrade}
+              headwindMs={headwindMsRef.current}
+              airDensityKgM3={airDensityRef.current}
+            />
+        </RideDashboardPanel>
+
+        {/* ── 控制按鈕（R57 抽離至 components/ride-control-buttons.tsx） ── */}
+        <RideControlButtons
+          isActive={isActive}
+          isRiding={isRiding}
+          sportType={state.sportType}
+          panelExpanded={panelExpanded}
+          onOpenSportPicker={() => setSportPickerVisible(true)}
+          onStart={handleStart}
+          onPause={handlePause}
+          onResume={handleResume}
+          onStop={handleStop}
+          onTogglePanel={() => togglePanel(!panelExpanded)}
+        />
       </Animated.View>
 
-      <Modal
+      {/* ── 運動選擇器 Modal（R56 抽離至 components/sport-picker-modal.tsx） ── */}
+      <SportPickerModal
         visible={sportPickerVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSportPickerVisible(false)}
-      >
-        <View style={styles.sportPickerBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setSportPickerVisible(false)}
-          />
-          <View
-            style={[
-              styles.sportPickerSheet,
-              { paddingBottom: insets.bottom + 20 },
-            ]}
-          >
-            <View style={styles.sportPickerHandle} />
-            <View style={styles.sportPickerHeader}>
-              <Text style={styles.sportPickerTitle}>
-                {t("audit.chooseSport")}
-              </Text>
-              <Pressable
-                accessibilityLabel={t("audit.closeSportPicker")}
-                onPress={() => setSportPickerVisible(false)}
-                style={styles.sportPickerClose}
-              >
-                <IconSymbol name="xmark" size={24} color="#FFFFFF" />
-              </Pressable>
-            </View>
-            <View style={styles.sportPickerSearch}>
-              <IconSymbol
-                name="magnifyingglass"
-                size={20}
-                color="rgba(255,255,255,0.55)"
-              />
-              <TextInput
-                value={sportPickerQuery}
-                onChangeText={setSportPickerQuery}
-                placeholder={t("audit.searchSports")}
-                placeholderTextColor="rgba(255,255,255,0.42)"
-                style={styles.sportPickerSearchInput}
-                returnKeyType="done"
-              />
-            </View>
-            <Text style={styles.sportPickerSectionTitle}>
-              {t("audit.yourSports")}
-            </Text>
-            {sportPickerOptions.map((sportType) => {
-              const meta = SPORT_META[sportType];
-              const selected = state.sportType === sportType;
-              return (
-                <Pressable
-                  key={sportType}
-                  accessibilityLabel={`${t("audit.chooseSport")}: ${meta.label}`}
-                  style={({ pressed }) => [
-                    styles.sportPickerRow,
-                    { opacity: pressed ? 0.68 : 1 },
-                  ]}
-                  onPress={() => handleSelectSportType(sportType)}
-                >
-                  <View
-                    style={[
-                      styles.sportPickerIcon,
-                      {
-                        backgroundColor: selected
-                          ? `${meta.accent}2A`
-                          : "rgba(255,255,255,0.09)",
-                      },
-                    ]}
-                  >
-                    <Text style={styles.sportPickerIconText}>{meta.icon}</Text>
-                  </View>
-                  <Text
-                    style={[
-                      styles.sportPickerRowLabel,
-                      selected && { color: meta.accent },
-                    ]}
-                  >
-                    {meta.label}
-                  </Text>
-                  {selected ? (
-                    <Text
-                      style={[styles.sportPickerCheck, { color: meta.accent }]}
-                    >
-                      ✓
-                    </Text>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setSportPickerVisible(false)}
+        insetsBottom={insets.bottom}
+        query={sportPickerQuery}
+        onQueryChange={setSportPickerQuery}
+        options={sportPickerOptions}
+        selectedSportType={state.sportType}
+        onSelectSport={handleSelectSportType}
+      />
 
-      {/* ── 補給 Modal ── */}
-      <SupplyModal
-        calorieAlert={settings.supplyReminderEnabled && calorieAlert}
-        waterAlert={settings.supplyReminderEnabled && waterAlert}
-        customSupplyAlerts={[
-          ...sortedActiveAlerts.map((id) => {
-            const item = settings.supplyItems.find((i) => i.id === id);
-            return {
-              id,
-              name: item?.name || t("audit.unnamedSupply"),
-              target: item?.target ?? "energy",
-              onConfirm: () =>
-                handleConfirmCustomSupply(id, item?.triggerType || "time"),
-            };
-          }),
-          ...(intervalSupplyAlerts["energy-time"]
-            ? [
-                {
-                  id: "supply-interval-energy-time",
-                  name: t("audit.energyTimeReminder", {
-                    minutes: settings.supplyEnergyTimeIntervalMinutes,
-                  }),
-                  target: "energy" as const,
-                  onConfirm: () => handleConfirmIntervalSupply("energy-time"),
-                },
-              ]
-            : []),
-          ...(intervalSupplyAlerts["energy-distance"]
-            ? [
-                {
-                  id: "supply-interval-energy-distance",
-                  name: t("audit.energyDistanceReminder", {
-                    distance: settings.supplyEnergyDistanceIntervalKm,
-                  }),
-                  target: "energy" as const,
-                  onConfirm: () =>
-                    handleConfirmIntervalSupply("energy-distance"),
-                },
-              ]
-            : []),
-          ...(intervalSupplyAlerts["water-time"]
-            ? [
-                {
-                  id: "supply-interval-water-time",
-                  name: t("audit.waterTimeReminder", {
-                    minutes: settings.supplyWaterTimeIntervalMinutes,
-                  }),
-                  target: "water" as const,
-                  onConfirm: () => handleConfirmIntervalSupply("water-time"),
-                },
-              ]
-            : []),
-          ...(intervalSupplyAlerts["water-distance"]
-            ? [
-                {
-                  id: "supply-interval-water-distance",
-                  name: t("audit.waterDistanceReminder", {
-                    distance: settings.supplyWaterDistanceIntervalKm,
-                  }),
-                  target: "water" as const,
-                  onConfirm: () =>
-                    handleConfirmIntervalSupply("water-distance"),
-                },
-              ]
-            : []),
-        ]}
+      {/* ── 補給 Modal（R57 抽離至 components/supply-alert-modal.tsx） ── */}
+      <SupplyAlertModal
+        supplyReminderEnabled={settings.supplyReminderEnabled}
+        calorieAlert={calorieAlert}
+        waterAlert={waterAlert}
+        sortedActiveAlerts={sortedActiveAlerts}
+        supplyItems={settings.supplyItems}
+        intervalSupplyAlerts={intervalSupplyAlerts}
+        supplyEnergyTimeIntervalMinutes={settings.supplyEnergyTimeIntervalMinutes}
+        supplyEnergyDistanceIntervalKm={settings.supplyEnergyDistanceIntervalKm}
+        supplyWaterTimeIntervalMinutes={settings.supplyWaterTimeIntervalMinutes}
+        supplyWaterDistanceIntervalKm={settings.supplyWaterDistanceIntervalKm}
+        smartEnergySupplyEnabled={smartEnergySupplyEnabled}
+        smartWaterSupplyEnabled={smartWaterSupplyEnabled}
+        onConfirmCustomSupply={handleConfirmCustomSupply}
+        onConfirmIntervalSupply={handleConfirmIntervalSupply}
         onConfirmCalorie={handleConfirmCalorieSupply}
         onConfirmWater={handleConfirmWaterSupply}
-        allowSnooze={
-          (!calorieAlert || !smartEnergySupplyEnabled) &&
-          (!waterAlert || !smartWaterSupplyEnabled)
-        }
-        onDismiss={() => {
-          void clearAllSupplyNotifications().finally(() => {
-            if (calorieAlert) handleSnoozeSupply("calorie", undefined, true);
-            if (waterAlert) handleSnoozeSupply("water", undefined, true);
-            sortedActiveAlerts.forEach((id) => {
-              const item = settings.supplyItems.find(
-                (candidate) => candidate.id === id,
-              );
-              handleSnoozeSupply(
-                item?.target === "water" ? "custom-water" : "custom-energy",
-                id,
-                true,
-              );
-            });
-            (
-              Object.entries(intervalSupplyAlerts) as [
-                SupplyIntervalKind,
-                boolean,
-              ][]
-            )
-              .filter(([, active]) => active)
-              .forEach(([kind]) =>
-                handleSnoozeSupply(
-                  `interval-${kind}` as SupplyNotificationKind,
-                  undefined,
-                  true,
-                ),
-              );
-          });
-        }}
+        onSnoozeSupply={handleSnoozeSupply}
+        onClearAllSupplyNotifications={clearAllSupplyNotifications}
       />
 
       {/* ── 騎乘摘要 Modal ── */}
@@ -6122,8 +6235,8 @@ export default function MapScreen() {
         }}
       />
 
-      {/* ── 精簡導航模式── */}
-      <SimplifiedNavOverlay
+      {/* ── 精簡導航模式（R53：均速由葉節點自行訂閱高頻讀數）── */}
+      <SimplifiedNavOverlayLive
         visible={simplifiedNavVisible}
         onDismiss={() => {
           setSimplifiedNavVisible(false);
@@ -6140,7 +6253,6 @@ export default function MapScreen() {
         elapsedTime={formatDuration(state.elapsed ?? 0)}
         grade={currentGrade}
         power={state.currentPower}
-        avgSpeed={avgSpeed}
         calories={Math.round(state.calories)}
         pausedTime={formatDuration(state.totalPausedSec ?? 0)}
         totalAscent={state.totalAscent}
@@ -6149,386 +6261,48 @@ export default function MapScreen() {
         fieldOrder={settings.simplifiedModeFieldOrder}
       />
 
-      {selectedPoi && (
-        <View
-          testID="poi-info-sheet"
-          style={[styles.poiCard, { bottom: dynamicCollapsedH + 16 }]}
-        >
-          <View
-            style={[
-              styles.poiCardHeader,
-              { flexDirection: isRTL ? "row-reverse" : "row" },
-            ]}
-          >
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text
-                style={[
-                  styles.poiCardTitle,
-                  { textAlign: isRTL ? "right" : "left" },
-                ]}
-                numberOfLines={2}
-              >
-                {selectedPoi.name}
-              </Text>
-              <View
-                style={[
-                  styles.poiCategoryBadge,
-                  {
-                    alignSelf: isRTL ? "flex-end" : "flex-start",
-                    backgroundColor:
-                      selectedPoi.kind === "water_refill"
-                        ? "#0A84FF"
-                        : "#FF9500",
-                  },
-                ]}
-              >
-                <Text style={styles.poiCategoryBadgeText}>
-                  {t(`poiLayers.categories.${selectedPoi.category}`)}
-                </Text>
-              </View>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t("poiLayers.close")}
-              style={styles.pinCardClose}
-              onPress={() => setSelectedPoi(null)}
-            >
-              <IconSymbol name="xmark.circle.fill" size={20} color="#666" />
-            </Pressable>
-          </View>
-          {selectedPoi.imageUrl ? (
-            <Image
-              source={{ uri: selectedPoi.imageUrl }}
-              accessibilityLabel={t("poiLayers.previewImage", {
-                name: selectedPoi.name,
-              })}
-              allowDownscaling
-              cachePolicy="disk"
-              contentFit="cover"
-              decodeFormat="rgb"
-              enforceEarlyResizing
-              priority="low"
-              recyclingKey={selectedPoi.id}
-              style={styles.poiPreviewImage}
-              transition={150}
-            />
-          ) : null}
-          <View style={styles.poiCardBody}>
-            {selectedPoi.description ? (
-              <Text
-                style={[
-                  styles.poiDescription,
-                  { textAlign: isRTL ? "right" : "left" },
-                ]}
-                numberOfLines={2}
-              >
-                {selectedPoi.description}
-              </Text>
-            ) : null}
-            <Text
-              style={[
-                styles.poiDistance,
-                { textAlign: isRTL ? "right" : "left" },
-              ]}
-            >
-              {currentPos
-                ? t("poiLayers.distanceAway", {
-                    distance: (
-                      haversine(
-                        currentPos.lat,
-                        currentPos.lon,
-                        selectedPoi.latitude,
-                        selectedPoi.longitude,
-                      ) / 1000
-                    ).toFixed(1),
-                  })
-                : t("poiLayers.distanceUnavailable")}
-            </Text>
-            <Text
-              style={[
-                styles.poiDataNotice,
-                { textAlign: isRTL ? "right" : "left" },
-              ]}
-            >
-              {t("poiLayers.dataNotice")}
-            </Text>
-          </View>
-          <Pressable
-            testID="poi-pin-destination"
-            accessibilityRole="button"
-            accessibilityLabel={t("poiLayers.pinDestination", {
-              name: selectedPoi.name,
-            })}
-            style={({ pressed }) => [
-              styles.poiPinButton,
-              { opacity: pressed ? 0.78 : 1 },
-            ]}
-            onPress={() => {
-              setPinnedLocation({
-                lat: selectedPoi.latitude,
-                lon: selectedPoi.longitude,
-              });
-              setPinnedLocationLabel(selectedPoi.name);
-              setPinRouteInfo(null);
-              setShowPinCard(true);
-              setSelectedPoi(null);
-              mapRef.current?.animateCamera(
-                {
-                  center: {
-                    latitude: selectedPoi.latitude,
-                    longitude: selectedPoi.longitude,
-                  },
-                  zoom: 16,
-                },
-                { duration: 320 },
-              );
-            }}
-          >
-            <IconSymbol name="mappin.circle.fill" size={18} color="#fff" />
-            <Text style={styles.poiPinButtonText}>
-              {t("poiLayers.pinDestination", { name: selectedPoi.name })}
-            </Text>
-          </Pressable>
-        </View>
-      )}
+      {/* ── POI 資訊卡（R57 抽離至 components/poi-info-card.tsx） ── */}
+      <PoiInfoCard
+        poi={selectedPoi}
+        bottomOffset={dynamicCollapsedH + 16}
+        isRTL={isRTL}
+        currentPos={currentPos}
+        onClose={() => setSelectedPoi(null)}
+        onPinDestination={handlePoiPinDestination}
+      />
 
-      {/* ── 釘選地點卡片 ── */}
-      {showPinCard && pinnedLocation && (
-        <View style={[styles.pinCard, { bottom: dynamicCollapsedH + 16 }]}>
-          <View style={styles.pinCardHeader}>
-            <Text style={styles.pinCardTitle}>
-              {pinnedLocationLabel ?? t("audit.pinnedLocation")}
-            </Text>
-            <Pressable
-              style={styles.pinCardClose}
-              onPress={() => {
-                setShowPinCard(false);
-                setPinnedLocation(null);
-                setPinnedLocationLabel(null);
-                setPinRouteInfo(null);
-              }}
-            >
-              <IconSymbol name="xmark.circle.fill" size={20} color="#666" />
-            </Pressable>
-          </View>
-          <View style={styles.pinCardBody}>
-            <Text style={styles.pinCardCoord}>
-              {pinnedLocation.lat.toFixed(4)}, {pinnedLocation.lon.toFixed(4)}
-            </Text>
-            {isFetchingPinRoute && (
-              <Text style={styles.pinCardStatus}>
-                {t("audit.calculatingRoute")}
-              </Text>
-            )}
-            {pinRouteInfo && (
-              <View style={styles.pinCardRoute}>
-                <Text style={styles.pinCardRouteDist}>
-                  {t("audit.routeDistance", {
-                    distance: (pinRouteInfo.distM / 1000).toFixed(2),
-                  })}
-                </Text>
-                <Text style={styles.pinCardRouteDur}>
-                  {t("audit.routeDuration", {
-                    minutes: Math.round(pinRouteInfo.durSec / 60),
-                  })}
-                </Text>
-              </View>
-            )}
-            <View style={styles.pinDataFreshnessRow}>
-              <View style={styles.pinDataFreshnessTextWrap}>
-                <Text style={styles.pinDataFreshness}>
-                  {formatNavigationDataFreshness(lastNavigationDataRefreshAt)}
-                </Text>
-                <Text style={styles.pinDataFreshnessNote}>
-                  {t("audit.mapDataNotice")}
-                </Text>
-              </View>
-              <Pressable
-                style={styles.pinDataRefreshButton}
-                onPress={handleRefreshPinMapData}
-              >
-                <Text style={styles.pinDataRefreshText}>
-                  {t("audit.refreshMapData")}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-          <View style={styles.pinCardBtns}>
-            <Pressable
-              style={[styles.pinCardBtn, { backgroundColor: "#007AFF" }]}
-              onPress={() => {
-                if (!currentPos) return;
-                setIsFetchingPinRoute(true);
-                fetchBikeRoute(
-                  { latitude: currentPos.lat, longitude: currentPos.lon },
-                  {
-                    latitude: pinnedLocation.lat,
-                    longitude: pinnedLocation.lon,
-                  },
-                  preferCycleway,
-                )
-                  .then((result) => {
-                    setLastNavigationDataRefreshAt(Date.now());
-                    if (result) {
-                      setPinRouteInfo({
-                        distM: result.distanceM,
-                        durSec: result.durationSec,
-                        polyline: result.coordinates,
-                      });
-                    } else {
-                      setPinRouteInfo(null);
-                      Alert.alert(
-                        t("audit.noRoutableRouteTitle"),
-                        t("audit.noRoutableRouteBody"),
-                      );
-                    }
-                  })
-                  .catch(() => {
-                    setPinRouteInfo(null);
-                    Alert.alert(
-                      t("audit.routeServiceUnavailableTitle"),
-                      t("audit.routeServiceUnavailableBody"),
-                    );
-                  })
-                  .finally(() => {
-                    setIsFetchingPinRoute(false);
-                  });
-              }}
-            >
-              <IconSymbol name="location.fill" size={16} color="#fff" />
-              <Text style={styles.pinCardBtnText}>
-                {t("audit.calculateRoute")}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.pinCardBtn, { backgroundColor: "#34C759" }]}
-              onPress={() => {
-                if (!pinRouteInfo) {
-                  Alert.alert(
-                    t("audit.calculateRoute"),
-                    t("audit.calculateRouteFirst"),
-                  );
-                  return;
-                }
-                const osmrRoute = {
-                  name: pinnedLocationLabel
-                    ? t("audit.pinnedNavigationName", {
-                        location: pinnedLocationLabel,
-                      })
-                    : t("audit.pinnedNavigationName", {
-                        location: t("audit.pinnedLocation"),
-                      }),
-                  points: pinRouteInfo.polyline.map((p) => ({
-                    lat: p.latitude,
-                    lon: p.longitude,
-                    ele: 0,
-                  })),
-                  totalDistance: pinRouteInfo.distM,
-                  totalAscent: 0,
-                  totalDescent: 0,
-                  estimatedDuration: pinRouteInfo.durSec,
-                  estimatedCalories: 0,
-                  elevationProfile: [],
-                  gradientDistribution: {},
-                  avgGradient: 0,
-                  maxGradient: 0,
-                };
-                startPinnedNavigationRoute(
-                  osmrRoute,
-                  t("audit.startingNavigation", {
-                    location: pinnedLocationLabel ?? t("audit.pinnedLocation"),
-                  }),
-                );
-                setShowPinCard(false);
-              }}
-            >
-              <IconSymbol name="play.fill" size={16} color="#fff" />
-              <Text style={styles.pinCardBtnText}>
-                {t("audit.startNavigation")}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.pinCardBtn, { backgroundColor: "#FF3B30" }]}
-              onPress={() => {
-                setShowPinCard(false);
-                setPinnedLocation(null);
-                setPinnedLocationLabel(null);
-                setPinRouteInfo(null);
-              }}
-            >
-              <IconSymbol name="xmark.circle.fill" size={16} color="#fff" />
-              <Text style={styles.pinCardBtnText}>{t("audit.cancel")}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+      {/* ── 釘選地點卡片（R56 抽離至 components/pin-location-card.tsx） ── */}
+      <PinLocationCard
+        visible={showPinCard}
+        pinnedLocation={pinnedLocation}
+        pinnedLocationLabel={pinnedLocationLabel}
+        bottomOffset={dynamicCollapsedH + 16}
+        isFetchingPinRoute={isFetchingPinRoute}
+        pinRouteInfo={pinRouteInfo}
+        lastNavigationDataRefreshAt={lastNavigationDataRefreshAt}
+        onRefreshMapData={handleRefreshPinMapData}
+        onCalculateRoute={handlePinCalculateRoute}
+        onStartNavigation={handlePinStartNavigation}
+        onClose={handlePinClose}
+      />
 
-      {touchGuardEnabled && isActive && (
-        <Pressable
-          style={styles.touchGuard}
-          onPressIn={beginTouchGuardHoldProgress}
-          onPressOut={resetTouchGuardHoldProgress}
-          onResponderTerminate={resetTouchGuardHoldProgress}
-          onTouchCancel={resetTouchGuardHoldProgress}
-          onLongPress={() => {
-            completeTouchGuardUnlock();
-          }}
-          delayLongPress={settings.touchGuardUnlockHoldMs}
-        >
-          <View
-            style={[
-              styles.touchGuardStatusStack,
-              { top: insets.top + 202, pointerEvents: "none" },
-            ]}
-          >
-            <Animated.View
-              style={[
-                styles.touchGuardCornerHint,
-                { opacity: touchGuardHintOpacity },
-              ]}
-            >
-              <IconSymbol name="lock.fill" size={14} color="#9CFFB5" />
-              <Text style={styles.touchGuardCornerText}>
-                {t("audit.touchGuardLocked", {
-                  duration: touchGuardHoldLabel,
-                })}
-              </Text>
-            </Animated.View>
-            {touchGuardPointerActiveRef.current && touchGuardHoldProgress > 0 && (
-              <View style={styles.touchGuardProgressRing}>
-                <Svg width={56} height={56} viewBox="0 0 56 56">
-                  <Circle
-                    cx="28"
-                    cy="28"
-                    r="23"
-                    stroke="rgba(255,255,255,0.18)"
-                    strokeWidth="4"
-                    fill="rgba(5, 21, 14, 0.62)"
-                  />
-                  <Circle
-                    cx="28"
-                    cy="28"
-                    r="23"
-                    stroke="#9CFFB5"
-                    strokeWidth="4"
-                    strokeLinecap="round"
-                    fill="transparent"
-                    strokeDasharray="144.5 144.5"
-                    strokeDashoffset={144.5 * (1 - touchGuardHoldProgress)}
-                    transform="rotate(-90 28 28)"
-                  />
-                </Svg>
-                <Text style={styles.touchGuardProgressText}>
-                  {Math.round(touchGuardHoldProgress * 100)}%
-                </Text>
-                <Text style={styles.touchGuardProgressLabel}>
-                  {t("audit.touchGuardHolding")}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Pressable>
-      )}
+      {/* ── 觸控鎖遮罩（R56 抽離至 components/touch-guard-overlay.tsx） ── */}
+      <TouchGuardOverlay
+        visible={touchGuardEnabled && isActive}
+        insetsTop={insets.top}
+        unlockHoldMs={settings.touchGuardUnlockHoldMs}
+        hintOpacity={touchGuardHintOpacity}
+        pointerActiveRef={touchGuardPointerActiveRef}
+        holdProgress={touchGuardHoldProgress}
+        holdLabel={touchGuardHoldLabel}
+        showUnlockSuccess={showTouchGuardUnlockSuccess}
+        unlockSuccessOpacity={touchGuardUnlockSuccessOpacity}
+        unlockSuccessScale={touchGuardUnlockSuccessScale}
+        onUserInteraction={handleTouchGuardUserInteraction}
+        onHoldStart={beginTouchGuardHoldProgress}
+        onHoldReset={resetTouchGuardHoldProgress}
+        onUnlockComplete={completeTouchGuardUnlock}
+      />
 
       {showTouchGuardUnlockSuccess && (
         <Animated.View
@@ -6555,1363 +6329,9 @@ export default function MapScreen() {
 
 // ─── 子元件 ───────────────────────────────────────────────────────────────────
 
-// DashMetric: 依 fieldKey 渲染對應的儀表板欄位
-function DashMetric({
-  fieldKey,
-  state,
-  isActive,
-  currentGrade,
-  avgSpeed,
-  columnCount,
-}: {
-  fieldKey: NormalFieldKey;
-  state: any;
-  isActive: boolean;
-  currentGrade: number;
-  avgSpeed: number;
-  columnCount: 2 | 3;
-}) {
-  const { t } = useTranslation();
-  switch (fieldKey) {
-    case "showElapsed":
-      return (
-        <BigMetric
-          label={t("dashboard.rideTime")}
-          value={formatDuration(state.elapsed)}
-          unit=""
-          columnCount={columnCount}
-        />
-      );
-    case "showSpeed":
-      return (
-        <BigMetric
-          label={t("dashboard.speed")}
-          value={state.currentSpeed > 0 ? state.currentSpeed.toFixed(1) : "--"}
-          unit="km/h"
-          highlight
-          columnCount={columnCount}
-        />
-      );
-    case "showDistance":
-      return (
-        <BigMetric
-          label={t("dashboard.distance")}
-          value={(state.distance / 1000).toFixed(2)}
-          unit="km"
-          columnCount={columnCount}
-        />
-      );
-    case "showGrade":
-      return (
-        <BigMetric
-          label={t("dashboard.grade")}
-          value={
-            isActive
-              ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(1)}`
-              : "--"
-          }
-          unit="%"
-          warn={currentGrade > 5}
-          columnCount={columnCount}
-        />
-      );
-    case "showPower":
-      return (
-        <BigMetric
-          label={t("dashboard.power")}
-          value={`${state.currentPower}`}
-          unit="W"
-          accent
-          columnCount={columnCount}
-        />
-      );
-    case "showAvgSpeed":
-      return (
-        <BigMetric
-          label={t("dashboard.averageSpeed")}
-          value={avgSpeed > 0 ? avgSpeed.toFixed(1) : "--"}
-          unit="km/h"
-          columnCount={columnCount}
-        />
-      );
-    case "showCalories":
-      return (
-        <BigMetric
-          label={t("dashboard.calories")}
-          value={`${Math.round(state.totalCalories)}`}
-          unit="kcal"
-          columnCount={columnCount}
-        />
-      );
-    case "showPausedTime":
-      return (
-        <BigMetric
-          label={t("dashboard.pausedTime")}
-          value={formatDuration(state.totalPausedSec)}
-          unit=""
-          columnCount={columnCount}
-        />
-      );
-    case "showTotalAscent":
-      return (
-        <BigMetric
-          label={t("dashboard.totalAscent")}
-          value={state.totalAscent ? state.totalAscent.toFixed(0) : "0"}
-          unit="m"
-          columnCount={columnCount}
-        />
-      );
-    case "showCurrentAltitude":
-      return (
-        <BigMetric
-          label={t("dashboard.currentAltitude")}
-          value={
-            state.currentAltitude ? state.currentAltitude.toFixed(0) : "--"
-          }
-          unit="m"
-          columnCount={columnCount}
-        />
-      );
-    case "showGradeDistribution":
-      // 計算坡度分布百分比
-      const totalDist = state.gradeDistribution.reduce(
-        (a: number, b: number) => a + b,
-        0,
-      );
-      const gradePcts =
-        totalDist > 0
-          ? state.gradeDistribution.map((d: number) =>
-              ((d / totalDist) * 100).toFixed(0),
-            )
-          : ["0", "0", "0", "0", "0", "0"];
-      return (
-        <View style={styles.gradeDistributionContainer}>
-          <Text style={styles.gradeDistributionLabel}>
-            {t("dashboard.gradeDistribution")}
-          </Text>
-          <View style={styles.gradeDistributionBars}>
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[0]))}%`,
-                  backgroundColor: "#34C759",
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[1]))}%`,
-                  backgroundColor: "#FFD60A",
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[2]))}%`,
-                  backgroundColor: "#FF9500",
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[3]))}%`,
-                  backgroundColor: "#FF6B6B",
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[4]))}%`,
-                  backgroundColor: "#FF453A",
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.gradeBar,
-                {
-                  width: `${Math.max(5, parseInt(gradePcts[5]))}%`,
-                  backgroundColor: "#8B0000",
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.gradeDistributionLabels}>
-            <Text style={styles.gradeDistributionLegend}>1-5%</Text>
-            <Text style={styles.gradeDistributionLegend}>6-10%</Text>
-            <Text style={styles.gradeDistributionLegend}>11-15%</Text>
-            <Text style={styles.gradeDistributionLegend}>16-20%</Text>
-            <Text style={styles.gradeDistributionLegend}>21-25%</Text>
-            <Text style={styles.gradeDistributionLegend}>26%+</Text>
-          </View>
-        </View>
-      );
-    default:
-      return null;
-  }
-}
+/** 風強分級 → i18n key；分級來源為 lib/weather-service 的 getWindIntensity。 */
 
-/** 系統時鐘與地圖視覺更新不應重算未變動的儀表格。 */
-const MemoizedDashMetric = React.memo(DashMetric);
 
-function DashboardSummaryMetric({
-  metric,
-  state,
-  isActive,
-  currentGrade,
-  avgSpeed,
-}: {
-  metric: NavigationDashboardSummaryKey;
-  state: any;
-  isActive: boolean;
-  currentGrade: number;
-  avgSpeed: number;
-}) {
-  const { t } = useTranslation();
-  if (metric === "grade") {
-    const color =
-      currentGrade > 8
-        ? "#EF4444"
-        : currentGrade > 5
-          ? "#F59E0B"
-          : "rgba(255,255,255,0.9)";
-    return (
-      <View style={styles.ascentItem}>
-        <IconSymbol name="arrow.down" size={13} color="#4FC3F7" />
-        <Text style={styles.ascentLabel}>{t("dashboard.grade")}</Text>
-        <Text style={[styles.ascentValue, { color }]}>
-          {isActive
-            ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(1)}`
-            : "--"}
-        </Text>
-        <Text style={styles.ascentUnit}>%</Text>
-      </View>
-    );
-  }
-
-  if (metric === "avgSpeed") {
-    return (
-      <View style={styles.ascentItem}>
-        <IconSymbol name="speedometer" size={13} color="#A7D8FF" />
-        <Text style={styles.ascentLabel}>{t("dashboard.averageSpeed")}</Text>
-        <Text style={styles.ascentValue}>
-          {avgSpeed > 0 ? avgSpeed.toFixed(1) : "--"}
-        </Text>
-        <Text style={styles.ascentUnit}>km/h</Text>
-      </View>
-    );
-  }
-
-  if (metric === "currentAltitude") {
-    const altitude = Number.isFinite(state.currentAltitude)
-      ? Math.round(state.currentAltitude)
-      : "--";
-    return (
-      <View style={styles.ascentItem}>
-        <IconSymbol name="arrow.up" size={13} color="#00C853" />
-        <Text style={styles.ascentLabel}>{t("dashboard.currentAltitude")}</Text>
-        <Text style={styles.ascentValue}>{altitude}</Text>
-        <Text style={styles.ascentUnit}>m</Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.ascentItem}>
-      <IconSymbol name="bolt.fill" size={13} color="#00E676" />
-      <Text style={styles.ascentLabel}>{t("dashboard.maxPower")}</Text>
-      <Text style={[styles.ascentValue, { color: "#00E676" }]}>
-        {state.maxPower}
-      </Text>
-      <Text style={styles.ascentUnit}>W</Text>
-    </View>
-  );
-}
-
-function BigMetric({
-  label,
-  value,
-  unit,
-  accent,
-  highlight,
-  warn,
-  wide,
-  columnCount,
-}: {
-  label: string;
-  value: string;
-  unit: string;
-  accent?: boolean;
-  highlight?: boolean;
-  warn?: boolean;
-  wide?: boolean;
-  columnCount: 2 | 3;
-}) {
-  const color = accent
-    ? "#00E676"
-    : highlight
-      ? "#fff"
-      : warn
-        ? "#F59E0B"
-        : "rgba(255,255,255,0.9)";
-  const fontSize = highlight ? 32 : wide ? 26 : 22;
-  return (
-    <View
-      style={[
-        bigMetricStyles.cell,
-        { width: `${100 / columnCount}%` },
-        wide && bigMetricStyles.wideCell,
-      ]}
-    >
-      <Text style={bigMetricStyles.label}>{label}</Text>
-      <View style={bigMetricStyles.valueRow}>
-        <Text style={[bigMetricStyles.value, { color, fontSize }]}>
-          {value}
-        </Text>
-        {unit ? <Text style={bigMetricStyles.unit}>{unit}</Text> : null}
-      </View>
-    </View>
-  );
-}
-
-const bigMetricStyles = StyleSheet.create({
-  cell: {
-    alignItems: "center",
-    paddingVertical: 10,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: "rgba(255,255,255,0.06)",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
-  wideCell: {},
-  label: {
-    color: "rgba(255,255,255,0.76)",
-    fontSize: 11,
-    fontWeight: "700",
-    lineHeight: 16,
-    marginBottom: 3 /* internal spacing */,
-    letterSpacing: 0.3,
-    textAlign: "center",
-  },
-  valueRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "center",
-    gap: 3,
-  },
-  value: {
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-    textAlign: "center",
-  },
-  unit: {
-    fontSize: 11,
-    color: "rgba(255,255,255,0.72)",
-    fontWeight: "600",
-    textAlign: "center",
-  },
-});
+// R53：`DashMetric` 已移入 components/ride-dashboard-panel.tsx（B2 效能重構）。
 
 // ─── 樣式 ─────────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0d0d1a" },
-  map: { width: SCREEN_W },
-
-  navBar: {
-    position: "absolute",
-    left: 16,
-    right: 80,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(5,16,10,0.94)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  navText: {
-    flex: 1,
-    flexShrink: 1,
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-    lineHeight: 22,
-  },
-  navDist: {
-    flexShrink: 1,
-    color: "#7FFFC7",
-    fontSize: 14,
-    fontWeight: "800",
-    lineHeight: 20,
-  },
-
-  toolBar: { position: "absolute", gap: 10, zIndex: 30 },
-  pinAddressOverlay: {
-    position: "absolute",
-    left: 16,
-    right: 76,
-    zIndex: 40,
-  },
-  pinAddressBar: {
-    minHeight: 46,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingLeft: 14,
-    paddingRight: 6,
-    borderRadius: 14,
-    backgroundColor: "rgba(7,18,11,0.98)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.56)",
-  },
-  pinAddressInput: {
-    flex: 1,
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-    minHeight: 44,
-  },
-  pinAddressSearchButton: {
-    minWidth: 58,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-    marginVertical: 4,
-    backgroundColor: "#087B5A",
-  },
-  pinAddressSearchButtonDisabled: { opacity: 0.58 },
-  pinAddressSearchText: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  pinAddressNotice: {
-    marginTop: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,190,92,0.58)",
-    backgroundColor: "rgba(61,42,13,0.94)",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  pinAddressNoticeText: {
-    color: "#FFE3AA",
-    fontSize: 13,
-    fontWeight: "700",
-    lineHeight: 19,
-  },
-  pinAddressResults: {
-    marginTop: 8,
-    overflow: "hidden",
-    borderRadius: 14,
-    backgroundColor: "rgba(7,18,11,0.98)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.34)",
-  },
-  pinAddressResultsTitle: {
-    paddingHorizontal: 14,
-    paddingTop: 11,
-    paddingBottom: 7,
-    color: "#34C759",
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  pinAddressResultRow: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.12)",
-  },
-  pinAddressResultTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
-  pinAddressResultMeta: {
-    marginTop: 4,
-    color: "rgba(255,255,255,0.92)",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  toolBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.32)",
-  },
-  freeHeadingToolBtn: {
-    borderWidth: 1.5,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.28,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  toolBtnActive: {
-    backgroundColor: "rgba(0,122,255,0.2)",
-    borderColor: "#007AFF",
-  },
-  touchGuardToolBtnActive: {
-    backgroundColor: "rgba(52,199,89,0.22)",
-    borderColor: "#34C759",
-  },
-  touchGuard: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 20,
-    backgroundColor: "transparent",
-  },
-  touchGuardStatusStack: {
-    position: "absolute",
-    right: 10,
-    alignItems: "flex-end",
-    gap: 8,
-  },
-  touchGuardCornerHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(10,34,24,0.92)",
-    borderColor: "rgba(52,199,89,0.72)",
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  touchGuardCornerText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
-  touchGuardProgressRing: {
-    width: 56,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  touchGuardProgressText: {
-    position: "absolute",
-    top: 13,
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  touchGuardProgressLabel: {
-    position: "absolute",
-    top: 29,
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 9,
-    fontWeight: "800",
-  },
-  touchGuardUnlockSuccess: {
-    position: "absolute",
-    right: 10,
-    zIndex: 36,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(12, 91, 41, 0.96)",
-    borderWidth: 2,
-    borderColor: "#9CFFB5",
-    boxShadow: "0px 0px 10px rgba(52, 197, 89, 0.42)",
-  },
-  touchGuardUnlockSuccessCheck: {
-    color: "#FFFFFF",
-    fontSize: 31,
-    fontWeight: "900",
-    lineHeight: 36,
-  },
-  returnBtn: {
-    backgroundColor: "rgba(255,149,0,0.2)",
-    borderColor: "#FF9500",
-    height: 52,
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    flexDirection: "column",
-    gap: 2,
-  },
-  returnBtnLabel: { color: "#FF9500", fontSize: 10, fontWeight: "700" },
-
-  offRouteBanner: {
-    position: "absolute",
-    left: 16,
-    right: 72,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "rgba(255,149,0,0.88)",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  offRouteBannerIcon: { fontSize: 18 },
-  offRouteBannerText: { flex: 1 },
-  offRouteBannerTitle: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  offRouteBannerSub: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 12,
-    marginTop: 1,
-  },
-
-  noRouteBadge: {
-    position: "absolute",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  noRouteText: {
-    color: "rgba(255,255,255,0.82)",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
-  // 自動暫停／騎乘定位狀態卡
-  rideTrackingStatusCard: {
-    position: "absolute",
-    left: 16,
-    right: 72,
-    minHeight: 58,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "rgba(0, 154, 112, 0.94)",
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
-    boxShadow: "0px 4px 8px rgba(0, 0, 0, 0.24)",
-  },
-  rideTrackingStatusAutoPaused: {
-    backgroundColor: "rgba(194, 87, 0, 0.96)",
-    borderColor: "rgba(255, 211, 153, 0.7)",
-  },
-  rideTrackingStatusPending: {
-    backgroundColor: "rgba(120, 92, 0, 0.96)",
-  },
-  rideTrackingStatusIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.18)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rideTrackingStatusContent: { flex: 1 },
-  rideTrackingStatusTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  rideTrackingStatusSubtitle: {
-    color: "rgba(255,255,255,0.88)",
-    fontSize: 11,
-    marginTop: 2,
-  },
-  rideTrackingStatusDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: "#B9FFCF",
-  },
-  rideTrackingStatusDotPaused: { backgroundColor: "#FFE0A8" },
-
-  // 底部面板（統計面板移至地圖下方）
-  panel: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "rgba(7, 17, 11, 0.97)",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 16,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.42)",
-    overflow: "hidden",
-  },
-  handleArea: {
-    alignItems: "center",
-    paddingBottom: 8 /* internal spacing */, // 內部間距，不需要動態計算
-  },
-  panelHandle: {
-    width: 36,
-    height: 4,
-    backgroundColor: "rgba(255,255,255,0.72)",
-    borderRadius: 2,
-    marginBottom: 6 /* internal spacing */,
-  },
-  weatherRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 2 /* internal spacing */,
-  },
-  weatherItem: {
-    color: "rgba(255,255,255,0.94)",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  weatherSep: { color: "rgba(255,255,255,0.78)", fontSize: 13 },
-  pausedBadge: {
-    backgroundColor: "rgba(245,158,11,0.2)",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginLeft: 6,
-  },
-  pausedText: { color: "#FFD27D", fontSize: 12, fontWeight: "800" },
-
-  // 六格儀表板
-  sixGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.16)",
-    marginTop: 2,
-  },
-  sportSelector: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-  },
-  sportChoice: {
-    flex: 1,
-    minWidth: "22%",
-    minHeight: 54,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.26)",
-    backgroundColor: "rgba(255,255,255,0.1)",
-  },
-  sportChoiceIcon: { fontSize: 17 },
-  sportChoiceLabel: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "800",
-    lineHeight: 17,
-    textAlign: "center",
-  },
-  preRideControls: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  sportInlineTrigger: {
-    minWidth: 88,
-    minHeight: 52,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    backgroundColor: "rgba(15,15,23,0.9)",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 1,
-  },
-  sportInlineIcon: { fontSize: 18 },
-  sportInlineLabel: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "800",
-    lineHeight: 17,
-    textAlign: "center",
-  },
-  sportPickerBackdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.56)",
-  },
-  sportPickerSheet: {
-    backgroundColor: "#151515",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 10,
-    paddingHorizontal: 24,
-    minHeight: "62%",
-  },
-  sportPickerHandle: {
-    alignSelf: "center",
-    width: 42,
-    height: 5,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.38)",
-    marginBottom: 22,
-  },
-  sportPickerHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 22,
-  },
-  sportPickerTitle: { color: "#FFFFFF", fontSize: 25, fontWeight: "800" },
-  sportPickerClose: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.07)",
-  },
-  sportPickerSearch: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#3B3B3D",
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    height: 54,
-  },
-  sportPickerSearchInput: {
-    flex: 1,
-    color: "#FFFFFF",
-    fontSize: 17,
-    paddingVertical: 0,
-  },
-  sportPickerSectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 19,
-    fontWeight: "800",
-    marginTop: 28,
-    marginBottom: 10,
-  },
-  sportPickerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 68,
-    gap: 14,
-  },
-  sportPickerIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sportPickerIconText: { fontSize: 24 },
-  sportPickerRowLabel: {
-    flex: 1,
-    color: "#F5F5F5",
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  sportPickerCheck: { fontSize: 28, fontWeight: "900" },
-  sportMetric: {
-    width: "33.333%",
-    minHeight: 76,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.16)",
-    paddingHorizontal: 4,
-  },
-  sportMetricLabel: {
-    color: "rgba(255,255,255,0.84)",
-    fontSize: 12,
-    fontWeight: "800",
-    lineHeight: 17,
-    textAlign: "center",
-  },
-  sportMetricValueRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "baseline",
-    justifyContent: "center",
-    marginTop: 6,
-  },
-  sportMetricValue: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "800",
-    letterSpacing: -0.7,
-    textAlign: "center",
-  },
-  sportMetricUnit: {
-    color: "rgba(255,255,255,0.8)",
-    fontSize: 11,
-    marginLeft: 3,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  // 展開區域
-  expandedSection: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.08)",
-    paddingTop: 12,
-    marginTop: 4,
-  },
-  progressSection: {},
-  progressHeader: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 4 /* internal spacing */,
-  },
-  progressLabelRow: {
-    flex: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 5,
-  },
-  progressLabel: {
-    color: "rgba(255,255,255,0.82)",
-    fontSize: 12,
-    fontWeight: "600",
-    lineHeight: 18,
-  },
-  progressValue: {
-    color: "rgba(255,255,255,0.94)",
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 18,
-    textAlign: "right",
-  },
-  progressTrack: {
-    height: 5,
-    backgroundColor: "rgba(255,255,255,0.22)",
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  progressFill: { height: 4, borderRadius: 2 },
-  ratePill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8 },
-  rateText: { fontSize: 10, fontWeight: "600" },
-
-  // 控制按鈕
-  btnRow: {
-    alignItems: "center",
-    marginTop: 12,
-    marginBottom: 8 /* internal spacing */,
-  },
-  activeButtons: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  startBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 32,
-    minHeight: 52,
-    borderRadius: 26,
-    backgroundColor: "#00C853",
-    justifyContent: "center",
-  },
-  stopBtn: { backgroundColor: "#FF3B30" },
-  startBtnText: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "700",
-    lineHeight: 23,
-    letterSpacing: 0.5,
-  },
-  controlBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.1)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-  },
-  expandHint: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingTop: 4,
-  },
-  expandHintText: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-
-  // 總爬升資訊列
-  ascentRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    borderRadius: 10,
-    paddingVertical: 10,
-    marginBottom: 12 /* internal spacing */,
-  },
-  ascentItem: {
-    flex: 1,
-    minWidth: 96,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    flexWrap: "wrap",
-  },
-  ascentDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: "rgba(255,255,255,0.1)",
-  },
-  ascentLabel: {
-    color: "rgba(255,255,255,0.78)",
-    fontSize: 11,
-    fontWeight: "600",
-    lineHeight: 16,
-    textAlign: "center",
-  },
-  ascentValue: {
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 14,
-    fontWeight: "700",
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  ascentUnit: {
-    color: "rgba(255,255,255,0.74)",
-    fontSize: 11,
-    fontWeight: "600",
-    lineHeight: 16,
-    textAlign: "center",
-  },
-  // 崩潰恢復橫幅
-  recoveryBanner: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    backgroundColor: "rgba(0,0,0,0.88)",
-    borderRadius: 14,
-    padding: 16,
-    zIndex: 200,
-    borderWidth: 1,
-    borderColor: "rgba(0,122,255,0.5)",
-  },
-  recoveryTitle: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "700",
-    marginBottom: 4 /* internal spacing */,
-  },
-  recoveryDesc: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 13,
-    marginBottom: 12 /* internal spacing */,
-  },
-  recoveryBtns: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  recoveryBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  recoveryBtnText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  // 隊伍遙測橫幅
-  teamBanner: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    backgroundColor: "rgba(0,0,0,0.75)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    zIndex: 150,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-  },
-  teamMember: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  teamDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  teamName: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "600",
-    maxWidth: 60,
-  },
-  teamDist: {
-    color: "rgba(255,255,255,0.6)",
-    fontSize: 11,
-  },
-  teamSpeed: {
-    color: "#34C759",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  // 釘選地點卡片
-  pinCard: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    backgroundColor: "rgba(18,18,18,0.96)",
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    zIndex: 250,
-    borderWidth: 1,
-    borderColor: "rgba(0,122,255,0.3)",
-  },
-  pinCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8 /* internal spacing */,
-  },
-  pinCardTitle: {
-    flex: 1,
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "700",
-    marginRight: 10,
-  },
-  pinCardClose: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pinCardCloseText: {
-    color: "rgba(255,255,255,0.8)",
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  pinCardBody: {
-    marginBottom: 10 /* internal spacing */,
-  },
-  pinCardCoord: {
-    color: "rgba(255,255,255,0.6)",
-    fontSize: 12,
-    marginBottom: 4 /* internal spacing */,
-  },
-  pinDataFreshnessRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 10,
-    paddingTop: 9,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(255,255,255,0.14)",
-  },
-  pinDataFreshnessTextWrap: { flex: 1 },
-  pinDataFreshness: { color: "#75C8FF", fontSize: 11, fontWeight: "700" },
-  pinDataFreshnessNote: {
-    marginTop: 3,
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 10,
-    lineHeight: 14,
-  },
-  pinDataRefreshButton: {
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: "rgba(0,122,255,0.7)",
-    backgroundColor: "rgba(0,122,255,0.16)",
-  },
-  pinDataRefreshText: { color: "#75C8FF", fontSize: 11, fontWeight: "800" },
-  pinCardStatus: {
-    color: "#007AFF",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  pinCardRoute: {
-    marginTop: 6 /* internal spacing */,
-  },
-  pinCardRouteDist: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  pinCardRouteDur: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 12,
-    marginTop: 2 /* internal spacing */,
-  },
-  pinCardBtns: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  pinCardBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    borderRadius: 8,
-    paddingVertical: 8,
-  },
-  pinCardBtnText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  poiCard: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    backgroundColor: "rgba(18,18,18,0.98)",
-    borderRadius: 16,
-    padding: 14,
-    zIndex: 260,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
-  },
-  poiCardHeader: {
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  poiCardTitle: {
-    color: "#fff",
-    fontSize: 17,
-    lineHeight: 23,
-    fontWeight: "800",
-  },
-  poiCategoryBadge: {
-    marginTop: 6,
-    maxWidth: "100%",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  poiCategoryBadgeText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  poiPreviewImage: {
-    width: "100%",
-    height: 126,
-    borderRadius: 12,
-    marginTop: 12,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  poiCardBody: {
-    marginTop: 10,
-    gap: 5,
-  },
-  poiDescription: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  poiDistance: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  poiDataNotice: {
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 10,
-    lineHeight: 14,
-  },
-  poiPinButton: {
-    minHeight: 44,
-    marginTop: 12,
-    borderRadius: 11,
-    backgroundColor: "#007AFF",
-    flexDirection: "row",
-    gap: 7,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  poiPinButtonText: {
-    flexShrink: 1,
-    color: "#fff",
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: "800",
-    textAlign: "center",
-  },
-
-  supplyConfirmBtn: {
-    marginTop: 8,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  supplyConfirmText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  gradeDistributionContainer: {
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12 /* internal spacing */,
-  },
-  gradeDistributionLabel: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 12,
-    fontWeight: "600",
-    marginBottom: 8 /* internal spacing */,
-  },
-  gradeDistributionBars: {
-    flexDirection: "row",
-    height: 24,
-    gap: 2,
-    marginBottom: 8 /* internal spacing */,
-    borderRadius: 4,
-    overflow: "hidden",
-  },
-  gradeBar: {
-    flex: 1,
-    borderRadius: 2,
-  },
-  gradeDistributionLabels: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 2,
-  },
-  gradeDistributionLegend: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 9,
-    flex: 1,
-    textAlign: "center",
-  },
-});

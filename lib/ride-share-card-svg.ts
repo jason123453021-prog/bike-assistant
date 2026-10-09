@@ -1,6 +1,7 @@
 import type { RideRecord } from "@/lib/ride-context";
 import { createLocalizedExportFilename } from "./i18n/export-localization";
 import { buildActivityStatistics } from "./activity-statistics";
+import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
 const CARD_WIDTH = 1080;
 const CARD_HEIGHT = 1920;
@@ -94,10 +95,10 @@ function routePoints(record: RideRecord): string {
   if (record.route.length < 2) return "";
   const lats = record.route.map((point) => point.latitude);
   const lons = record.route.map((point) => point.longitude);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
+  const minLat = minOfOr(lats, 0);
+  const maxLat = maxOfOr(lats, 0);
+  const minLon = minOfOr(lons, 0);
+  const maxLon = maxOfOr(lons, 0);
   const centerLat = (minLat + maxLat) / 2;
   const centerLon = (minLon + maxLon) / 2;
   const lonScale = Math.max(0.1, Math.cos((centerLat * Math.PI) / 180));

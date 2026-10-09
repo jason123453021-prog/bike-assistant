@@ -1,4 +1,6 @@
 export const SUPPLY_NOTIFICATION_CATEGORY = "SUPPLY_REMINDER";
+/** R39：補水類提醒的獨立 category，讓通知按鈕顯示「已補水」而非「已補給」。 */
+export const SUPPLY_WATER_NOTIFICATION_CATEGORY = "SUPPLY_REMINDER_WATER";
 export const SUPPLY_SNOOZE_ACTION = "SUPPLY_SNOOZE";
 export const SUPPLY_CONFIRM_ACTION = "SUPPLY_CONFIRM";
 
@@ -26,6 +28,21 @@ type NotificationResponseLike = {
   actionIdentifier?: string;
   notification?: { request?: { content?: { data?: unknown } } };
 };
+
+/**
+ * R39（需求 3）：依補給種類選擇通知 category。
+ * 補水類（water／custom-water／interval-water-*）使用獨立 category，按鈕顯示「已補水」；
+ * 其餘（能量類）沿用既有 category，按鈕顯示「已補給」。純函式，可單獨單元測試。
+ */
+export function resolveSupplyNotificationCategory(
+  kind: SupplyNotificationKind,
+): string {
+  return kind === "water" ||
+    kind === "custom-water" ||
+    kind.startsWith("interval-water-")
+    ? SUPPLY_WATER_NOTIFICATION_CATEGORY
+    : SUPPLY_NOTIFICATION_CATEGORY;
+}
 
 function isSupplyKind(value: unknown): value is SupplyNotificationKind {
   return value === "calorie"

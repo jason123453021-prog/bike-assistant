@@ -34,7 +34,9 @@ const ROUTE_ELEVATION_SPIKE_GRADE_LIMIT = 60;
 // 天氣對空氣密度的修正（溫度影響）
 // ρ = 1.225 × (288.15 / (273.15 + T))
 function airDensity(tempC: number): number {
-  return 1.225 * (288.15 / (273.15 + tempC));
+  // R41：分母 (273.15 + tempC) 在 tempC = -273.15 時為 0 → Infinity → NaN。
+  const safeTempC = Number.isFinite(tempC) ? Math.min(60, Math.max(-60, tempC)) : 20;
+  return RHO * (288.15 / (273.15 + safeTempC));
 }
 
 export interface GpxPoint {
@@ -206,35 +208,229 @@ export function estimateRouteCalories(
   };
 }
 
+// ─── GPX 結構化解析（修正「路徑穿腸」）───────────────────────────────────────
+/**
+ * 舊版以單一交替式正則 `<(trkpt|rtept|wpt) ...>` 一次掃描整份文件，會把下列三種情況
+ * 串成同一條折線，於地圖上畫出橫跨整張圖的直線（俗稱路徑穿腸）：
+ *   1. `<wpt>`（獨立航點／興趣點）被誤判為路線點。
+ *   2. 多個 `<trkseg>`（暫停續錄、分段記錄）被直接首尾相連。
+ *   3. 自動閉合標籤 `<trkpt lat=".." lon=".."/>` 與下一個 `</trkpt>` 跨界配對，導致點位遺漏。
+ * 新版改為先依 `<trkseg>`／`<rte>` 結構分組，再切開不合理的跳躍；分段記錄的多段路線
+ * 則以原始順序完整合併（見 `mergeGpxSegments`），不再只保留最長的一段。
+ */
+export const GPX_SEGMENT_SELECTION_STRATEGY = "merge_all_segments" as const;
+
+/** 單車不可能持續超越的速度，用於判斷跳躍是否為路線中斷（下坡極限仍遠低於此值）。 */
+export const GPX_MAX_PLAUSIBLE_SPEED_KMH = 120;
+
+const GPX_POINT_ELEMENT_REGEX = /<(trkpt|rtept)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/gi;
+const GPX_TRACK_SEGMENT_REGEX = /<trkseg\b[^>]*>([\s\S]*?)<\/trkseg>/gi;
+const GPX_ROUTE_ELEMENT_REGEX = /<rte\b[^>]*>([\s\S]*?)<\/rte>/gi;
+const GPX_WAYPOINT_ELEMENT_REGEX = /<wpt\b[\s\S]*?<\/wpt>/gi;
+
+function readGpxCoordinate(attributes: string, name: "lat" | "lon"): number | null {
+  const quoted = attributes.match(new RegExp(`(?:^|[\\s])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+  const raw = quoted?.[1] ?? quoted?.[2];
+  if (raw === undefined) return null;
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * 解析單一 `<trkseg>`／`<rte>` 內的點位。支援任意屬性順序與自動閉合標籤。
+ * 缺少座標或座標超出範圍的點會被丟棄，避免前端把 NaN 畫到座標原點 (0,0) 造成穿腸。
+ */
+export function parseGpxPointElements(fragment: string): GpxPoint[] {
+  const points: GpxPoint[] = [];
+  const eleRegex = /<ele>([^<]+)<\/ele>/;
+  const timeRegex = /<time>([^<]+)<\/time>/;
+  GPX_POINT_ELEMENT_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = GPX_POINT_ELEMENT_REGEX.exec(fragment)) !== null) {
+    const attributes = match[2] ?? "";
+    const lat = readGpxCoordinate(attributes, "lat");
+    const lon = readGpxCoordinate(attributes, "lon");
+    if (lat === null || lon === null) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    const content = match[4] ?? "";
+    const eleMatch = content.match(eleRegex);
+    const timeMatch = content.match(timeRegex);
+    const ele = eleMatch ? Number.parseFloat(eleMatch[1]) : 0;
+    points.push({
+      lat,
+      lon,
+      ele: Number.isFinite(ele) ? ele : 0,
+      time: timeMatch ? timeMatch[1] : undefined,
+    });
+  }
+
+  return points;
+}
+
+function segmentDistance(points: readonly GpxPoint[]): number {
+  let distance = 0;
+  for (let i = 1; i < points.length; i++) {
+    distance += haversineDistance(points[i - 1].lat, points[i - 1].lon, points[i].lat, points[i].lon);
+  }
+  return distance;
+}
+
+function timeDeltaSeconds(from?: string, to?: string): number | null {
+  if (!from || !to) return null;
+  const start = Date.parse(from);
+  const end = Date.parse(to);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return (end - start) / 1000;
+}
+
+function shouldSplitOnJump(previous: GpxPoint, current: GpxPoint, distance: number): boolean {
+  const seconds = timeDeltaSeconds(previous.time, current.time);
+  // 沒有可佐證的時間戳時不猜測路線中斷，避免誤切稀疏的規劃路線（例如兩點相距十餘公里）。
+  if (seconds === null || seconds <= 0) return false;
+  const speedKmh = (distance / 1000) / (seconds / 3600);
+  return speedKmh > GPX_MAX_PLAUSIBLE_SPEED_KMH;
+}
+
+/**
+ * 依「時間戳佐證的不合理跳躍」把單一路段切成多段（例如錄影中按下暫停後又續錄）。
+ * 無時間戳的檔案一律視為單一路段。
+ */
+export function splitGpxSegmentOnDistanceJumps(points: readonly GpxPoint[]): GpxPoint[][] {
+  const segments: GpxPoint[][] = [];
+  let current: GpxPoint[] = [];
+
+  for (const point of points) {
+    const previous = current[current.length - 1];
+    if (previous) {
+      const distance = haversineDistance(previous.lat, previous.lon, point.lat, point.lon);
+      if (shouldSplitOnJump(previous, point, distance)) {
+        if (current.length > 0) segments.push(current);
+        current = [];
+      }
+    }
+    current.push(point);
+  }
+
+  if (current.length > 0) segments.push(current);
+  return segments;
+}
+
+// ─── GPX 路段分組與主要路段選擇 ──────────────────────────────────────────────
+/**
+ * 取出 GPX 內所有可用的路線路段（已排除 `<wpt>` 航點）。
+ * 優先使用 `<trkseg>`；沒有分段資訊時改用 `<rte>`，再退回舊式的整份文件 `<trkpt>` 掃描。
+ */
+export function parseGpxTrackSegments(xmlString: string): GpxPoint[][] {
+  const segments: GpxPoint[][] = [];
+  let match: RegExpExecArray | null;
+
+  GPX_TRACK_SEGMENT_REGEX.lastIndex = 0;
+  while ((match = GPX_TRACK_SEGMENT_REGEX.exec(xmlString)) !== null) {
+    const points = parseGpxPointElements(match[1] ?? "");
+    if (points.length > 0) {
+      segments.push(...splitGpxSegmentOnDistanceJumps(points).filter((segment) => segment.length > 0));
+    }
+  }
+
+  if (segments.length > 0) return segments;
+
+  GPX_ROUTE_ELEMENT_REGEX.lastIndex = 0;
+  while ((match = GPX_ROUTE_ELEMENT_REGEX.exec(xmlString)) !== null) {
+    const points = parseGpxPointElements(match[1] ?? "");
+    if (points.length > 0) {
+      segments.push(...splitGpxSegmentOnDistanceJumps(points).filter((segment) => segment.length > 0));
+    }
+  }
+
+  if (segments.length > 0) return segments;
+
+  // 無結構資訊（缺少 trkseg／rte 標籤）時，僅掃描 trkpt／rtept；<wpt> 一律排除。
+  const withoutWaypoints = xmlString.replace(GPX_WAYPOINT_ELEMENT_REGEX, "");
+  const flatPoints = parseGpxPointElements(withoutWaypoints);
+  return splitGpxSegmentOnDistanceJumps(flatPoints).filter((segment) => segment.length > 0);
+}
+
+/**
+ * 依原始順序把多個路段合併成單一路線。
+ *
+ * GPX 的 `<trkseg>` 代表同一條軌跡的不同區段（暫停續錄、分段規劃、去回程分開記錄）。
+ * 只保留最長一段會讓匯入的路線明顯缺漏（使用者反映的「路徑不完全」），因此改為完整合併；
+ * 接縫處若真的相距過遠，仍會由 `parseGpxTrackSegments` 內既有的
+ * `splitGpxSegmentOnDistanceJumps` 以時間戳佐證切開，不會把航點串進路線。
+ */
+export function mergeGpxSegments(segments: readonly GpxPoint[][]): GpxPoint[] {
+  const merged: GpxPoint[] = [];
+  for (const segment of segments) {
+    for (const point of segment) {
+      const previous = merged[merged.length - 1];
+      // 段落接縫處常會重複記錄同一點；只保留一次，避免零距離段落影響坡度與距離統計。
+      if (previous && previous.lat === point.lat && previous.lon === point.lon) continue;
+      merged.push(point);
+    }
+  }
+  return merged;
+}
+
+/**
+ * 從多個路段中挑出主要路線：以累積距離最長者為準。
+ * 僅作為 `mergeGpxSegments` 無法產生有效路線（合併後不足兩點）時的後備策略。
+ */
+export function selectPrimaryGpxSegment(segments: readonly GpxPoint[][]): GpxPoint[] {
+  let best: GpxPoint[] = [];
+  let bestDistance = -1;
+  for (const segment of segments) {
+    if (segment.length < 2) {
+      if (best.length === 0 && segment.length > best.length) best = [...segment];
+      continue;
+    }
+    const distance = segmentDistance(segment);
+    if (distance > bestDistance) {
+      bestDistance = distance;
+      best = [...segment];
+    }
+  }
+  return best;
+}
+
+function matchGpxNameTag(xmlFragment: string): string | null {
+  const match = xmlFragment.match(/<name>([\s\S]*?)<\/name>/);
+  const name = match ? match[1].trim() : "";
+  return name.length > 0 ? name : null;
+}
+
+/**
+ * 路線名稱優先序：`<trk><name>` → `<rte><name>` → `<metadata><name>`；
+ * 絕不採用 `<wpt>` 內的 `<name>`（航點名稱不是路線名稱）。
+ */
+export function resolveGpxRouteName(xmlString: string): string {
+  const trk = xmlString.match(/<trk\b[^>]*>([\s\S]*?)<\/trk>/i);
+  const trkName = trk ? matchGpxNameTag(trk[1]) : null;
+  if (trkName) return trkName;
+
+  const rte = xmlString.match(/<rte\b[^>]*>([\s\S]*?)<\/rte>/i);
+  const rteName = rte ? matchGpxNameTag(rte[1]) : null;
+  if (rteName) return rteName;
+
+  const metadata = xmlString.match(/<metadata\b[^>]*>([\s\S]*?)<\/metadata>/i);
+  const metadataName = metadata ? matchGpxNameTag(metadata[1]) : null;
+  if (metadataName) return metadataName;
+
+  const withoutWaypoints = xmlString.replace(GPX_WAYPOINT_ELEMENT_REGEX, "");
+  return matchGpxNameTag(withoutWaypoints) ?? "未命名路線";
+}
+
 /**
  * 解析 GPX XML 字串
  */
 export function parseGpx(xmlString: string): GpxRoute | null {
   try {
-    const trkptRegex = /<(?:trkpt|rtept|wpt)\s+lat="([^"]+)"\s+lon="([^"]+)"[^>]*>([\s\S]*?)<\/(?:trkpt|rtept|wpt)>/g;
-    const eleRegex = /<ele>([^<]+)<\/ele>/;
-    const timeRegex = /<time>([^<]+)<\/time>/;
-    const nameRegex = /<name>([^<]+)<\/name>/;
-
-    const nameMatch = xmlString.match(nameRegex);
-    const routeName = nameMatch ? nameMatch[1].trim() : "未命名路線";
-
-    const points: GpxPoint[] = [];
-    let match;
-
-    while ((match = trkptRegex.exec(xmlString)) !== null) {
-      const lat = parseFloat(match[1]);
-      const lon = parseFloat(match[2]);
-      const content = match[3];
-      const eleMatch = content.match(eleRegex);
-      const timeMatch = content.match(timeRegex);
-      points.push({
-        lat,
-        lon,
-        ele: eleMatch ? parseFloat(eleMatch[1]) : 0,
-        time: timeMatch ? timeMatch[1] : undefined,
-      });
-    }
+    const routeName = resolveGpxRouteName(xmlString);
+    // 分段記錄（多個 <trkseg>）必須完整匯入；合併後仍不足兩點時才退回最長路段。
+    const segments = parseGpxTrackSegments(xmlString);
+    const mergedPoints = mergeGpxSegments(segments);
+    const points =
+      mergedPoints.length >= 2 ? mergedPoints : selectPrimaryGpxSegment(segments);
 
     if (points.length < 2) return null;
 

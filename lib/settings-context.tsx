@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { calculateAgeFromBirthday, normalizeBirthday } from "./personal-profile";
 import {
@@ -13,12 +21,22 @@ import {
 import { DEFAULT_ROAD_BIKE_MASS_KG } from "./power-calc";
 import type { SportType } from "./sport-metrics";
 import { isLanguagePreference, type LanguagePreference } from "./i18n/types";
+import { reportRecoverableIssue } from "./release-safe-log";
 
 export const MIN_BIKE_WEIGHT_KG = 3;
 export const MAX_BIKE_WEIGHT_KG = 35;
 export const AUTO_LAP_DISTANCE_PRESETS_KM = [1, 5, 10] as const;
 export type AppearanceMode = "system" | "light" | "dark";
 const SPORT_TYPES: SportType[] = ["cycling", "running", "hiking", "trail_running"];
+
+/**
+ * 設定持久化去抖（R43）。
+ *
+ * 滑桿與數字輸入會連續觸發 `updateSettings`；舊版每個 tick 都寫一次 AsyncStorage，
+ * 造成大量非必要的 I/O 與 JSON 序列化。改為停止操作後才寫一次，並在 App 進入背景
+ * 或 Provider 卸載時強制 flush，確保不會遺失。
+ */
+const SETTINGS_PERSIST_DEBOUNCE_MS = 400;
 
 function normalizeDefaultSportType(value: unknown): SportType {
   return typeof value === "string" && SPORT_TYPES.includes(value as SportType)
@@ -40,6 +58,30 @@ export function normalizeBikeWeightKg(value: unknown): number {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return DEFAULT_ROAD_BIKE_MASS_KG;
   return Math.min(MAX_BIKE_WEIGHT_KG, Math.max(MIN_BIKE_WEIGHT_KG, Math.round(numeric * 10) / 10));
+}
+
+/** 臨界功率（W）安全範圍；未設定或非法值回 `undefined`（由 FTP 近似）。 */
+export const MIN_CRITICAL_POWER_W = 60;
+export const MAX_CRITICAL_POWER_W = 600;
+
+export function normalizeCriticalPowerW(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return undefined;
+  return Math.round(
+    Math.min(MAX_CRITICAL_POWER_W, Math.max(MIN_CRITICAL_POWER_W, numeric)),
+  );
+}
+
+/** 無氧工作容量（J）安全範圍；未設定或非法值回 `undefined`（由 FTP 估算）。 */
+export const MIN_W_PRIME_J = 5_000;
+export const MAX_W_PRIME_J = 40_000;
+
+export function normalizeWPrimeJ(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) return undefined;
+  return Math.round(Math.min(MAX_W_PRIME_J, Math.max(MIN_W_PRIME_J, numeric)));
 }
 
 // 正常導航模式可顯示的欄位
@@ -218,6 +260,8 @@ export interface AppSettings {
   touchGuardUnlockHoldMsSchemaVersion: number;
   /** 解鎖後重新自動鎖定的秒數；只在騎乘進行中生效。 */
   touchGuardAutoRelockSec: number;
+  /** 用來區分「自動再次上鎖」與「閒置自動置中」的舊預設（3 秒／12 秒）與使用者手動選擇。 */
+  rideIdleSecondsSchemaVersion: number;
   /** 一包能量補給品可提供的碳水克數，供智慧能量倒數與路線攜帶規劃共用。 */
   energyServingCarbohydrateG: number;
   /** 每小時碳水上限可由科學建議推導或由使用者手動設定。 */
@@ -236,6 +280,19 @@ export interface AppSettings {
   normalModeFieldOrder: NormalFieldKey[];
   // 精簡模式欄位排序
   simplifiedModeFieldOrder: SimplifiedFieldKey[];
+  // ─── R44 核心騎乘洞察 ───────────────────────────────────────────────────────
+  /** 臨界功率（W）；未設定時以 FTP 近似。 */
+  criticalPowerW?: number;
+  /** 無氧工作容量（J）；未設定時由 FTP 估算（`estimateWPrimeJ`）。 */
+  wPrimeJ?: number;
+  /** 即時體力洞察（W′bal）開關。 */
+  staminaEnabled: boolean;
+  /** 功率指導（建議目標功率）開關。 */
+  powerGuideEnabled: boolean;
+  /** ClimbPro 爬坡規劃開關。 */
+  climbProEnabled: boolean;
+  /** 適應性訓練計畫開關。 */
+  adaptiveTrainingEnabled: boolean;
 }
 
 const DEFAULT_NORMAL_FIELDS: NormalModeFields = {
@@ -274,7 +331,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   age: 32,
   ftp: 200,
   bikeWeight: DEFAULT_ROAD_BIKE_MASS_KG,
-  lapEnabled: true,
+  // R1：自動計圈已移除使用者介面，預設即永久停用，避免舊資料殘留造成自動分段。
+  lapEnabled: false,
   autoLapDistanceKm: 5,
   defaultSportType: "cycling",
   appearanceMode: "system",
@@ -292,7 +350,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   supplyReminderEnabled: true,
   sweatRateCalibrationMultiplier: 1,
   sweatRateCalibrationCount: 0,
-  supplyReminderRepeatSec: 60,
+  // R2：未確認時的重複提醒已移除使用者介面，預設為 0（關閉）。
+  supplyReminderRepeatSec: 0,
   // 升級後預設不主動開啟，須由使用者依自身補給策略各自啟用。
   supplyEnergyTimeIntervalEnabled: false,
   supplyEnergyTimeIntervalMinutes: 45,
@@ -309,13 +368,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   notificationEnabled: true,
   simplifiedNavMode: "off",
   simplifiedNavIdleSec: 30,
-  autoRecenterSec: 12,
-  showWaterRefillSpots: true,
-  showPhotoScenicSpots: true,
+  autoRecenterSec: 10,
+  // R5／R6：免費補水點與拍照景點圖層已移除使用者介面，預設不再顯示。
+  showWaterRefillSpots: false,
+  showPhotoScenicSpots: false,
   touchGuardEnabled: true,
   touchGuardUnlockHoldMs: DEFAULT_TOUCH_GUARD_UNLOCK_HOLD_MS,
   touchGuardUnlockHoldMsSchemaVersion: 2,
-  touchGuardAutoRelockSec: 3,
+  touchGuardAutoRelockSec: 10,
+  rideIdleSecondsSchemaVersion: 1,
   energyServingCarbohydrateG: 25,
   energyCarbohydrateHourlyLimitMode: "science",
   energyCarbohydrateHourlyLimitG: 60,
@@ -326,6 +387,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   simplifiedModeFields: DEFAULT_SIMPLIFIED_FIELDS,
   normalModeFieldOrder: DEFAULT_FIELD_ORDER,
   simplifiedModeFieldOrder: DEFAULT_SIMPLIFIED_FIELD_ORDER,
+  // R44：核心騎乘洞察預設全部開啟（純本機計算，不影響既有騎乘流程）。
+  staminaEnabled: true,
+  powerGuideEnabled: true,
+  climbProEnabled: true,
+  adaptiveTrainingEnabled: true,
 };
 
 function createDefaultSettings(): AppSettings {
@@ -357,6 +423,55 @@ export function migrateTouchGuardUnlockHoldMs(value: unknown, schemaVersion?: un
   ));
 }
 
+/**
+ * 騎乘中「解鎖後自動再次上鎖」與「閒置後自動置中」的預設秒數於此版本調整為 10 秒。
+ * 舊資料若仍停留在舊預設值（3 秒／12 秒），視為沿用預設並自動升級；
+ * 使用者手動調整過的其他數值一律保留。
+ */
+export const RIDE_IDLE_SECONDS_SCHEMA_VERSION = 1;
+export const PREVIOUS_DEFAULT_TOUCH_GUARD_AUTO_RELOCK_SEC = 3;
+export const PREVIOUS_DEFAULT_AUTO_RECENTER_SEC = 12;
+export const TOUCH_GUARD_AUTO_RELOCK_SEC_BOUNDS = { min: 1, max: 60 } as const;
+export const AUTO_RECENTER_SEC_BOUNDS = { min: 3, max: 60 } as const;
+
+export function migrateIdleSecondsSetting(
+  value: unknown,
+  previousDefaultSec: number,
+  nextDefaultSec: number,
+  schemaVersion: unknown,
+  bounds: { min: number; max: number },
+): number {
+  const normalized = Number(value);
+  if (!Number.isFinite(normalized) || normalized <= 0) return nextDefaultSec;
+  const rounded = Math.round(normalized);
+  if (Number(schemaVersion) !== RIDE_IDLE_SECONDS_SCHEMA_VERSION && rounded === previousDefaultSec) {
+    return nextDefaultSec;
+  }
+  return Math.min(bounds.max, Math.max(bounds.min, rounded));
+}
+
+/** 3 秒舊預設會被升級為 10 秒；使用者手動選擇的其他數值保留。 */
+export function migrateTouchGuardAutoRelockSec(value: unknown, schemaVersion?: unknown): number {
+  return migrateIdleSecondsSetting(
+    value,
+    PREVIOUS_DEFAULT_TOUCH_GUARD_AUTO_RELOCK_SEC,
+    DEFAULT_SETTINGS.touchGuardAutoRelockSec,
+    schemaVersion,
+    TOUCH_GUARD_AUTO_RELOCK_SEC_BOUNDS,
+  );
+}
+
+/** 12 秒舊預設會被升級為 10 秒；使用者手動選擇的其他數值保留。 */
+export function migrateAutoRecenterSec(value: unknown, schemaVersion?: unknown): number {
+  return migrateIdleSecondsSetting(
+    value,
+    PREVIOUS_DEFAULT_AUTO_RECENTER_SEC,
+    DEFAULT_SETTINGS.autoRecenterSec,
+    schemaVersion,
+    AUTO_RECENTER_SEC_BOUNDS,
+  );
+}
+
 interface SettingsContextValue {
   settings: AppSettings;
   updateSettings: (partial: Partial<AppSettings>) => Promise<void>;
@@ -375,9 +490,88 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<AppSettings>(() => createDefaultSettings());
+  /**
+   * 最新設定的同步鏡像。
+   *
+   * 所有更新函式都改讀這個 ref，而不是閉包中的 `settings`：
+   * 1. 連續呼叫（滑桿拖曳）不會因為閉包過期而覆蓋掉前一次變更；
+   * 2. 更新函式因此可以維持穩定身分（`useCallback` 空依賴），
+   *    讓 Provider value 只在 `settings` 真的改變時才重建。
+   */
+  const settingsRef = useRef<AppSettings>(settings);
+  settingsRef.current = settings;
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPersistRef = useRef<AppSettings | null>(null);
+
+  /** 立即把待寫入的設定落地（去抖到期、App 進背景、Provider 卸載時呼叫）。 */
+  const flushSettingsPersistence = useCallback(async () => {
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    const next = pendingPersistRef.current;
+    pendingPersistRef.current = null;
+    if (!next) return;
+    try {
+      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch (error) {
+      // R43：寫入失敗會讓設定在下次啟動時回到舊值，需可診斷。
+      reportRecoverableIssue("[Settings] 儲存本機設定失敗", error);
+    }
+  }, []);
+
+  /** 去抖持久化：連續變更只在停止後寫一次，避免每個 tick 都做 I/O 與序列化。 */
+  const scheduleSettingsPersistence = useCallback(
+    (next: AppSettings) => {
+      pendingPersistRef.current = next;
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = setTimeout(() => {
+        persistTimerRef.current = null;
+        void flushSettingsPersistence();
+      }, SETTINGS_PERSIST_DEBOUNCE_MS);
+    },
+    [flushSettingsPersistence],
+  );
+
+  /** 套用新設定：同步更新 state 與 ref，並排程持久化。 */
+  const applySettings = useCallback(
+    (next: AppSettings) => {
+      settingsRef.current = next;
+      setSettings(next);
+      scheduleSettingsPersistence(next);
+    },
+    [scheduleSettingsPersistence],
+  );
+
+  // App 進入背景或 Provider 卸載時強制落地，避免去抖視窗內被系統回收而遺失設定。
+  useEffect(() => {
+    let subscription: { remove: () => void } | null = null;
+    try {
+      // 以 require 取得 AppState：靜態 `import ... from "react-native"` 會讓單元測試
+      // （在 Node 環境直接載入本模組）解析 RN 的 Flow 語法而失敗。
+      const { AppState } = require("react-native") as {
+        AppState: {
+          addEventListener: (
+            type: "change",
+            listener: (state: string) => void,
+          ) => { remove: () => void };
+        };
+      };
+      subscription = AppState.addEventListener("change", (state) => {
+        if (state !== "active") void flushSettingsPersistence();
+      });
+    } catch (error) {
+      reportRecoverableIssue("[Settings] 註冊 AppState 監聽失敗", error);
+    }
+    return () => {
+      subscription?.remove();
+      void flushSettingsPersistence();
+    };
+  }, [flushSettingsPersistence]);
 
   useEffect(() => {
-    AsyncStorage.getItem(SETTINGS_KEY).then((data) => {
+    AsyncStorage.getItem(SETTINGS_KEY)
+      .then((data) => {
       if (data) {
         const saved = JSON.parse(data);
         const {
@@ -477,17 +671,33 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           simplifiedModeFieldOrder: mergedSimplifiedOrder,
           touchGuardUnlockHoldMs: migratedUnlockHoldMs,
           touchGuardUnlockHoldMsSchemaVersion: TOUCH_GUARD_UNLOCK_HOLD_MS_SCHEMA_VERSION,
-          touchGuardAutoRelockSec: Math.min(60, Math.max(1, Number(saved.touchGuardAutoRelockSec) || DEFAULT_SETTINGS.touchGuardAutoRelockSec)),
-          autoRecenterSec: Math.min(60, Math.max(3, Number(saved.autoRecenterSec) || DEFAULT_SETTINGS.autoRecenterSec)),
+          touchGuardAutoRelockSec: migrateTouchGuardAutoRelockSec(
+            saved.touchGuardAutoRelockSec,
+            saved.rideIdleSecondsSchemaVersion,
+          ),
+          autoRecenterSec: migrateAutoRecenterSec(saved.autoRecenterSec, saved.rideIdleSecondsSchemaVersion),
+          rideIdleSecondsSchemaVersion: RIDE_IDLE_SECONDS_SCHEMA_VERSION,
           bikeWeight: normalizeBikeWeightKg(saved.bikeWeight),
-          lapEnabled: saved.lapEnabled !== false,
+          // R1：自動計圈已停用（舊資料即使為 true 也不再觸發自動分段）。
+          lapEnabled: false,
           autoLapDistanceKm: normalizeAutoLapDistanceKm(saved.autoLapDistanceKm),
+          // R2／R5／R6：已移除介面的功能一律在載入時停用，避免舊資料繼續觸發。
+          supplyReminderRepeatSec: 0,
+          showWaterRefillSpots: false,
+          showPhotoScenicSpots: false,
           defaultSportType: normalizeDefaultSportType(saved.defaultSportType),
           appearanceMode: saved.appearanceMode === "light" || saved.appearanceMode === "dark" ? saved.appearanceMode : "system",
           languagePreference: isLanguagePreference(saved.languagePreference) ? saved.languagePreference : "system",
           energyServingCarbohydrateG: Math.min(100, Math.max(10, Number(saved.energyServingCarbohydrateG) || DEFAULT_SETTINGS.energyServingCarbohydrateG)),
           energyCarbohydrateHourlyLimitMode: saved.energyCarbohydrateHourlyLimitMode === "manual" ? "manual" : "science",
           energyCarbohydrateHourlyLimitG: Math.min(90, Math.max(20, Number(saved.energyCarbohydrateHourlyLimitG) || DEFAULT_SETTINGS.energyCarbohydrateHourlyLimitG)),
+          // R44：核心騎乘洞察。舊資料沒有這些欄位時一律預設開啟（只有明確 false 才關閉）。
+          staminaEnabled: saved.staminaEnabled !== false,
+          powerGuideEnabled: saved.powerGuideEnabled !== false,
+          climbProEnabled: saved.climbProEnabled !== false,
+          adaptiveTrainingEnabled: saved.adaptiveTrainingEnabled !== false,
+          criticalPowerW: normalizeCriticalPowerW(saved.criticalPowerW),
+          wPrimeJ: normalizeWPrimeJ(saved.wPrimeJ),
         };
         if (nextSettings.supplyEnergyTimeIntervalEnabled && nextSettings.supplyEnergyDistanceIntervalEnabled) {
           nextSettings.supplyEnergyDistanceIntervalEnabled = false;
@@ -498,31 +708,50 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         setSettings(nextSettings);
         void AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(nextSettings));
       }
-    });
+      })
+      .catch((error: unknown) => {
+        // R41：讀取或解析設定失敗時沿用預設值，不讓未處理的 rejection 影響啟動流程。
+        reportRecoverableIssue("[Settings] 讀取本機設定失敗", error);
+      });
   }, []);
 
-  const updateSettings = async (partial: Partial<AppSettings>) => {
-    const birthday = partial.birthday !== undefined ? normalizeBirthday(partial.birthday) : settings.birthday;
+  const updateSettings = useCallback(async (partial: Partial<AppSettings>) => {
+    const current = settingsRef.current;
+    const birthday = partial.birthday !== undefined ? normalizeBirthday(partial.birthday) : current.birthday;
     const legacyModeOverride = partial.supplyCalculationMode;
     const nextEnergySmartEnabled = partial.smartEnergySupplyEnabled
-      ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : settings.smartEnergySupplyEnabled);
+      ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : current.smartEnergySupplyEnabled);
     const nextWaterSmartEnabled = partial.smartWaterSupplyEnabled
-      ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : settings.smartWaterSupplyEnabled);
+      ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : current.smartWaterSupplyEnabled);
     const next = {
-      ...settings,
+      ...current,
       ...partial,
       birthday,
-      bikeWeight: normalizeBikeWeightKg(partial.bikeWeight ?? settings.bikeWeight),
-      lapEnabled: partial.lapEnabled ?? settings.lapEnabled,
-      autoLapDistanceKm: normalizeAutoLapDistanceKm(partial.autoLapDistanceKm ?? settings.autoLapDistanceKm),
-      defaultSportType: normalizeDefaultSportType(partial.defaultSportType ?? settings.defaultSportType),
+      bikeWeight: normalizeBikeWeightKg(partial.bikeWeight ?? current.bikeWeight),
+      // R44：核心騎乘洞察的數值欄位一律收斂到安全範圍（未提供時保留原值）。
+      criticalPowerW:
+        partial.criticalPowerW !== undefined
+          ? normalizeCriticalPowerW(partial.criticalPowerW)
+          : current.criticalPowerW,
+      wPrimeJ:
+        partial.wPrimeJ !== undefined
+          ? normalizeWPrimeJ(partial.wPrimeJ)
+          : current.wPrimeJ,
+      // R1：自動計圈已停用，不接受任何啟用請求。
+      lapEnabled: false,
+      // R2／R5／R6：已移除介面的功能同樣不接受任何啟用請求。
+      supplyReminderRepeatSec: 0,
+      showWaterRefillSpots: false,
+      showPhotoScenicSpots: false,
+      autoLapDistanceKm: normalizeAutoLapDistanceKm(partial.autoLapDistanceKm ?? current.autoLapDistanceKm),
+      defaultSportType: normalizeDefaultSportType(partial.defaultSportType ?? current.defaultSportType),
       appearanceMode: partial.appearanceMode === "light" || partial.appearanceMode === "dark" || partial.appearanceMode === "system"
         ? partial.appearanceMode
-        : settings.appearanceMode,
+        : current.appearanceMode,
       languagePreference: isLanguagePreference(partial.languagePreference)
         ? partial.languagePreference
-        : settings.languagePreference,
-      age: calculateAgeFromBirthday(birthday) ?? settings.age,
+        : current.languagePreference,
+      age: calculateAgeFromBirthday(birthday) ?? current.age,
       smartEnergySupplyEnabled: nextEnergySmartEnabled,
       smartWaterSupplyEnabled: nextWaterSmartEnabled,
       supplyCalculationMode: nextEnergySmartEnabled || nextWaterSmartEnabled ? "smart" : "custom" as SupplyCalculationMode,
@@ -530,82 +759,117 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       autoRpeEnabled: true,
       touchGuardUnlockHoldMsSchemaVersion: partial.touchGuardUnlockHoldMs !== undefined
         ? TOUCH_GUARD_UNLOCK_HOLD_MS_SCHEMA_VERSION
-        : settings.touchGuardUnlockHoldMsSchemaVersion,
+        : current.touchGuardUnlockHoldMsSchemaVersion,
+      // 使用者一旦手動調整這兩個秒數，就標記為新版，避免日後遷移再覆寫其選擇。
+      rideIdleSecondsSchemaVersion:
+        partial.touchGuardAutoRelockSec !== undefined || partial.autoRecenterSec !== undefined
+          ? RIDE_IDLE_SECONDS_SCHEMA_VERSION
+          : current.rideIdleSecondsSchemaVersion,
     };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+    applySettings(next);
+  }, [applySettings]);
 
-  const resetAllSettings = async () => {
+  const resetAllSettings = useCallback(async () => {
     const next = createDefaultSettings();
     // 只覆寫設定專用 key；騎乘活動、軌跡、相片與活動統計使用其他本機資料，不會被清除。
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    // 重設是破壞性操作，必須立即落地，不走去抖，並丟棄尚未寫入的待處理變更。
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    pendingPersistRef.current = null;
+    settingsRef.current = next;
     setSettings(next);
-  };
+    try {
+      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch (error) {
+      reportRecoverableIssue("[Settings] 重設本機設定失敗", error);
+    }
+  }, []);
 
-  const updateNormalFields = async (partial: Partial<NormalModeFields>) => {
-    const next = {
-      ...settings,
-      normalModeFields: { ...settings.normalModeFields, ...partial },
-    };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+  const updateNormalFields = useCallback(async (partial: Partial<NormalModeFields>) => {
+    const current = settingsRef.current;
+    applySettings({
+      ...current,
+      normalModeFields: { ...current.normalModeFields, ...partial },
+    });
+  }, [applySettings]);
 
-  const updateSimplifiedFields = async (partial: Partial<SimplifiedModeFields>) => {
-    const next = {
-      ...settings,
-      simplifiedModeFields: { ...settings.simplifiedModeFields, ...partial },
-    };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+  const updateSimplifiedFields = useCallback(async (partial: Partial<SimplifiedModeFields>) => {
+    const current = settingsRef.current;
+    applySettings({
+      ...current,
+      simplifiedModeFields: { ...current.simplifiedModeFields, ...partial },
+    });
+  }, [applySettings]);
 
-  const updateFieldOrder = async (order: NormalFieldKey[]) => {
-    const next = { ...settings, normalModeFieldOrder: order };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+  const updateFieldOrder = useCallback(async (order: NormalFieldKey[]) => {
+    applySettings({ ...settingsRef.current, normalModeFieldOrder: order });
+  }, [applySettings]);
 
-  const updateSimplifiedFieldOrder = async (order: SimplifiedFieldKey[]) => {
-    const next = { ...settings, simplifiedModeFieldOrder: order };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+  const updateSimplifiedFieldOrder = useCallback(async (order: SimplifiedFieldKey[]) => {
+    applySettings({ ...settingsRef.current, simplifiedModeFieldOrder: order });
+  }, [applySettings]);
 
-  const addSupplyItem = async (item: SupplyItem) => {
+  const addSupplyItem = useCallback(async (item: SupplyItem) => {
     const normalized = normalizeSupplyItems([item])[0];
     if (!normalized) return;
-    const next = {
-      ...settings,
-      supplyItems: [...settings.supplyItems, normalized],
-    };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+    const current = settingsRef.current;
+    applySettings({
+      ...current,
+      supplyItems: [...current.supplyItems, normalized],
+    });
+  }, [applySettings]);
 
-  const updateSupplyItem = async (id: string, partial: Partial<SupplyItem>) => {
-    const next = {
-      ...settings,
-      supplyItems: settings.supplyItems.flatMap((item) =>
+  const updateSupplyItem = useCallback(async (id: string, partial: Partial<SupplyItem>) => {
+    const current = settingsRef.current;
+    applySettings({
+      ...current,
+      supplyItems: current.supplyItems.flatMap((item) =>
         item.id === id ? normalizeSupplyItems([{ ...item, ...partial }]) : [item]
       ),
-    };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+    });
+  }, [applySettings]);
 
-  const deleteSupplyItem = async (id: string) => {
-    const next = {
-      ...settings,
-      supplyItems: settings.supplyItems.filter((item) => item.id !== id),
-    };
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  };
+  const deleteSupplyItem = useCallback(async (id: string) => {
+    const current = settingsRef.current;
+    applySettings({
+      ...current,
+      supplyItems: current.supplyItems.filter((item) => item.id !== id),
+    });
+  }, [applySettings]);
+
+  // Provider value 只在 settings 或任一更新函式身分改變時重建；
+  // 更新函式皆為穩定身分，因此實際上只有 settings 變更才會讓消費者重繪。
+  const contextValue = useMemo<SettingsContextValue>(
+    () => ({
+      settings,
+      updateSettings,
+      resetAllSettings,
+      updateNormalFields,
+      updateSimplifiedFields,
+      updateFieldOrder,
+      updateSimplifiedFieldOrder,
+      addSupplyItem,
+      updateSupplyItem,
+      deleteSupplyItem,
+    }),
+    [
+      settings,
+      updateSettings,
+      resetAllSettings,
+      updateNormalFields,
+      updateSimplifiedFields,
+      updateFieldOrder,
+      updateSimplifiedFieldOrder,
+      addSupplyItem,
+      updateSupplyItem,
+      deleteSupplyItem,
+    ],
+  );
 
   return (
-    <SettingsContext.Provider value={{ settings, updateSettings, resetAllSettings, updateNormalFields, updateSimplifiedFields, updateFieldOrder, updateSimplifiedFieldOrder, addSupplyItem, updateSupplyItem, deleteSupplyItem }}>
+    <SettingsContext.Provider value={contextValue}>
       {children}
     </SettingsContext.Provider>
   );

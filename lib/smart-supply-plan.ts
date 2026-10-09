@@ -2,6 +2,10 @@ import {
   getSportModelProfile,
   type GovernedSportType,
 } from "./model-governance";
+import {
+  resolveRoundEffortLoads,
+  type RoundEffortSummary,
+} from "./supply-round-effort";
 
 export type SupplyCalculationMode = "smart" | "custom";
 export type EnergyCarbohydrateHourlyLimitMode = "science" | "manual";
@@ -36,6 +40,14 @@ export interface SupplyPlanInput {
   /** 每小時碳水上限可採科學建議或由使用者手動指定。 */
   energyCarbohydrateHourlyLimitMode?: EnergyCarbohydrateHourlyLimitMode;
   energyCarbohydrateHourlyLimitG?: number;
+  /**
+   * 上一輪（自上次確認後）的騎乘強度摘要，由 `lib/supply-round-effort.ts` 以時間加權平均求得。
+   *
+   * **只允許在輪邊界提供**（使用者按下「已補給／已補水」、開啟智慧通道、首輪建立）：
+   * 本輪門檻一旦鎖定就不再變動，強度因此不得在騎乘途中改寫門檻。
+   * 缺值（樣本不足 180 秒）代表門檻退回天氣與個人檔案模型，行為與加入此欄位前完全相同。
+   */
+  roundEffort?: RoundEffortSummary | null;
 }
 
 export interface SupplyPlan {
@@ -72,6 +84,20 @@ const SMART_ENERGY_COUNTDOWN_ALLOWED_RANGE_SEC = {
   min: 20 * 60,
   max: 75 * 60,
 } as const;
+// 上一輪騎乘強度對「下一輪門檻」的修正幅度（只在輪邊界生效，且一律落在科學區間內）：
+// - 爬坡／高速風阻（effortLoad 0–1）→ 能量門檻下修（流失快、更頻繁補能量）；
+//   水分單次量上修（與「補水量＝汗率 × 小口間隔」的既有科學模型同向：負荷越高，單次量越大）。
+// - 下坡滑行（reliefLoad 0–1）→ 能量門檻上修（較慢提醒）；水分單次量下修（小口、更頻繁）。
+const ROUND_EFFORT_ENERGY_DOWN_KCAL = 34;
+const ROUND_EFFORT_ENERGY_RELIEF_KCAL = 24;
+const ROUND_EFFORT_WATER_LOAD_WEIGHT = 0.12;
+const ROUND_EFFORT_WATER_RELIEF_WEIGHT = 0.08;
+// 上一輪騎乘強度對「下一輪倒數長度」的修正（只在輪邊界生效，且一律落在科學區間內）：
+// - 爬坡／高速風阻 → 倒數縮短（更頻繁補給）；下坡滑行 → 倒數延長。
+const ROUND_EFFORT_WATER_COUNTDOWN_WEIGHT = 0.18;
+const ROUND_EFFORT_WATER_COUNTDOWN_RELIEF_WEIGHT = 0.12;
+const ROUND_EFFORT_ENERGY_COUNTDOWN_SEC = 6 * 60;
+const ROUND_EFFORT_ENERGY_COUNTDOWN_RELIEF_SEC = 5 * 60;
 type WaterClimateBand = "hot" | "temperate" | "cold";
 
 export interface WaterCountdownBounds {
@@ -284,6 +310,7 @@ function resolveSmartWaterRecommendationMl(
     | "environmentLoad"
     | "gradePct"
     | "sportType"
+    | "roundEffort"
   >,
 ): number {
   const { climateBand } = resolveWaterCountdownBounds(input);
@@ -291,8 +318,14 @@ function resolveSmartWaterRecommendationMl(
   const sportProfile = getSportModelProfile(input.sportType ?? "cycling");
   const minimum = climateBand === "temperate" ? 150 : 100;
   const maximum = climateBand === "temperate" ? 200 : 150;
+  // 上一輪騎乘強度只在輪邊界生效：爬坡／高速 → 單次量往區間上限靠（與汗率成正比的既有模型同向），
+  // 下坡滑行 → 往區間下限靠（小口、更頻繁）。沒有樣本時兩項皆為 0，結果與加入前完全相同。
+  const { effortLoad: roundEffortLoad, reliefLoad: roundReliefLoad } =
+    resolveRoundEffortLoads(input.roundEffort);
   const sportAdjustedLoad = clamp(
-    effortLoad * sportProfile.supply.hydrationRateMultiplier,
+    effortLoad * sportProfile.supply.hydrationRateMultiplier +
+      roundEffortLoad * ROUND_EFFORT_WATER_LOAD_WEIGHT -
+      roundReliefLoad * ROUND_EFFORT_WATER_RELIEF_WEIGHT,
     0,
     1,
   );
@@ -313,6 +346,7 @@ function deriveCountdowns(
     | "environmentLoad"
     | "gradePct"
     | "pausedDuringRoundSec"
+    | "roundEffort"
   >,
   carbohydrateGPerHour: number,
   energyServingCarbohydrateG: number,
@@ -325,14 +359,20 @@ function deriveCountdowns(
     0,
     1,
   );
+  // 上一輪騎乘強度只在輪邊界生效：爬坡／高速 → 倒數縮短（更頻繁補水）；下坡滑行 → 倒數延長。
+  const { effortLoad: roundEffortLoad, reliefLoad: roundReliefLoad } =
+    resolveRoundEffortLoads(input.roundEffort);
   const rawWaterCountdownSec =
     midpointSec -
     (waterBounds.maxSec - waterBounds.minSec) *
-      (effortLoad * 0.55 - pauseRecoveryLoad * 0.2);
+      (effortLoad * 0.55 -
+        pauseRecoveryLoad * 0.2 +
+        roundEffortLoad * ROUND_EFFORT_WATER_COUNTDOWN_WEIGHT -
+        roundReliefLoad * ROUND_EFFORT_WATER_COUNTDOWN_RELIEF_WEIGHT);
   const waterCountdownSec = Math.round(
     clamp(rawWaterCountdownSec, waterBounds.minSec, waterBounds.maxSec),
   );
-  const energyCountdownSec =
+  const baseEnergyCountdownSec =
     carbohydrateGPerHour <= 0
       ? SMART_ENERGY_COUNTDOWN_RANGE_SEC.max
       : Math.round(
@@ -343,6 +383,15 @@ function deriveCountdowns(
             75 * 60,
           ),
         );
+  const energyCountdownSec = Math.round(
+    clamp(
+      baseEnergyCountdownSec -
+        roundEffortLoad * ROUND_EFFORT_ENERGY_COUNTDOWN_SEC +
+        roundReliefLoad * ROUND_EFFORT_ENERGY_COUNTDOWN_RELIEF_SEC,
+      SMART_ENERGY_COUNTDOWN_ALLOWED_RANGE_SEC.min,
+      SMART_ENERGY_COUNTDOWN_ALLOWED_RANGE_SEC.max,
+    ),
+  );
   return { energyCountdownSec, waterCountdownSec };
 }
 
@@ -351,6 +400,27 @@ function deriveCountdowns(
  * 補水倒數會依負荷維持於每 10–30 分鐘，而每次仍提供 150–250 mL 的可耐受小量建議；
  * 固定模式僅保留舊版資料相容。
  */
+/**
+ * 供應計畫的內容簽章（不含身分）。
+ *
+ * 騎乘中每個 GPS 點都會重算一份計畫；數值通常完全相同，若每次都 setState 新物件，
+ * 會造成每秒一次多餘的 state 變更與下游 memo 失效。呼叫端可用此簽章避免重複更新。
+ */
+export function createSupplyPlanSignature(plan: SupplyPlan): string {
+  return [
+    plan.source,
+    plan.calorieTriggerKcal,
+    plan.waterTriggerMl,
+    plan.energyCountdownSec,
+    plan.waterCountdownSec,
+    plan.energyRecommendationKcal,
+    plan.carbohydrateRecommendationG,
+    plan.carbohydrateHourlyLimitG,
+    plan.carbohydrateHourlyLimitMode,
+    plan.waterRecommendationMl,
+  ].join("|");
+}
+
 export function createSupplyPlan(input: SupplyPlanInput): SupplyPlan {
   const sportProfile = getSportModelProfile(input.sportType ?? "cycling");
   const intensity = clamp(input.intensityFactor, 0, 1.25);
@@ -413,12 +483,16 @@ export function createSupplyPlan(input: SupplyPlanInput): SupplyPlan {
       : input.elapsedSec >= 2 * 60 * 60
         ? 0.05
         : 0;
+  // 上一輪強度回顧只在輪邊界被餵進來；缺值時兩個負荷皆為 0，門檻與加入強度修正前相同。
+  const roundEffortLoads = resolveRoundEffortLoads(input.roundEffort);
   const smartEnergyTriggerKcal = Math.round(
     clamp(
       260 -
         intensityLoad * 48 -
         environmentLoad * 28 -
-        durationEnergyLoad * 180,
+        durationEnergyLoad * 180 -
+        roundEffortLoads.effortLoad * ROUND_EFFORT_ENERGY_DOWN_KCAL +
+        roundEffortLoads.reliefLoad * ROUND_EFFORT_ENERGY_RELIEF_KCAL,
       SMART_ENERGY_TRIGGER_RANGE.min,
       SMART_ENERGY_TRIGGER_RANGE.max,
     ),
@@ -447,6 +521,7 @@ export function createSupplyPlan(input: SupplyPlanInput): SupplyPlan {
       environmentLoad,
       gradePct: input.gradePct,
       pausedDuringRoundSec: input.pausedDuringRoundSec,
+      roundEffort: input.roundEffort,
     },
     carbohydrateG,
     energyServingCarbohydrateG,
@@ -463,14 +538,21 @@ export function createSupplyPlan(input: SupplyPlanInput): SupplyPlan {
     environmentLoad,
     gradePct: input.gradePct,
     sportType: input.sportType,
+    roundEffort: input.roundEffort,
   });
   const waterBounds = resolveWaterCountdownBounds(input);
   const reasonParts = [
     `全自動智慧計畫（單包 ${energyServingCarbohydrateG} g 碳水；每小時上限 ${carbohydrateHourlyLimit.gramsPerHour} g${carbohydrateHourlyLimit.mode === "science" ? "，科學建議" : "，手動設定"}；補水 ${Math.round(waterCountdownSec / 60)} 分鐘，嚴格限制於 ${Math.round(waterBounds.minSec / 60)}–${Math.round(waterBounds.maxSec / 60)} 分鐘）`,
     `補水重排綜合 FTP、體重、強度、時長、坡度、環境、汗率與暫停；目前溫度 ${Number.isFinite(Number(input.temperatureC)) ? Math.round(Number(input.temperatureC)) : "—"}°C、濕度 ${Number.isFinite(Number(input.humidityPct)) ? Math.round(Number(input.humidityPct)) : "—"}% 僅用於安全區間箝制`,
+    `倒數制（R43）：能量 ${Math.round(energyCountdownSec / 60)} 分鐘、補水 ${Math.round(waterCountdownSec / 60)} 分鐘後提醒；暫停不停止計時，確認後才重算下一輪`,
   ];
   if (waterBounds.climateBand === "hot") {
     reasonParts.push("單次建議 100–150 mL，建議搭配電解質或鹽錠");
+  }
+  if (input.roundEffort) {
+    reasonParts.push(
+      `上一輪強度回顧（平均坡度 ${input.roundEffort.averageGradePct}%、平均速度 ${input.roundEffort.averageSpeedKmh} km/h、樣本 ${input.roundEffort.movingSec} 秒）已納入本輪門檻`,
+    );
   }
 
   return {

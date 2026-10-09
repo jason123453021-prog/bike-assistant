@@ -4,6 +4,7 @@
  */
 
 import { RideRecord, SportType } from "./ride-context";
+import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
 export interface ActivityStats {
   totalDistance: number;      // 總距離 (km)
@@ -19,6 +20,24 @@ export interface ActivityStats {
 
 export function filterRecordsBySport(rides: RideRecord[], sportType?: SportType): RideRecord[] {
   return sportType ? rides.filter((ride) => (ride.sportType ?? "cycling") === sportType) : rides;
+}
+
+/** 單筆紀錄的移動時間；舊資料缺少 movingTime 時以總時長扣除暫停時間回推。 */
+export function resolveRecordMovingTimeSec(record: RideRecord): number {
+  if (typeof record.movingTime === "number" && Number.isFinite(record.movingTime)) {
+    return Math.max(0, record.movingTime);
+  }
+  return Math.max(0, record.duration - (record.totalPausedSec ?? 0));
+}
+
+/**
+ * 週／月統計距離的顯示格式：未滿 1 km 改以公尺呈現，
+ * 避免 40 m 被 `toFixed(1)` 四捨五入成「0.0 km」而看起來像沒有紀錄。
+ */
+export function formatStatDistanceKm(distanceKm: number): string {
+  const km = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0;
+  if (km > 0 && km < 1) return `${Math.round(km * 1000)} m`;
+  return `${km.toFixed(1)} km`;
 }
 
 /** 依運動類型計算最近七日的純本機總覽；省略類型時保留全部運動合併視角。 */
@@ -104,11 +123,17 @@ function calculateStats(rides: RideRecord[]): ActivityStats {
   const totalTime = rides.reduce((sum, r) => sum + r.duration, 0);
   const totalElevation = rides.reduce((sum, r) => sum + r.totalAscent, 0);
   const totalCalories = rides.reduce((sum, r) => sum + (r.calories || 0), 0);
-  const maxSpeed = Math.max(...rides.map((r) => r.maxSpeed || 0));
-  const maxElevation = Math.max(...rides.map((r) => r.maxElevation ?? 0));
+  const maxSpeed = maxOfOr(rides.map((r) => r.maxSpeed || 0), 0);
+  const maxElevation = maxOfOr(rides.map((r) => r.maxElevation ?? 0), 0);
 
-  const averageSpeed = totalTime > 0 ? (totalDistance / (totalTime / 3600)) : 0;
-  const averagePace = totalDistance > 0 ? (totalTime / 60) / totalDistance : 0;
+  // 平均速度／配速一律以移動時間為分母，與單筆紀錄的 avgSpeed 基準一致；
+  // 含暫停的總時長（totalTime）僅用於「總時間」顯示。
+  const totalMovingTime = rides.reduce(
+    (sum, r) => sum + resolveRecordMovingTimeSec(r),
+    0,
+  );
+  const averageSpeed = totalMovingTime > 0 ? (totalDistance / (totalMovingTime / 3600)) : 0;
+  const averagePace = totalDistance > 0 ? (totalMovingTime / 60) / totalDistance : 0;
 
   return {
     totalDistance: Math.round(totalDistance * 100) / 100,
@@ -141,10 +166,10 @@ export function calculateRouteRankings(rides: RideRecord[]): RouteRanking[] {
   // 計算每條路線的統計
   const rankings: RouteRanking[] = [];
   routeMap.forEach((rideList, routeName) => {
-    const bestTime = Math.min(...rideList.map((r) => r.duration));
+    const bestTime = minOfOr(rideList.map((r) => r.duration), 0);
     const totalDistance = rideList.reduce((sum, r) => sum + r.distance, 0) / 1000;
     const averageSpeed = rideList.reduce((sum, r) => sum + r.avgSpeed, 0) / rideList.length;
-    const lastRideDate = Math.max(...rideList.map((r) => r.date));
+    const lastRideDate = maxOfOr(rideList.map((r) => r.date), 0);
 
     rankings.push({
       routeName,

@@ -1,4 +1,5 @@
 import type { LocationPoint } from "./ride-context";
+import { clampHaversineTerm } from "./geo-distance";
 
 export interface ElevationSample {
   distanceKm: number;
@@ -14,7 +15,9 @@ function distanceMeters(a: LocationPoint, b: LocationPoint): number {
   const latitudeA = (a.latitude * Math.PI) / 180;
   const latitudeB = (b.latitude * Math.PI) / 180;
   const term = Math.sin(latitudeDelta / 2) ** 2 + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(longitudeDelta / 2) ** 2;
-  return radius * 2 * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - term) 得到 NaN。
+  const clamped = clampHaversineTerm(term);
+  return radius * 2 * Math.atan2(Math.sqrt(clamped), Math.sqrt(1 - clamped));
 }
 
 /** 從保存的 GPS 點建立距離對海拔的本機資料，不對缺失海拔猜測補值。 */

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -25,7 +25,6 @@ import { useColors } from "@/hooks/use-colors";
 import { useThemeContext } from "@/lib/theme-provider";
 import {
   useSettings,
-  AUTO_LAP_DISTANCE_PRESETS_KM,
   DEFAULT_FIELD_ORDER,
   DEFAULT_SIMPLIFIED_FIELD_ORDER,
   type NormalFieldKey,
@@ -83,26 +82,51 @@ export default function SettingsScreen() {
     deleteSupplyItem,
   } = useSettings();
   const { state: rideState } = useRide();
-  const autoPersonalMetrics = deriveAutoPersonalMetrics(rideState.records, {
-    ftpW: settings.ftp,
-    age: settings.age,
-    birthday: settings.birthday,
-    maxHeartRate: settings.maxHeartRate,
-    restingHeartRate: settings.restingHeartRate,
-  });
+  // 這些推導只依賴設定與騎乘紀錄；以 useMemo 快取，避免每次 render（含滑桿拖曳的每個 tick）
+  // 都重跑整份紀錄的統計與碳水上限計算。
+  const autoPersonalMetrics = useMemo(
+    () =>
+      deriveAutoPersonalMetrics(rideState.records, {
+        ftpW: settings.ftp,
+        age: settings.age,
+        birthday: settings.birthday,
+        maxHeartRate: settings.maxHeartRate,
+        restingHeartRate: settings.restingHeartRate,
+      }),
+    [
+      rideState.records,
+      settings.ftp,
+      settings.age,
+      settings.birthday,
+      settings.maxHeartRate,
+      settings.restingHeartRate,
+    ],
+  );
   const currentAge =
     calculateAgeFromBirthday(settings.birthday) ?? settings.age;
   const supplyControlsDisabled = !settings.supplyReminderEnabled;
-  const effectiveCarbohydrateHourlyLimitG = resolveCarbohydrateHourlyLimit({
-    riderWeightKg: settings.weight,
-    energyCarbohydrateHourlyLimitMode:
+  const effectiveCarbohydrateHourlyLimitG = useMemo(
+    () =>
+      resolveCarbohydrateHourlyLimit({
+        riderWeightKg: settings.weight,
+        energyCarbohydrateHourlyLimitMode:
+          settings.energyCarbohydrateHourlyLimitMode,
+        energyCarbohydrateHourlyLimitG: settings.energyCarbohydrateHourlyLimitG,
+      }).gramsPerHour,
+    [
+      settings.weight,
       settings.energyCarbohydrateHourlyLimitMode,
-    energyCarbohydrateHourlyLimitG: settings.energyCarbohydrateHourlyLimitG,
-  }).gramsPerHour;
-  const smartCarbohydrateHourlySuggestionG = resolveCarbohydrateHourlyLimit({
-    riderWeightKg: settings.weight,
-    energyCarbohydrateHourlyLimitMode: "science",
-  }).gramsPerHour;
+      settings.energyCarbohydrateHourlyLimitG,
+    ],
+  );
+  const smartCarbohydrateHourlySuggestionG = useMemo(
+    () =>
+      resolveCarbohydrateHourlyLimit({
+        riderWeightKg: settings.weight,
+        energyCarbohydrateHourlyLimitMode: "science",
+      }).gramsPerHour,
+    [settings.weight],
+  );
   const powerSavingManagerRef = useRef(SmartPowerSavingManager.getInstance());
   const [powerSavingSettings, setPowerSavingSettings] =
     useState<PowerSavingSettings>(powerSavingManagerRef.current.getSettings());
@@ -128,6 +152,83 @@ export default function SettingsScreen() {
     const next = { ...powerSavingSettings, ...patch };
     setPowerSavingSettings(next);
     await powerSavingManagerRef.current.saveSettings(patch);
+  };
+
+  /**
+   * 數字輸入改為「本地草稿 + 結束編輯才提交」（R43）。
+   *
+   * 舊版每個按鍵都直接寫入設定：除了造成全頁重繪與 I/O，還讓使用者無法先清空再輸入
+   * （每按一鍵就被夾到最小值）。改為編輯期間只更新草稿，`onEndEditing`／`onBlur` 才提交。
+   */
+  const [powerSavingTimeoutDraft, setPowerSavingTimeoutDraft] = useState(
+    String(powerSavingSettings.timeoutSeconds),
+  );
+  useEffect(() => {
+    setPowerSavingTimeoutDraft(String(powerSavingSettings.timeoutSeconds));
+  }, [powerSavingSettings.timeoutSeconds]);
+  const commitPowerSavingTimeout = () => {
+    const seconds = Math.max(
+      15,
+      Math.min(3600, Number.parseInt(powerSavingTimeoutDraft || "15", 10) || 15),
+    );
+    setPowerSavingTimeoutDraft(String(seconds));
+    if (seconds !== powerSavingSettings.timeoutSeconds) {
+      void updatePowerSavingSettings({ timeoutSeconds: seconds });
+    }
+  };
+
+  const [idleAutoPauseSecondsDraft, setIdleAutoPauseSecondsDraft] = useState(
+    String(settings.idleAutoPauseSeconds),
+  );
+  useEffect(() => {
+    setIdleAutoPauseSecondsDraft(String(settings.idleAutoPauseSeconds));
+  }, [settings.idleAutoPauseSeconds]);
+  const commitIdleAutoPauseSeconds = () => {
+    const seconds = Math.max(
+      30,
+      Math.min(
+        900,
+        Number.parseInt(idleAutoPauseSecondsDraft || "30", 10) || 30,
+      ),
+    );
+    setIdleAutoPauseSecondsDraft(String(seconds));
+    if (seconds !== settings.idleAutoPauseSeconds) {
+      void updateSettings({ idleAutoPauseSeconds: seconds });
+    }
+  };
+
+  /**
+   * 滑桿改為「拖曳中只更新本地草稿，放開才提交」（R43）。
+   *
+   * 舊版 `onValueChange` 每個 tick 都寫入設定：拖曳一次 3→60 秒會產生數十次
+   * state 更新與 AsyncStorage 寫入。改為 `onSlidingComplete` 提交，拖曳期間只重繪滑桿本身。
+   */
+  const [simplifiedNavIdleSecDraft, setSimplifiedNavIdleSecDraft] = useState(
+    settings.simplifiedNavIdleSec ?? 30,
+  );
+  useEffect(() => {
+    setSimplifiedNavIdleSecDraft(settings.simplifiedNavIdleSec ?? 30);
+  }, [settings.simplifiedNavIdleSec]);
+  const commitSimplifiedNavIdleSec = (value: number) => {
+    const seconds = Math.round(value);
+    setSimplifiedNavIdleSecDraft(seconds);
+    if (seconds !== (settings.simplifiedNavIdleSec ?? 30)) {
+      void updateSettings({ simplifiedNavIdleSec: seconds });
+    }
+  };
+
+  const [autoRecenterSecDraft, setAutoRecenterSecDraft] = useState(
+    settings.autoRecenterSec,
+  );
+  useEffect(() => {
+    setAutoRecenterSecDraft(settings.autoRecenterSec);
+  }, [settings.autoRecenterSec]);
+  const commitAutoRecenterSec = (value: number) => {
+    const seconds = Math.round(value);
+    setAutoRecenterSecDraft(seconds);
+    if (seconds !== settings.autoRecenterSec) {
+      void updateSettings({ autoRecenterSec: seconds });
+    }
   };
 
   const [editModal, setEditModal] = useState<{
@@ -168,6 +269,7 @@ export default function SettingsScreen() {
   const [supplyTouched, setSupplyTouched] = useState({
     name: false,
     time: false,
+    distance: false,
   });
   const editInlineError = !editTouched
     ? null
@@ -190,9 +292,18 @@ export default function SettingsScreen() {
     supplyForm.triggerSeconds === 0
       ? t("forms.errors.timePositive")
       : null;
+  // R55：補上距離觸發的驗證（原本只驗名稱與時間，距離為 0 仍可提交）。
+  const supplyDistanceError =
+    supplyTouched.distance &&
+    supplyForm.triggerType === "distance" &&
+    (typeof supplyForm.triggerValue !== "number" ||
+      !Number.isFinite(supplyForm.triggerValue) ||
+      supplyForm.triggerValue <= 0)
+      ? t("forms.errors.distancePositive")
+      : null;
 
   const openSupplyModal = (item?: SupplyItem) => {
-    setSupplyTouched({ name: false, time: false });
+    setSupplyTouched({ name: false, time: false, distance: false });
     if (item) {
       setSupplyForm(item);
       setSupplyModal({ visible: true, mode: "edit", item });
@@ -214,17 +325,21 @@ export default function SettingsScreen() {
 
   const closeSupplyModal = () => {
     setSupplyModal({ visible: false, mode: "add", item: null });
-    setSupplyTouched({ name: false, time: false });
+    setSupplyTouched({ name: false, time: false, distance: false });
   };
 
   const handleSaveSupply = async () => {
-    setSupplyTouched({ name: true, time: true });
+    setSupplyTouched({ name: true, time: true, distance: true });
     if (
       !supplyForm.name.trim() ||
       (supplyForm.triggerType === "time" &&
         supplyForm.triggerHours === 0 &&
         supplyForm.triggerMinutes === 0 &&
-        supplyForm.triggerSeconds === 0)
+        supplyForm.triggerSeconds === 0) ||
+      (supplyForm.triggerType === "distance" &&
+        (typeof supplyForm.triggerValue !== "number" ||
+          !Number.isFinite(supplyForm.triggerValue) ||
+          supplyForm.triggerValue <= 0))
     )
       return;
     if (supplyModal.mode === "add") {
@@ -539,75 +654,7 @@ export default function SettingsScreen() {
           expanded={Boolean(openCategories.riding)}
           onPress={() => toggleCategory("riding")}
         >
-          <View
-            style={[
-              styles.lapSettingsCard,
-              { borderColor: colors.border, backgroundColor: colors.surface },
-            ]}
-          >
-            <ToggleRow
-              icon="flag.fill"
-              label={t("settings.autoLap")}
-              value={settings.lapEnabled}
-              colors={colors}
-              onToggle={(enabled) => updateSettings({ lapEnabled: enabled })}
-            />
-            {settings.lapEnabled && (
-              <>
-                <Divider colors={colors} />
-                <View style={styles.lapSettingContent}>
-                  <Text style={[styles.rowLabel, { color: colors.foreground }]}>
-                    {t("settings.autoLapDistance")}
-                  </Text>
-                  <Text style={[styles.rowHint, { color: colors.muted }]}>
-                    {t("settings.autoLapHint")}
-                  </Text>
-                  <View style={styles.lapModeOptions}>
-                    {AUTO_LAP_DISTANCE_PRESETS_KM.map((distanceKm) => {
-                      const selected =
-                        settings.autoLapDistanceKm === distanceKm;
-                      return (
-                        <Pressable
-                          key={distanceKm}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected }}
-                          onPress={() =>
-                            void updateSettings({
-                              autoLapDistanceKm: distanceKm,
-                            })
-                          }
-                          style={({ pressed }) => [
-                            styles.lapModeOption,
-                            {
-                              backgroundColor: selected
-                                ? colors.accent
-                                : colors.background,
-                              borderColor: selected
-                                ? colors.accent
-                                : colors.border,
-                              opacity: pressed ? 0.72 : 1,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              color: selected
-                                ? colors.onAccent
-                                : colors.foreground,
-                              fontSize: 14,
-                              fontWeight: "800",
-                            }}
-                          >
-                            {distanceKm} km
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              </>
-            )}
-          </View>
+          {/* R1：自動計圈（啟用自動圈 + 距離預設）已移除使用者介面，不再提供任何啟用入口。 */}
 
           <View
             style={[
@@ -1291,107 +1338,7 @@ export default function SettingsScreen() {
                   )}
                 </>
               )}
-              <Divider colors={colors} />
-              <NumberRow
-                icon="bell.badge.fill"
-                label={t("settingsDetail.repeatReminder")}
-                value={settings.supplyReminderRepeatSec}
-                unit={t("settingsDetail.seconds")}
-                colors={colors}
-                iconColor={colors.primary}
-                hint={
-                  settings.supplyReminderRepeatSec === 0
-                    ? t("settingsDetail.repeatOffHint")
-                    : t("settingsDetail.repeatHint", {
-                        seconds: settings.supplyReminderRepeatSec,
-                      })
-                }
-                disabled={supplyControlsDisabled}
-                onPress={() =>
-                  openEdit(
-                    "supplyReminderRepeatSec",
-                    t("settingsDetail.repeatEdit"),
-                    settings.supplyReminderRepeatSec,
-                    t("settingsDetail.seconds"),
-                  )
-                }
-              />
-              <View
-                testID="supply-repeat-quick-setting"
-                style={styles.supplyRepeatQuickSetting}
-              >
-                <Text
-                  style={[
-                    styles.supplyRepeatPresetLabel,
-                    { color: colors.muted },
-                  ]}
-                >
-                  {t("settingsDetail.quickSet")}
-                </Text>
-                <View style={styles.supplyRepeatPresetOptions}>
-                  {[0, 30, 60].map((seconds) => {
-                    const selected =
-                      settings.supplyReminderRepeatSec === seconds;
-                    return (
-                      <Pressable
-                        key={seconds}
-                        accessibilityRole="button"
-                        accessibilityState={{
-                          selected,
-                          disabled: supplyControlsDisabled,
-                        }}
-                        accessibilityLabel={
-                          seconds === 0
-                            ? t("settingsDetail.disableRepeats")
-                            : t("settingsDetail.repeatEvery", { seconds })
-                        }
-                        disabled={supplyControlsDisabled}
-                        onPress={() =>
-                          void updateSettings({
-                            supplyReminderRepeatSec: seconds,
-                          })
-                        }
-                        style={({ pressed }) => [
-                          styles.supplyRepeatPreset,
-                          {
-                            backgroundColor:
-                              selected && !supplyControlsDisabled
-                                ? colors.accent
-                                : colors.surface,
-                            borderColor:
-                              selected && !supplyControlsDisabled
-                                ? colors.accent
-                                : colors.border,
-                            opacity: supplyControlsDisabled
-                              ? 0.45
-                              : pressed
-                                ? 0.65
-                                : 1,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.supplyRepeatPresetText,
-                            {
-                              color:
-                                selected && !supplyControlsDisabled
-                                  ? colors.onAccent
-                                  : supplyControlsDisabled
-                                    ? colors.muted
-                                    : colors.foreground,
-                            },
-                          ]}
-                        >
-                          {seconds === 0
-                            ? t("settingsDetail.off")
-                            : t("settingsDetail.repeatEvery", { seconds })}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              {/* R2：未確認時的重複提醒（間隔秒數 + 快捷選項）已移除使用者介面。 */}
             </View>
           )}
 
@@ -1667,14 +1614,10 @@ export default function SettingsScreen() {
                     styles.numericInput,
                     { color: colors.foreground, borderColor: colors.border },
                   ]}
-                  value={String(powerSavingSettings.timeoutSeconds)}
-                  onChangeText={(value) => {
-                    const seconds = Math.max(
-                      15,
-                      Math.min(3600, Number.parseInt(value || "15", 10) || 15),
-                    );
-                    void updatePowerSavingSettings({ timeoutSeconds: seconds });
-                  }}
+                  value={powerSavingTimeoutDraft}
+                  onChangeText={setPowerSavingTimeoutDraft}
+                  onEndEditing={commitPowerSavingTimeout}
+                  onBlur={commitPowerSavingTimeout}
                   keyboardType="number-pad"
                   returnKeyType="done"
                   editable={powerSavingSettings.enabled}
@@ -1714,14 +1657,10 @@ export default function SettingsScreen() {
                     styles.numericInput,
                     { color: colors.foreground, borderColor: colors.border },
                   ]}
-                  value={String(settings.idleAutoPauseSeconds)}
-                  onChangeText={(value) => {
-                    const seconds = Math.max(
-                      30,
-                      Math.min(900, Number.parseInt(value || "30", 10) || 30),
-                    );
-                    void updateSettings({ idleAutoPauseSeconds: seconds });
-                  }}
+                  value={idleAutoPauseSecondsDraft}
+                  onChangeText={setIdleAutoPauseSecondsDraft}
+                  onEndEditing={commitIdleAutoPauseSeconds}
+                  onBlur={commitIdleAutoPauseSeconds}
                   keyboardType="number-pad"
                   returnKeyType="done"
                   editable={settings.idleAutoPauseEnabled}
@@ -1938,7 +1877,7 @@ export default function SettingsScreen() {
                         }}
                       >
                         {t("settingsDetail.repeatEvery", {
-                          seconds: settings.simplifiedNavIdleSec ?? 30,
+                          seconds: simplifiedNavIdleSecDraft,
                         })}
                       </Text>
                     </View>
@@ -1947,10 +1886,9 @@ export default function SettingsScreen() {
                       minimumValue={10}
                       maximumValue={120}
                       step={5}
-                      value={settings.simplifiedNavIdleSec ?? 30}
-                      onValueChange={(v) =>
-                        updateSettings({ simplifiedNavIdleSec: Math.round(v) })
-                      }
+                      value={simplifiedNavIdleSecDraft}
+                      onValueChange={setSimplifiedNavIdleSecDraft}
+                      onSlidingComplete={commitSimplifiedNavIdleSec}
                       minimumTrackTintColor={colors.primary}
                       maximumTrackTintColor={colors.border}
                       thumbTintColor={colors.primary}
@@ -2023,7 +1961,7 @@ export default function SettingsScreen() {
                     }}
                   >
                     {t("settingsDetail.repeatEvery", {
-                      seconds: settings.autoRecenterSec,
+                      seconds: autoRecenterSecDraft,
                     })}
                   </Text>
                 </View>
@@ -2033,10 +1971,9 @@ export default function SettingsScreen() {
                   minimumValue={3}
                   maximumValue={60}
                   step={1}
-                  value={settings.autoRecenterSec}
-                  onValueChange={(value) =>
-                    updateSettings({ autoRecenterSec: Math.round(value) })
-                  }
+                  value={autoRecenterSecDraft}
+                  onValueChange={setAutoRecenterSecDraft}
+                  onSlidingComplete={commitAutoRecenterSec}
                   minimumTrackTintColor={colors.primary}
                   maximumTrackTintColor={colors.border}
                   thumbTintColor={colors.primary}
@@ -2054,30 +1991,7 @@ export default function SettingsScreen() {
                     {t("settingsDetail.repeatEvery", { seconds: 60 })}
                   </Text>
                 </View>
-                <Divider colors={colors} />
-                <ToggleRow
-                  testID="settings-water-refill-layer-toggle"
-                  icon="drop.fill"
-                  label={t("poiLayers.showWaterRefill")}
-                  value={settings.showWaterRefillSpots}
-                  colors={colors}
-                  isRtl={isRtl}
-                  onToggle={(showWaterRefillSpots) =>
-                    updateSettings({ showWaterRefillSpots })
-                  }
-                />
-                <Divider colors={colors} />
-                <ToggleRow
-                  testID="settings-photo-scenic-layer-toggle"
-                  icon="photo.fill"
-                  label={t("poiLayers.showPhotoScenic")}
-                  value={settings.showPhotoScenicSpots}
-                  colors={colors}
-                  isRtl={isRtl}
-                  onToggle={(showPhotoScenicSpots) =>
-                    updateSettings({ showPhotoScenicSpots })
-                  }
-                />
+                {/* R5／R6：顯示免費補水點與顯示拍照景點已移除使用者介面，圖層不再有任何啟用入口。 */}
               </View>
             </View>
           )}
@@ -2983,6 +2897,69 @@ export default function SettingsScreen() {
                 ) : null}
               </View>
 
+              {/* 補給類別（能量／補水）：決定提醒沿用哪一組共用設定 */}
+              <View style={{ marginBottom: 24 /* internal spacing */ }}>
+                <AdaptiveFormText
+                  baseFontSize={16}
+                  style={{
+                    fontWeight: "700",
+                    color: colors.foreground,
+                    marginBottom: 10,
+                    textAlign: isRtl ? "right" : "left",
+                  }}
+                >
+                  {t("forms.supplyItem.reminderCategory")}
+                </AdaptiveFormText>
+                <AdaptiveFormText
+                  baseFontSize={12}
+                  style={{
+                    color: colors.muted,
+                    lineHeight: 18,
+                    marginBottom: 12,
+                    textAlign: isRtl ? "right" : "left",
+                  }}
+                >
+                  {t("forms.supplyItem.reminderCategoryHint")}
+                </AdaptiveFormText>
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  {(["energy", "water"] as const).map((target) => {
+                    const accent = target === "water" ? "#0284C7" : "#D97706";
+                    const selected = supplyForm.target === target;
+                    return (
+                      <Pressable
+                        key={target}
+                        style={({ pressed }) => [
+                          styles.chipButton,
+                          {
+                            backgroundColor: selected
+                              ? accent
+                              : colors.background,
+                            borderColor: selected ? accent : colors.border,
+                            opacity: pressed ? 0.7 : 1,
+                          },
+                        ]}
+                        onPress={() => setSupplyForm({ ...supplyForm, target })}
+                      >
+                        <AdaptiveFormText
+                          baseFontSize={14}
+                          minFontScale={0.72}
+                          maxLinesBeforeShrink={1}
+                          style={{
+                            color: selected ? "#fff" : colors.foreground,
+                            fontWeight: "600",
+                            textAlign: "center",
+                          }}
+                        >
+                          {target === "energy"
+                            ? t("forms.supplyItem.energy")
+                            : t("forms.supplyItem.water")}
+                        </AdaptiveFormText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
               {/* 觸發方式 */}
               <View style={{ marginBottom: 24 /* internal spacing */ }}>
                 <AdaptiveFormText
@@ -3242,6 +3219,19 @@ export default function SettingsScreen() {
                     minimumTrackTintColor={colors.primary}
                     maximumTrackTintColor={colors.border}
                   />
+                  {supplyDistanceError ? (
+                    <AdaptiveFormText
+                      baseFontSize={13}
+                      style={{
+                        color: colors.error,
+                        lineHeight: 18,
+                        marginTop: 8,
+                        textAlign: isRtl ? "right" : "left",
+                      }}
+                    >
+                      {supplyDistanceError}
+                    </AdaptiveFormText>
+                  ) : null}
                 </View>
               )}
             </ScrollView>

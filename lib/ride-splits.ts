@@ -1,4 +1,5 @@
 import type { LocationPoint, RideRecord } from "./ride-context";
+import { clampHaversineTerm } from "./geo-distance";
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -21,7 +22,9 @@ function distanceBetween(a: LocationPoint, b: LocationPoint): number {
   const latitudeB = radians(b.latitude);
   const haversine = Math.sin(deltaLatitude / 2) ** 2
     + Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(deltaLongitude / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - haversine) 得到 NaN。
+  const term = clampHaversineTerm(haversine);
+  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
 }
 
 function finitePositive(value: number | undefined): number | undefined {

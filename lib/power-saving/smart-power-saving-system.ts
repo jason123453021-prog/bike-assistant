@@ -1,20 +1,45 @@
 import { reportRecoverableIssue } from "../release-safe-log";
 
-// 動態導入 expo-brightness 以避免編譯錯誤
-let setBrightnessAsync: (brightness: number) => Promise<void> = async () => {};
-let getBrightnessAsync: () => Promise<number> = async () => 0.8;
-let useSystemBrightnessAsync: () => Promise<void> = async () => {};
-let getSystemBrightnessAsync: () => Promise<number> = async () => 0.8;
-
-try {
-  const brightness = require("expo-brightness");
-  setBrightnessAsync = brightness.setBrightnessAsync;
-  getBrightnessAsync = brightness.getBrightnessAsync;
-  useSystemBrightnessAsync = brightness.useSystemBrightnessAsync;
-  getSystemBrightnessAsync = brightness.getSystemBrightnessAsync;
-} catch (e) {
-  reportRecoverableIssue("[PowerSaving] expo-brightness not available");
+/**
+ * 亮度控制轉接器。
+ *
+ * 抽成介面後，`SmartPowerSavingManager` 可在單元測試中注入假的亮度實作，
+ * 驗證「調暗 → 觸控 → 還原」的完整流程，而不需要真的呼叫原生 API。
+ */
+export interface BrightnessAdapter {
+  setBrightnessAsync(brightness: number): Promise<void>;
+  getBrightnessAsync(): Promise<number>;
+  useSystemBrightnessAsync(): Promise<void>;
+  getSystemBrightnessAsync(): Promise<number>;
 }
+
+// 動態導入 expo-brightness 以避免編譯錯誤
+const fallbackBrightnessAdapter: BrightnessAdapter = {
+  setBrightnessAsync: async () => {},
+  getBrightnessAsync: async () => 0.8,
+  useSystemBrightnessAsync: async () => {},
+  getSystemBrightnessAsync: async () => 0.8,
+};
+
+function createDefaultBrightnessAdapter(): BrightnessAdapter {
+  try {
+    const brightness = require("expo-brightness");
+    return {
+      setBrightnessAsync: brightness.setBrightnessAsync,
+      getBrightnessAsync: brightness.getBrightnessAsync,
+      useSystemBrightnessAsync: brightness.useSystemBrightnessAsync,
+      getSystemBrightnessAsync: brightness.getSystemBrightnessAsync,
+    };
+  } catch (e) {
+    reportRecoverableIssue("[PowerSaving] expo-brightness not available");
+    return fallbackBrightnessAdapter;
+  }
+}
+
+/** 正式環境使用的亮度轉接器（expo-brightness；不可用時退化為 no-op）。 */
+export const defaultBrightnessAdapter: BrightnessAdapter =
+  createDefaultBrightnessAdapter();
+
 import { useEffect, useRef, useCallback } from "react";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -50,8 +75,10 @@ export class SmartPowerSavingManager {
   private rideSessionActive = false;
   private brightnessHolds = new Set<string>();
   private listeners: Set<(isActive: boolean) => void> = new Set();
+  private readonly brightness: BrightnessAdapter;
 
-  private constructor() {
+  private constructor(brightness: BrightnessAdapter = defaultBrightnessAdapter) {
+    this.brightness = brightness;
     this.loadSettings();
   }
 
@@ -60,6 +87,13 @@ export class SmartPowerSavingManager {
       SmartPowerSavingManager.instance = new SmartPowerSavingManager();
     }
     return SmartPowerSavingManager.instance;
+  }
+
+  /** 測試專用：以注入的亮度轉接器建立獨立實例，不影響正式單例。 */
+  static createForTesting(
+    brightness: BrightnessAdapter,
+  ): SmartPowerSavingManager {
+    return new SmartPowerSavingManager(brightness);
   }
 
   async loadSettings(): Promise<PowerSavingSettings> {
@@ -123,11 +157,11 @@ export class SmartPowerSavingManager {
     const session = ++this.brightnessSession;
     this.isInPowerSavingMode = true;
     try {
-      this.originalBrightness = await getBrightnessAsync();
+      this.originalBrightness = await this.brightness.getBrightnessAsync();
       // 若手勢或補給彈窗在讀取亮度期間已喚醒，不能再把螢幕調暗。
       if (!this.isInPowerSavingMode || session !== this.brightnessSession)
         return;
-      await setBrightnessAsync(this.settings.minBrightness);
+      await this.brightness.setBrightnessAsync(this.settings.minBrightness);
       this.notifyListeners(true);
     } catch (error) {
       reportRecoverableIssue(
@@ -145,10 +179,10 @@ export class SmartPowerSavingManager {
     try {
       if (Platform.OS === "android") {
         // 先讀取系統目前亮度，再撤銷 activity 覆寫；若使用者開啟自動亮度，環境光感測器會立刻重新接管。
-        await getSystemBrightnessAsync();
-        await useSystemBrightnessAsync();
+        await this.brightness.getSystemBrightnessAsync();
+        await this.brightness.useSystemBrightnessAsync();
       } else {
-        await setBrightnessAsync(this.originalBrightness);
+        await this.brightness.setBrightnessAsync(this.originalBrightness);
       }
     } catch (error) {
       reportRecoverableIssue(
@@ -159,7 +193,8 @@ export class SmartPowerSavingManager {
   }
 
   async wakeUp() {
-    if (!this.rideSessionActive) return;
+    // 即使騎乘已停止（rideSessionActive=false）仍必須還原亮度，避免停止後殘留調暗；
+    // resetInactivityTimer 會自行判斷是否要重新起算調暗倒數。
     await this.exitPowerSavingMode();
     this.resetInactivityTimer();
   }

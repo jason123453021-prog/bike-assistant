@@ -34,7 +34,11 @@
     "climbRate": "爬升速度",
     "grade": "目前坡度",
     "power": "功率",
-    "calories": "卡路里"
+    "calories": "卡路里",
+    "windLight": "微風",
+    "windModerate": "和風",
+    "windStrong": "強風",
+    "rainChance": "降雨 {{probability}}%"
   },
   "navigation": {
     "courseNavigation": "軌跡導航",
@@ -174,7 +178,7 @@
     "noResultsDescription": "試試其他路線、日期或距離",
     "deleteTitle": "刪除記錄",
     "deleteMessage": "確定要刪除這筆騎乘記錄嗎？",
-    "weekStats": "本週 {{sport}} 統計",
+    "weekStats": "近 7 日 {{sport}} 統計",
     "monthStats": "本月 {{sport}} 統計",
     "totalDistance": "總距離",
     "activityCount": "活動次數",
@@ -187,6 +191,7 @@
     "trainingSummary": "{{count}} 次 {{sport}} · {{hours}} 小時 · {{elevation}} m 爬升",
     "trainingNote": "只分析此裝置內的騎乘紀錄；較深色方格代表當日 TSS 較高。",
     "avgSpeedUnit": "均速",
+    "movingAvgSpeedUnit": "移動均速",
     "avgPaceUnit": "平均配速"
   },
   "routes": {
@@ -196,6 +201,8 @@
     "ridingConditionsHint": "使用您儲存的體重與本地估算的 FTP；不需要額外的速度或訓練資料。",
     "totalMass": "騎士 + 車輛與裝備",
     "automaticFtp": "App 估算 FTP",
+    "automaticFtpDefault": "App 估算 FTP（預設值）",
+    "automaticFtpFromHistory": "App 估算 FTP（依 {{count}} 次騎乘）",
     "importGpx": "匯入 GPX 檔案",
     "reimportGpx": "重新匯入 GPX",
     "gpxFormat": "支援標準 GPX 格式",
@@ -440,7 +447,10 @@
     "snoozedTitle": "補給提醒",
     "snoozedBody": "稍後提醒時間已到，請依騎乘狀況補充能量與水分。",
     "energyVoice": "請補給能量",
-    "waterVoice": "請補給水分"
+    "waterVoice": "請補給水分",
+    "confirmWater": "已補水",
+    "ridingTitle": "騎乘進行中",
+    "ridingBody": "結束騎乘後會自動移除這則通知。"
   },
   "audit": {
     "recoveryTitle": "偵測到未完成的騎乘",

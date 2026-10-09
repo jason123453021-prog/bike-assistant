@@ -94,6 +94,12 @@ const MAPPING = {
   "chevron.left": "chevron-left",
   "photo.fill": "photo",
   "arrow.up.left.and.arrow.down.right": "fullscreen",
+  // Goals & gear (R49)
+  target: "track-changes",
+  "wrench.and.screwdriver.fill": "build",
+  // Segments & workouts (R51)
+  "flag.checkered": "flag",
+  "list.bullet.rectangle": "list-alt",
 } as IconMapping;
 
 export function IconSymbol({

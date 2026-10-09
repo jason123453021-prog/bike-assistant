@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, type ComponentProps } from "react";
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useRide, type RideRecord } from "@/lib/ride-context";
 import { formatDuration } from "@/lib/power-calc";
-import { calculateMonthlySportStats, calculateWeeklySportStats, filterRecordsBySport } from "@/lib/activity-stats";
+import { calculateMonthlySportStats, calculateWeeklySportStats, filterRecordsBySport, formatStatDistanceKm, resolveRecordMovingTimeSec } from "@/lib/activity-stats";
 import { buildLocalTrainingLog, shiftTrainingLogMonth } from "@/lib/local-training-log";
 import { formatPaceFromKmh, SPORT_META, type SportType } from "@/lib/sport-metrics";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,27 @@ import { useLanguage } from "@/lib/i18n/language-provider";
 
 const STORAGE_KEY = "@bike_records";
 const SPORT_FILTERS: ("all" | SportType)[] = ["all", "cycling", "running", "hiking", "trail_running"];
+
+/**
+ * 紀錄頁的「訓練與工具」入口（R52）。
+ *
+ * 原本五個入口各自是一條滿版列（每列約 60 px），合計佔掉首屏近 300 px，
+ * 使用者要滑很久才看到騎乘紀錄。改為兩欄格狀後約 150 px，且維持全部可見、
+ * 不需展開。依 `.clinerules` §4.1：入口清單以常數宣告，JSX 只負責呈現。
+ */
+type HistoryEntry = {
+  route: "/training-analysis" | "/goals" | "/gear" | "/segments" | "/workouts";
+  icon: ComponentProps<typeof IconSymbol>["name"];
+  labelKey: string;
+};
+
+const HISTORY_ENTRIES: HistoryEntry[] = [
+  { route: "/training-analysis", icon: "chart.bar.fill", labelKey: "training.entry" },
+  { route: "/goals", icon: "target", labelKey: "goals.entry" },
+  { route: "/gear", icon: "wrench.and.screwdriver.fill", labelKey: "gear.entry" },
+  { route: "/segments", icon: "flag.checkered", labelKey: "segments.entry" },
+  { route: "/workouts", icon: "list.bullet.rectangle", labelKey: "workouts.entry" },
+];
 
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
@@ -113,7 +134,7 @@ export default function HistoryScreen() {
       ? { value: formatPaceFromKmh(item.avgSpeed), unit: `${t("history.avgPaceUnit")} /km` }
       : sportType === "hiking" || sportType === "trail_running"
         ? { value: `${Math.round(item.totalAscent)} m`, unit: t("history.elevationGain") }
-        : { value: item.avgSpeed.toFixed(1), unit: `km/h ${t("history.avgSpeedUnit")}` };
+        : { value: item.avgSpeed.toFixed(1), unit: `km/h ${t("history.movingAvgSpeedUnit")}` };
 
     return (
       <Pressable
@@ -123,12 +144,17 @@ export default function HistoryScreen() {
         ]}
         onPress={() => handleViewDetail(item.id)}
       >
-        {/* 路線名稱 */}
-        <Text style={[styles.routeName, { color: colors.foreground, textAlign: isRTL ? "right" : "left" }]}>
-          {item.name || dateStr}
-        </Text>
-        <View style={[styles.sportBadge, { backgroundColor: `${sportMeta.accent}22` }]}>
-          <Text style={[styles.sportBadgeText, { color: sportMeta.accent }]}>{sportMeta.icon} {sportLabel(sportType)}</Text>
+        {/* 標題列：路線名稱 ＋ 運動徽章（R52 併為同一列，卡片少一列更好掃讀） */}
+        <View style={styles.cardTitleRow}>
+          <Text
+            style={[styles.routeName, { color: colors.foreground, textAlign: isRTL ? "right" : "left" }]}
+            numberOfLines={1}
+          >
+            {item.name || dateStr}
+          </Text>
+          <View style={[styles.sportBadge, { backgroundColor: `${sportMeta.accent}22` }]}>
+            <Text style={[styles.sportBadgeText, { color: sportMeta.accent }]}>{sportMeta.icon} {sportLabel(sportType)}</Text>
+          </View>
         </View>
 
         {/* 日期時間 */}
@@ -140,7 +166,7 @@ export default function HistoryScreen() {
         {/* 主要數據 */}
         <View style={styles.statsRow}>
           <StatChip icon="location.fill" value={`${distKm} km`} color={colors.accent} />
-          <StatChip icon="clock.fill" value={formatDuration(item.duration)} color={colors.muted} />
+          <StatChip icon="clock.fill" value={formatDuration(resolveRecordMovingTimeSec(item))} color={colors.muted} />
           <StatChip icon="flame.fill" value={`${item.calories} kcal`} color={colors.warning} />
         </View>
 
@@ -182,6 +208,34 @@ export default function HistoryScreen() {
           )}
         </View>
 
+        {/* 訓練與工具入口（R48／R49／R51；R52 改為兩欄格狀，避免佔滿首屏） */}
+        <View style={styles.entryGrid}>
+          {HISTORY_ENTRIES.map((entry) => (
+            <Pressable
+              key={entry.route}
+              accessibilityRole="button"
+              accessibilityLabel={t(entry.labelKey)}
+              onPress={() => router.push(entry.route)}
+              style={({ pressed }) => [
+                styles.entryTile,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              <IconSymbol name={entry.icon} size={18} color={colors.primary} />
+              <Text
+                style={[styles.entryTileLabel, { color: colors.foreground }]}
+                numberOfLines={1}
+              >
+                {t(entry.labelKey)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         {/* 周期訓練統計面板 */}
         {state.records.length > 0 && (
           <Pressable
@@ -190,7 +244,7 @@ export default function HistoryScreen() {
           >
             <View style={styles.statsToggleContent}>
               <Text style={[styles.statsToggleLabel, { color: colors.foreground }]}>{t("history.weekStats", { sport: selectedSportLabel })}</Text>
-              <Text style={[styles.statsToggleValue, { color: colors.primary }]}>{weeklyStats.totalDistance.toFixed(1)} km</Text>
+              <Text style={[styles.statsToggleValue, { color: colors.primary }]}>{formatStatDistanceKm(weeklyStats.totalDistance)}</Text>
             </View>
             <IconSymbol name={showStats ? "chevron.up" : "chevron.down"} size={16} color={colors.muted} />
           </Pressable>
@@ -204,7 +258,7 @@ export default function HistoryScreen() {
               <View style={styles.statsRow}>
                 <View style={styles.statItem}>
                   <Text style={[styles.statLabel, { color: colors.muted }]}>{t("history.totalDistance")}</Text>
-                  <Text style={[styles.statValue, { color: colors.primary }]}>{weeklyStats.totalDistance.toFixed(1)} km</Text>
+                  <Text style={[styles.statValue, { color: colors.primary }]}>{formatStatDistanceKm(weeklyStats.totalDistance)}</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Text style={[styles.statLabel, { color: colors.muted }]}>{t("history.activityCount")}</Text>
@@ -226,7 +280,7 @@ export default function HistoryScreen() {
               <View style={styles.statsRow}>
                 <View style={styles.statItem}>
                   <Text style={[styles.statLabel, { color: colors.muted }]}>{t("history.totalDistance")}</Text>
-                  <Text style={[styles.statValue, { color: colors.primary }]}>{monthlyStats.totalDistance.toFixed(1)} km</Text>
+                  <Text style={[styles.statValue, { color: colors.primary }]}>{formatStatDistanceKm(monthlyStats.totalDistance)}</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Text style={[styles.statLabel, { color: colors.muted }]}>{t("history.activityCount")}</Text>
@@ -386,6 +440,27 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700", letterSpacing: -0.5 },
   subtitle: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
 
+  // 訓練與工具入口：兩欄格狀（R52）。每格 44 px 高，符合最小可點擊尺寸。
+  entryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  entryTile: {
+    flexGrow: 1,
+    flexBasis: "47%",
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  entryTileLabel: { fontSize: 14, fontWeight: "700", flexShrink: 1 },
+
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -417,6 +492,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: -0.2,
     flexShrink: 1,
+  },
+  // 卡片標題列：路線名稱與運動徽章同列（R52），每張卡片少一列、更好掃讀。
+  cardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   dateRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   dateText: { fontSize: 13, fontWeight: "500" },

@@ -1,4 +1,5 @@
 import type { RideRecord } from "./ride-context";
+import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
 export interface FtpRecommendation {
   recommendedFtpW: number;
@@ -20,8 +21,11 @@ function median(values: number[]): number {
 
 function bestTwentyMinutePower(record: RideRecord): number | undefined {
   const samples = (record.powerHistory ?? []).filter((power) => Number.isFinite(power) && power > 0 && power < 2_000);
-  if (record.duration < TEST_WINDOW_SECONDS || samples.length < 20) return undefined;
-  const secondsPerSample = record.duration / samples.length;
+  // 功率序列只涵蓋移動中的樣本；必須以移動時間推估取樣間距。
+  // 若用含暫停的總時長，secondsPerSample 會被高估、windowSize 被低估，視窗實際不足 20 分鐘而使 FTP 高估。
+  const movingTime = Math.max(0, record.movingTime ?? record.duration - record.totalPausedSec);
+  if (movingTime < TEST_WINDOW_SECONDS || samples.length < 20) return undefined;
+  const secondsPerSample = movingTime / samples.length;
   const windowSize = Math.max(1, Math.round(TEST_WINDOW_SECONDS / secondsPerSample));
   if (windowSize > samples.length) return undefined;
   let rolling = samples.slice(0, windowSize).reduce((total, value) => total + value, 0);
@@ -48,7 +52,7 @@ export function recommendFtp(records: RideRecord[], currentFtpW: number, now = D
   const rawEstimateW = Math.round(median(recent) * 0.95);
   const safeCurrent = Number.isFinite(currentFtpW) && currentFtpW > 0 ? currentFtpW : rawEstimateW;
   const recommendedFtpW = Math.round(Math.max(safeCurrent * 0.85, Math.min(safeCurrent * 1.15, rawEstimateW)));
-  const variation = recent.length > 1 ? (Math.max(...recent) - Math.min(...recent)) / Math.max(1, median(recent)) : 1;
+  const variation = recent.length > 1 ? (maxOfOr(recent, 0) - minOfOr(recent, 0)) / Math.max(1, median(recent)) : 1;
   const confidence = recent.length >= 3 && variation <= 0.07 ? "high" : "moderate";
   const capped = recommendedFtpW !== rawEstimateW;
   return {

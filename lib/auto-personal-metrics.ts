@@ -1,6 +1,7 @@
 import { recommendFtp } from "./ftp-recommendation";
 import type { RideRecord } from "./ride-context";
 import { calculateAgeFromBirthday } from "./personal-profile";
+import { maxOfOr } from "./numeric-aggregate";
 
 export type PersonalMetricSource = "history" | "recorded" | "age-baseline" | "fallback";
 
@@ -32,7 +33,7 @@ export function deriveAutoPersonalMetrics(
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 100 && value < 230);
   const currentAge = calculateAgeFromBirthday(fallback.birthday) ?? fallback.age;
   const maxHeartRate = recordedMaxima.length
-    ? Math.max(...recordedMaxima)
+    ? maxOfOr(recordedMaxima, 0)
     : clamp(208 - 0.7 * clamp(currentAge, 14, 90), 120, 220);
   const restingHeartRate = clamp(maxHeartRate * 0.32, 45, 72);
   return {

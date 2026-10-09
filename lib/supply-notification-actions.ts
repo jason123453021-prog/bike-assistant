@@ -5,18 +5,22 @@ import { exportTranslation } from "@/lib/i18n/export-localization";
 import { getLocalNotifications } from "@/lib/local-notifications";
 import {
   parseSupplyNotificationAction,
+  resolveSupplyNotificationCategory,
   SUPPLY_CONFIRM_ACTION,
   SUPPLY_NOTIFICATION_CATEGORY,
   SUPPLY_SNOOZE_ACTION,
+  SUPPLY_WATER_NOTIFICATION_CATEGORY,
   type SupplyNotificationAction,
   type SupplyNotificationKind,
 } from "@/lib/supply-notification-action-model";
 
 export {
   parseSupplyNotificationAction,
+  resolveSupplyNotificationCategory,
   SUPPLY_CONFIRM_ACTION,
   SUPPLY_NOTIFICATION_CATEGORY,
   SUPPLY_SNOOZE_ACTION,
+  SUPPLY_WATER_NOTIFICATION_CATEGORY,
   type SupplyNotificationAction,
   type SupplyNotificationKind,
 } from "@/lib/supply-notification-action-model";
@@ -39,9 +43,29 @@ export interface SupplyNotificationActionListenerOptions {
 export async function configureSupplyNotificationActions(): Promise<void> {
   const Notifications = await getLocalNotifications();
   if (!Notifications) return;
-  await Notifications.setNotificationCategoryAsync(SUPPLY_NOTIFICATION_CATEGORY, [
-    { identifier: SUPPLY_SNOOZE_ACTION, buttonTitle: exportTranslation("notifications.snooze") },
-    { identifier: SUPPLY_CONFIRM_ACTION, buttonTitle: exportTranslation("notifications.confirm") },
+  // R39（需求 3）：兩個按鈕都設 `opensAppToForeground: false`，讓使用者在 App 位於背景時
+  // 可直接從通知欄完成補給／補水（或稍後提醒），不必被強制切換到前景畫面。
+  const buildActions = (confirmTitle: string) => [
+    {
+      identifier: SUPPLY_SNOOZE_ACTION,
+      buttonTitle: exportTranslation("notifications.snooze"),
+      options: { opensAppToForeground: false },
+    },
+    {
+      identifier: SUPPLY_CONFIRM_ACTION,
+      buttonTitle: confirmTitle,
+      options: { opensAppToForeground: false },
+    },
+  ];
+  await Promise.all([
+    Notifications.setNotificationCategoryAsync(
+      SUPPLY_NOTIFICATION_CATEGORY,
+      buildActions(exportTranslation("notifications.confirm")),
+    ),
+    Notifications.setNotificationCategoryAsync(
+      SUPPLY_WATER_NOTIFICATION_CATEGORY,
+      buildActions(exportTranslation("notifications.confirmWater")),
+    ),
   ]).catch(() => {});
 }
 
@@ -54,7 +78,7 @@ export async function scheduleSupplySnooze(kind: SupplyNotificationKind): Promis
       title: exportTranslation("notifications.snoozedTitle"),
       body: exportTranslation("notifications.snoozedBody"),
       sound: true,
-      categoryIdentifier: SUPPLY_NOTIFICATION_CATEGORY,
+      categoryIdentifier: resolveSupplyNotificationCategory(kind),
       data: { type: "supply_reminder", supplyKind: kind },
       ...(Platform.OS === "android" ? { channelId: "supply" } : {}),
     },
@@ -102,8 +126,9 @@ export function startSupplyNotificationActionListener(options?: SupplyNotificati
         await Promise.resolve(options?.onConfirm?.(action)).catch(() => {});
       }
       await queueSupplyNotificationAction(action).catch(() => {});
-      // 通知本體只開啟待確認 UI；「已補給」則在上方先完成持久化確認，再開啟畫面同步下一輪倒數。
-      if (active && (action.action === "open" || action.action === "confirm")) options?.onOpen?.();
+      // R39（需求 3）：只有點擊通知本體才導向騎乘頁；「已補給／已補水」在背景完成確認後
+      // 不強制切換畫面（按鈕已設 opensAppToForeground: false），避免打斷使用者。
+      if (active && action.action === "open") options?.onOpen?.();
     };
     const lastResponse = await Notifications.getLastNotificationResponseAsync().catch(() => null);
     if (lastResponse) {

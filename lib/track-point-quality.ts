@@ -1,3 +1,5 @@
+import { clampHaversineTerm } from "./geo-distance";
+
 export interface TrackQualityPoint {
   latitude: number;
   longitude: number;
@@ -23,13 +25,26 @@ export const MAX_TRACK_SPEED_KMH = 110;
 export const TRACK_RESUME_GAP_MS = 75_000;
 export const TRACK_RESUME_BREAK_DISTANCE_M = 80;
 
+/**
+ * 等距圓柱（equirectangular）近似在 1 km 內的相對誤差 < 0.1%，且只需 1 次三角函式；
+ * 超過此距離才回退精確 Haversine。GPS 逐點檢核（每 3 秒與背景批次）因此省下 3 次三角函式。
+ */
+const EQUIRECTANGULAR_MAX_DISTANCE_M = 1_000;
+
 export function trackPointDistanceM(a: Pick<TrackQualityPoint, "latitude" | "longitude">, b: Pick<TrackQualityPoint, "latitude" | "longitude">): number {
   const radiusM = 6_371_000;
   const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
   const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const meanLatitudeRad = ((a.latitude + b.latitude) / 2) * (Math.PI / 180);
+  const x = dLon * Math.cos(meanLatitudeRad);
+  const approximateM = radiusM * Math.sqrt(dLat * dLat + x * x);
+  if (approximateM <= EQUIRECTANGULAR_MAX_DISTANCE_M) return approximateM;
+
   const haversine = Math.sin(dLat / 2) ** 2
     + Math.cos((a.latitude * Math.PI) / 180) * Math.cos((b.latitude * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
-  return radiusM * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - haversine) 得到 NaN。
+  const term = clampHaversineTerm(haversine);
+  return radiusM * 2 * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
 }
 
 export function evaluateTrackPoint(previous: TrackQualityPoint | null, candidate: TrackQualityPoint): TrackPointDecision {
@@ -72,7 +87,12 @@ export function filterTrackPointBatch<T extends TrackQualityPoint & { segmentSta
   const accepted: Array<T & { segmentStart?: boolean }> = [];
   let anchor = previous;
 
-  for (const point of [...points].sort((a, b) => a.timestamp - b.timestamp)) {
+  // 背景任務通常已按時間交付；已排序時直接沿用原陣列，省去一次複製與排序。
+  const ordered = isChronological(points)
+    ? points
+    : [...points].sort((a, b) => a.timestamp - b.timestamp);
+
+  for (const point of ordered) {
     const decision = evaluateTrackPoint(anchor, point);
     if (!decision.accepted) continue;
     const nextPoint = decision.segmentStart || point.segmentStart ? { ...point, segmentStart: true } : point;
@@ -81,4 +101,11 @@ export function filterTrackPointBatch<T extends TrackQualityPoint & { segmentSta
   }
 
   return accepted;
+}
+
+function isChronological(points: TrackQualityPoint[]): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    if (points[index].timestamp < points[index - 1].timestamp) return false;
+  }
+  return true;
 }

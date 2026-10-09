@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -13,6 +14,11 @@ import {
   normalizeRideRecords,
 } from "./ride-record-normalizer";
 import { estimateAutomaticRpe } from "@/lib/automatic-rpe";
+import { reportRecoverableIssue } from "@/lib/release-safe-log";
+import {
+  buildRideSegmentAchievements,
+  loadRideSegments,
+} from "@/lib/segments";
 import {
   buildRideTimeTotals,
   calculatePausedSeconds,
@@ -826,8 +832,65 @@ interface RideContextValue {
 
 const RideContext = createContext<RideContextValue | null>(null);
 
+/**
+ * RideLiveReadingsContext
+ *
+ * 高頻即時讀數專用 Context，僅包含每 GPS 取樣（約 3 秒）會變更的欄位。
+ * 獨立於主 RideContext，避免 8,403 行的 map.tsx 主頁面因 LOCATION_UPDATE/SWEAT_UPDATE
+ * 導致整體重繪。葉節點元件（RideLiveReadings）訂閱此 Context 而非完整 state。
+ */
+interface RideLiveReadingsValue {
+  // 即時速度與功率
+  currentSpeed: number;
+  currentPower: number;
+  avgPower: number;
+  maxPower: number;
+
+  // 距離與時間
+  distance: number;
+  elapsed: number;
+
+  // 海拔與爬升
+  currentAltitude: number;
+  totalAscent: number;
+  totalDescent: number;
+
+  // 卡路里與水分
+  calories: number;
+  totalCalories: number;
+  sweatSinceLastRefill: number;
+  totalSweatMl: number;
+  currentSweatRatePerHour: number;
+
+  // 運動狀態
+  sportType: SportType;
+  intensityLabel: string;
+  status: RideStatus;
+
+  // 軌跡（用於 VAM、Pace 等衍生計算）
+  route: LocationPoint[];
+}
+
+const RideLiveReadingsContext = createContext<RideLiveReadingsValue | null>(null);
+
 const STORAGE_KEY = "@bike_records";
 const SPORT_TYPE_STORAGE_KEY = "@bike_selected_sport";
+
+/**
+ * 讀取本機騎乘紀錄（R41）。
+ *
+ * 壞資料（非 JSON、非陣列、被外部工具截斷）一律視為空清單，不讓單一損毀的
+ * 儲存內容讓「儲存騎乘」「重新命名」「編輯活動」整條流程失敗。
+ */
+function parseStoredRecords(raw: string | null): RideRecord[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RideRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * GPS 點抽樣：減少一般連續移動路段的儲存量，但不捨棄已接受的暫停期間原始點，
@@ -840,12 +903,18 @@ function decimateRoute(
   if (route.length <= maxPoints) return route;
   const step = Math.ceil(route.length / maxPoints);
   const result: LocationPoint[] = [];
+  // R41：原本以 `result.includes(point)` 去重是 O(n²)（長騎乘數千點 × 最多 500 筆結果），
+  // 改以物件身分集合做 O(1) 判定；語意完全相同（同一物件參考只保留一次）。
+  const included = new Set<LocationPoint>();
   for (let i = 0; i < route.length; i += step) {
     result.push(route[i]);
+    included.add(route[i]);
   }
   for (const point of route) {
-    if (point.recordedDuringPause && !result.includes(point))
+    if (point.recordedDuringPause && !included.has(point)) {
       result.push(point);
+      included.add(point);
+    }
   }
   result.sort((a, b) => a.timestamp - b.timestamp);
   // 確保最後一點保留
@@ -890,7 +959,9 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
           dispatch({ type: "SET_SPORT_TYPE", sportType: stored });
         }
       })
-      .catch(() => {});
+      .catch((error) => {
+        reportRecoverableIssue("[RideContext] 讀取運動類型失敗", error);
+      });
   }, []);
 
   const saveRecord = useCallback(
@@ -1029,14 +1100,35 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         averageGrade: activityStats.averageGradePct,
         personalBests: calculatePersonalBests(normalizedRecord, state.records),
       };
+      // R51：本機分段偵測。分段清單為空或沒有通過時不寫入欄位（維持 undefined）。
+      // 讀取失敗只回報，不得讓「儲存騎乘」整體失敗。
+      try {
+        const segments = await loadRideSegments();
+        const achievements = buildRideSegmentAchievements({
+          segments,
+          route: state.route,
+          records: state.records,
+          rideDateMs: record.date,
+        });
+        if (achievements) record.segmentAchievements = achievements;
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] 分段偵測失敗", error);
+      }
       dispatch({ type: "ADD_RECORD", record });
-      const existing = await AsyncStorage.getItem(STORAGE_KEY);
-      const records: RideRecord[] = existing ? JSON.parse(existing) : [];
-      records.unshift(record);
-      await AsyncStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(records.slice(0, 100)),
-      );
+      // R41：本機儲存失敗（壞 JSON、配額不足、I/O 錯誤）不得讓「儲存騎乘」整體失敗——
+      // 記憶體中的紀錄已由 dispatch 寫入，畫面與統計不受影響。
+      try {
+        const records = parseStoredRecords(
+          await AsyncStorage.getItem(STORAGE_KEY),
+        );
+        records.unshift(record);
+        await AsyncStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(records.slice(0, 100)),
+        );
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] 儲存騎乘紀錄失敗", error);
+      }
       return record.id;
     },
     [state],
@@ -1061,7 +1153,9 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         }
         dispatch({ type: "LOAD_RECORDS", records: migrated });
       }
-    } catch (_) {}
+    } catch (error) {
+      reportRecoverableIssue("[RideContext] 讀取騎乘紀錄失敗", error);
+    }
   }, []);
 
   const updateRecordName = useCallback(async (id: string, name: string) => {
@@ -1069,11 +1163,13 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
     try {
       const data = await AsyncStorage.getItem(STORAGE_KEY);
       if (data) {
-        const records: RideRecord[] = JSON.parse(data);
+        const records = parseStoredRecords(data);
         const updated = records.map((r) => (r.id === id ? { ...r, name } : r));
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       }
-    } catch (_) {}
+    } catch (error) {
+      reportRecoverableIssue("[RideContext] 更新紀錄名稱失敗", error);
+    }
   }, []);
 
   const updateRideActivity = useCallback(
@@ -1081,7 +1177,7 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
       try {
         const data = await AsyncStorage.getItem(STORAGE_KEY);
         if (data) {
-          const records: RideRecord[] = JSON.parse(data);
+          const records = parseStoredRecords(data);
           const updated = records.map((r) => {
             if (r.id === id) {
               return {
@@ -1118,7 +1214,9 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
           await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
           dispatch({ type: "LOAD_RECORDS", records: updated });
         }
-      } catch (_) {}
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] 更新活動資訊失敗", error);
+      }
     },
     [],
   );
@@ -1171,13 +1269,17 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         savedAt: Date.now(),
       };
       await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
-    } catch (_) {}
+    } catch (error) {
+      reportRecoverableIssue("[RideContext] 儲存騎乘快照失敗", error);
+    }
   }, [state]);
 
   const clearSnapshot = useCallback(async () => {
     try {
       await AsyncStorage.removeItem(SNAPSHOT_KEY);
-    } catch (_) {}
+    } catch (error) {
+      reportRecoverableIssue("[RideContext] 清除騎乘快照失敗", error);
+    }
   }, []);
 
   const checkSnapshot =
@@ -1192,7 +1294,8 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
           return null;
         }
         return snapshot;
-      } catch (_) {
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] 讀取騎乘快照失敗", error);
         return null;
       }
     }, []);
@@ -1200,31 +1303,34 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
   // 計算路線統計
   const getRouteStats = useCallback(
     (routeName: string): RouteStats | null => {
-      const routeRecords = state.records.filter((r) => r.name === routeName);
-      if (routeRecords.length === 0) return null;
-
-      const rideCount = routeRecords.length;
-      const avgSpeed =
-        routeRecords.reduce((sum, r) => sum + r.avgSpeed, 0) / rideCount;
-      // 路線「最佳速度」採完整活動的平均移動速度，而不是容易受 GPS 尖峰影響的瞬時最高速。
-      const bestSpeed = Math.max(...routeRecords.map((r) => r.avgSpeed));
-      const bestTime = Math.min(...routeRecords.map((r) => r.duration));
-      const totalDistance = routeRecords.reduce(
-        (sum, r) => sum + r.distance / 1000,
-        0,
-      );
-      const totalAscent = routeRecords.reduce(
-        (sum, r) => sum + r.totalAscent,
-        0,
-      );
-      const lastRideDate = Math.max(...routeRecords.map((r) => r.date));
+      // R41：原本 filter + 3 次 map + 3 次展開運算子（Math.max(...arr) 在紀錄數過多時
+      // 會拋 RangeError），改為單次迴圈同時累加全部欄位。
+      let rideCount = 0;
+      let speedSum = 0;
+      let bestSpeed = 0;
+      let bestTime = Number.POSITIVE_INFINITY;
+      let totalDistance = 0;
+      let totalAscent = 0;
+      let lastRideDate = 0;
+      for (const record of state.records) {
+        if (record.name !== routeName) continue;
+        rideCount += 1;
+        speedSum += record.avgSpeed;
+        // 路線「最佳速度」採完整活動的平均移動速度，而不是容易受 GPS 尖峰影響的瞬時最高速。
+        if (record.avgSpeed > bestSpeed) bestSpeed = record.avgSpeed;
+        if (record.duration < bestTime) bestTime = record.duration;
+        totalDistance += record.distance / 1000;
+        totalAscent += record.totalAscent;
+        if (record.date > lastRideDate) lastRideDate = record.date;
+      }
+      if (rideCount === 0) return null;
 
       return {
         name: routeName,
         rideCount,
-        avgSpeed,
+        avgSpeed: speedSum / rideCount,
         bestSpeed,
-        bestTime,
+        bestTime: Number.isFinite(bestTime) ? bestTime : 0,
         totalDistance,
         totalAscent,
         lastRideDate,
@@ -1236,27 +1342,100 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
   const setSportType = useCallback((sportType: SportType) => {
     dispatch({ type: "SET_SPORT_TYPE", sportType });
     void AsyncStorage.setItem(SPORT_TYPE_STORAGE_KEY, sportType).catch(
-      () => {},
+      (error) => {
+        reportRecoverableIssue("[RideContext] 儲存運動類型失敗", error);
+      },
     );
   }, []);
 
+  // 高頻即時讀數切片：以 useMemo 穩定參考，僅在高頻欄位實際變更時更新
+  // 注意：route 會在每次 LOCATION_UPDATE 產生新陣列參考，不可直接放入依賴陣列
+  // 改用 recentRouteForVam：僅在需要 VAM/Pace 計算時使用的最近 30 個高度樣本
+  // 使用路徑長度作為穩定依賴（長度變化代表有新點加入），避免展開運算符
+  // R41：依賴改為 `state.route` 本身。原本只依賴長度，`RESET`／`RESTORE` 後長度相同時
+  // 會沿用舊切片，讓 VAM／Pace 顯示上一趟的資料。
+  const recentRouteForVam = useMemo(() => state.route.slice(-30), [state.route]);
+
+  const liveReadingsValue = useMemo<RideLiveReadingsValue>(
+    () => ({
+      currentSpeed: state.currentSpeed,
+      currentPower: state.currentPower,
+      avgPower: state.avgPower,
+      maxPower: state.maxPower,
+      distance: state.distance,
+      elapsed: state.elapsed,
+      currentAltitude: state.currentAltitude,
+      totalAscent: state.totalAscent,
+      totalDescent: state.totalDescent,
+      calories: state.calories,
+      totalCalories: state.totalCalories,
+      sweatSinceLastRefill: state.sweatSinceLastRefill,
+      totalSweatMl: state.totalSweatMl,
+      currentSweatRatePerHour: state.currentSweatRatePerHour,
+      sportType: state.sportType,
+      intensityLabel: state.intensityLabel,
+      status: state.status,
+      route: recentRouteForVam,
+    }),
+    [
+      state.currentSpeed,
+      state.currentPower,
+      state.avgPower,
+      state.maxPower,
+      state.distance,
+      state.elapsed,
+      state.currentAltitude,
+      state.totalAscent,
+      state.totalDescent,
+      state.calories,
+      state.totalCalories,
+      state.sweatSinceLastRefill,
+      state.totalSweatMl,
+      state.currentSweatRatePerHour,
+      state.sportType,
+      state.intensityLabel,
+      state.status,
+      recentRouteForVam,
+    ],
+  );
+
+  // R41：行內物件每次 Provider render 都換身分，會讓所有 useRide() 消費者（含 8,708 行的
+  // MapScreen）無條件重繪。以 useMemo 穩定參考；依賴清單涵蓋 state 與全部回呼
+  // （回呼本身已由 useCallback 穩定，因此只有 state 真正變更時才會換身分）。
+  const rideContextValue = useMemo<RideContextValue>(
+    () => ({
+      state,
+      dispatch,
+      saveRecord,
+      loadRecords,
+      updateRecordName,
+      updateRideActivity,
+      setSportType,
+      saveSnapshot,
+      clearSnapshot,
+      checkSnapshot,
+      getRouteStats,
+    }),
+    [
+      state,
+      dispatch,
+      saveRecord,
+      loadRecords,
+      updateRecordName,
+      updateRideActivity,
+      setSportType,
+      saveSnapshot,
+      clearSnapshot,
+      checkSnapshot,
+      getRouteStats,
+    ],
+  );
+
   return (
-    <RideContext.Provider
-      value={{
-        state,
-        dispatch,
-        saveRecord,
-        loadRecords,
-        updateRecordName,
-        updateRideActivity,
-        setSportType,
-        saveSnapshot,
-        clearSnapshot,
-        checkSnapshot,
-        getRouteStats,
-      }}
-    >
-      {children}
+    <RideContext.Provider value={rideContextValue}>
+      <RideLiveReadingsContext.Provider value={liveReadingsValue}>
+        {children}
+      </RideLiveReadingsContext.Provider>
     </RideContext.Provider>
   );
 }
@@ -1266,3 +1445,17 @@ export function useRide() {
   if (!ctx) throw new Error("useRide must be used within RideProvider");
   return ctx;
 }
+
+/**
+ * useRideLiveReadings
+ *
+ * 取得高頻即時讀數切片。僅在高頻欄位實際變更時回傳新物件參考。
+ * 供葉節點元件（RideLiveReadings 或自訂元件）使用，避免訂閱完整 state。
+ */
+export function useRideLiveReadings() {
+  const ctx = useContext(RideLiveReadingsContext);
+  if (!ctx) throw new Error("useRideLiveReadings must be used within RideProvider");
+  return ctx;
+}
+
+export { RideLiveReadingsContext };

@@ -1,3 +1,5 @@
+import { clampHaversineTerm } from "./geo-distance";
+
 export interface CogPoint {
   lat: number;
   lon: number;
@@ -27,7 +29,9 @@ export function distanceMeters(a: RouteCogPoint, b: RouteCogPoint): number {
   const value =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(latA) * Math.cos(latB) * Math.sin(dLon / 2) ** 2;
-  return radiusM * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - value) 得到 NaN。
+  const term = clampHaversineTerm(value);
+  return radiusM * 2 * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
 }
 
 export function bearingDegrees(a: RouteCogPoint, b: RouteCogPoint): number {
@@ -107,21 +111,75 @@ export function stabilizeCogHeading(
   return (previousHeading + boundedDelta * alpha + 360) % 360;
 }
 
-export function findNearestRoutePoint(
+/** 視窗化最近點搜尋的半徑（點）：正常行進時最近點不會一次跳出視窗。 */
+export const NEAREST_ROUTE_SEARCH_WINDOW = 40;
+
+/**
+ * 視窗內最佳距離超過此值時，視為提示索引已失效（偏離路線、切換路線或
+ * 提示來自舊路線），自動退回完整掃描，確保結果與未帶提示時完全相同。
+ */
+export const NEAREST_ROUTE_FULL_SCAN_DISTANCE_M = 150;
+
+/** 在 `[fromIndex, toIndex]` 之間線性搜尋最近點。 */
+function scanNearestRoutePoint(
   position: RouteCogPoint,
   route: RouteCogPoint[],
-): { index: number; distanceM: number } | null {
-  if (route.length === 0) return null;
-  let bestIndex = 0;
+  fromIndex: number,
+  toIndex: number,
+): { index: number; distanceM: number } {
+  let bestIndex = fromIndex;
   let bestDistanceM = Number.POSITIVE_INFINITY;
-  route.forEach((point, index) => {
-    const nextDistanceM = distanceMeters(position, point);
+  for (let index = fromIndex; index <= toIndex; index += 1) {
+    const nextDistanceM = distanceMeters(position, route[index]);
     if (nextDistanceM < bestDistanceM) {
       bestDistanceM = nextDistanceM;
       bestIndex = index;
     }
-  });
+  }
   return { index: bestIndex, distanceM: bestDistanceM };
+}
+
+/**
+ * 找出路線上距離 `position` 最近的點。
+ *
+ * `hintIndex` 為上一次的最近點索引（例如上一筆 GPS 取樣的結果）。帶著提示時
+ * 只掃描提示前後 `windowSize` 個點，避免每個取樣都對整條 GPX（常見數千點）
+ * 做 haversine 而在騎乘中造成週期性卡頓（R20）。若視窗內最佳點落在視窗邊界
+ * 或距離超過 `NEAREST_ROUTE_FULL_SCAN_DISTANCE_M`，代表提示已失效，會自動
+ * 退回完整掃描，因此不帶提示與帶提示的結果在正常情況下完全一致。
+ */
+export function findNearestRoutePoint(
+  position: RouteCogPoint,
+  route: RouteCogPoint[],
+  options: { hintIndex?: number | null; windowSize?: number } = {},
+): { index: number; distanceM: number } | null {
+  if (route.length === 0) return null;
+  const lastIndex = route.length - 1;
+  const windowSize = Math.max(
+    1,
+    Math.floor(options.windowSize ?? NEAREST_ROUTE_SEARCH_WINDOW),
+  );
+  const hint = options.hintIndex;
+  if (
+    hint === undefined ||
+    hint === null ||
+    !Number.isFinite(hint) ||
+    route.length <= windowSize * 2 + 1
+  ) {
+    return scanNearestRoutePoint(position, route, 0, lastIndex);
+  }
+  const center = Math.min(lastIndex, Math.max(0, Math.round(hint)));
+  const fromIndex = Math.max(0, center - windowSize);
+  const toIndex = Math.min(lastIndex, center + windowSize);
+  const windowed = scanNearestRoutePoint(position, route, fromIndex, toIndex);
+  if (
+    windowed.index === fromIndex ||
+    windowed.index === toIndex ||
+    windowed.distanceM > NEAREST_ROUTE_FULL_SCAN_DISTANCE_M
+  ) {
+    return scanNearestRoutePoint(position, route, 0, lastIndex);
+  }
+  return windowed;
 }
 
 export function routeLookaheadHeading(
@@ -182,8 +240,12 @@ export function resolveNavigationCog(input: {
   fallbackCog: number | null;
   onTrackDistanceM?: number;
   lookaheadM?: number;
+  /** 上一次取樣的最近點索引；帶著它可只掃描視窗（R20），失效時自動完整掃描。 */
+  hintIndex?: number | null;
 }): { heading: number | null; onTrack: boolean; nearestIndex: number | null } {
-  const nearest = findNearestRoutePoint(input.position, input.route);
+  const nearest = findNearestRoutePoint(input.position, input.route, {
+    hintIndex: input.hintIndex,
+  });
   if (!nearest)
     return { heading: input.fallbackCog, onTrack: false, nearestIndex: null };
   const onTrack =

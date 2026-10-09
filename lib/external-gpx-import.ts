@@ -3,6 +3,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import type { GpxRoute } from "./gpx-parser";
 import { validateGpxText } from "./external-gpx-validation";
 import { readExternalGpxText } from "./external-gpx-uri-reader";
+import { reportRecoverableIssue } from "./release-safe-log";
 
 export { isExternalGpxUri, validateGpxText } from "./external-gpx-validation";
 
@@ -15,7 +16,14 @@ export async function importExternalGpxUri(uri: string, declaredSize?: number): 
       const directory = new Directory(Paths.cache, "external-gpx-import");
       directory.create({ idempotent: true, intermediates: true });
       const stagedFile = new File(directory, `shared-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.gpx`);
-      new File(sourceUri).copy(stagedFile);
+      try {
+        new File(sourceUri).copy(stagedFile);
+      } catch (error) {
+        // 新版 File API 只接受 file://；LINE／飛騎等 provider 的 content:// 改以
+        // legacy copyAsync 複製（Android 由 ContentResolver 讀取），仍無法讀取才回報錯誤。
+        reportRecoverableIssue("[GPX] content URI staging fallback", error);
+        await FileSystem.copyAsync({ from: sourceUri, to: stagedFile.uri });
+      }
       return stagedFile.uri;
     },
     getInfo: async (fileUri) => FileSystem.getInfoAsync(fileUri),

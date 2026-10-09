@@ -189,7 +189,9 @@ export function RideSummaryModal({
     ].join("\n");
     try {
       await Share.share({ message: msg });
-    } catch {}
+    } catch {
+      // 系統分享取消或失敗不影響紀錄，刻意忽略。
+    }
   };
 
   const handlePickMedia = async () => {

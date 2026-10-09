@@ -34,7 +34,11 @@
     "climbRate": "Climb Rate",
     "grade": "Grade",
     "power": "Power",
-    "calories": "Calories"
+    "calories": "Calories",
+    "windLight": "Light",
+    "windModerate": "Moderate",
+    "windStrong": "Strong",
+    "rainChance": "Rain {{probability}}%"
   },
   "navigation": {
     "courseNavigation": "Course Navigation",
@@ -174,7 +178,7 @@
     "noResultsDescription": "Try a different route, date, or distance",
     "deleteTitle": "Delete activity",
     "deleteMessage": "Delete this ride record?",
-    "weekStats": "This week: {{sport}}",
+    "weekStats": "Last 7 days: {{sport}}",
     "monthStats": "This month: {{sport}}",
     "totalDistance": "Total distance",
     "activityCount": "Activities",
@@ -187,6 +191,7 @@
     "trainingSummary": "{{count}} {{sport}} · {{hours}} h · {{elevation}} m climbed",
     "trainingNote": "Only activities on this device are analysed. Darker days have higher TSS.",
     "avgSpeedUnit": "avg speed",
+    "movingAvgSpeedUnit": "moving avg",
     "avgPaceUnit": "avg pace"
   },
   "routes": {
@@ -196,6 +201,8 @@
     "ridingConditionsHint": "Uses your saved body weight and locally estimated FTP; no extra speed or training data is needed.",
     "totalMass": "Rider + bike equipment",
     "automaticFtp": "App estimated FTP",
+    "automaticFtpDefault": "App-estimated FTP (default)",
+    "automaticFtpFromHistory": "App-estimated FTP (from {{count}} rides)",
     "importGpx": "Import GPX file",
     "reimportGpx": "Reimport GPX",
     "gpxFormat": "Standard GPX format supported",
@@ -548,7 +555,10 @@
     "snoozedTitle": "Fuel reminder",
     "snoozedBody": "Your reminder is due. Refuel or hydrate according to your ride.",
     "energyVoice": "Time to refuel",
-    "waterVoice": "Time to hydrate"
+    "waterVoice": "Time to hydrate",
+    "confirmWater": "Water done",
+    "ridingTitle": "Ride in progress",
+    "ridingBody": "This notification is removed when you end the ride."
   },
   "privacy": {
     "sections": {

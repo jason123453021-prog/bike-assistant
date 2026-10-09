@@ -133,6 +133,68 @@ export interface RelativeWindInfo {
   headwindKmh: number;
 }
 
+/** 依風速絕對值分級：<10 弱、<25 中、其餘強。非有限值視為 0。 */
+export function getWindIntensity(
+  windSpeedKmh: number,
+): RelativeWindInfo["intensity"] {
+  const speed = Number.isFinite(windSpeedKmh) ? Math.max(0, windSpeedKmh) : 0;
+  if (speed < 10) return "弱";
+  if (speed < 25) return "中";
+  return "強";
+}
+
+/**
+ * 風強分級 → i18n key（R57：自 `app/(tabs)/map.tsx` 抽離）。
+ *
+ * 分級來源為同檔的 `getWindIntensity`；回傳的 key 由 `dashboard.wind*` 提供。
+ */
+export function windIntensityI18nKey(
+  intensity: RelativeWindInfo["intensity"],
+): string {
+  if (intensity === "強") return "dashboard.windStrong";
+  if (intensity === "中") return "dashboard.windModerate";
+  return "dashboard.windLight";
+}
+
+/** 8 方位中文標籤（0=北風，順時針）。 */
+const COMPASS_LABELS = [
+  "北",
+  "東北",
+  "東",
+  "東南",
+  "南",
+  "西南",
+  "西",
+  "西北",
+] as const;
+
+/**
+ * 將風的來向角度轉為 8 方位標籤（0=北風）。
+ * 非有限值回傳空字串，讓呼叫端可安全省略方位文字。
+ */
+export function getCompassLabel(windDirDeg: number): string {
+  if (!Number.isFinite(windDirDeg)) return "";
+  const normalized = ((windDirDeg % 360) + 360) % 360;
+  return COMPASS_LABELS[Math.round(normalized / 45) % 8];
+}
+
+/**
+ * 未騎乘（尚無可靠航向）時顯示的絕對風向文字。
+ *
+ * 相對風向必須有真實騎行方向才有意義；若沿用預設北向（heading = 0），
+ * 任何非正北的風都會被誤判成側風。因此未開始騎乘時改以方位呈現。
+ */
+export function getAbsoluteWindLabel(
+  windDirDeg: number,
+  windSpeedKmh: number,
+): string {
+  const speed = Number.isFinite(windSpeedKmh)
+    ? Math.max(0, Math.round(windSpeedKmh))
+    : 0;
+  const compass = getCompassLabel(windDirDeg);
+  return compass ? `${compass}風 ${speed} km/h` : `風 ${speed} km/h`;
+}
+
 /**
  * 依騎行方向與風向計算相對風向分類與強度
  * @param headingDeg 騎行方向（0=北, 90=東...）
@@ -150,10 +212,7 @@ export function getRelativeWindInfo(
   const headwindKmh = windSpeedKmh * Math.cos((angleDiff * Math.PI) / 180);
 
   // 強度分級（依風速絕對値）
-  let intensity: RelativeWindInfo["intensity"];
-  if (windSpeedKmh < 10) intensity = "弱";
-  else if (windSpeedKmh < 25) intensity = "中";
-  else intensity = "強";
+  const intensity = getWindIntensity(windSpeedKmh);
 
   // 相對風向分類（依夹角判斷）
   // 0° = 順風（風從騎行方向吹來）

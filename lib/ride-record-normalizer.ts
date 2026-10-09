@@ -22,6 +22,8 @@ import {
 import { hasReliableRideMovement } from "./live-ride-readings";
 import { MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC } from "./activity-statistics";
 import { analyzeTraining } from "./tss-calc";
+import { clampHaversineTerm } from "./geo-distance";
+import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
 const EARTH_RADIUS_M = 6_371_000;
 const MIN_SUSTAINED_GRADE_DISTANCE_M = 40;
@@ -98,10 +100,12 @@ function distanceBetween(a: LocationPoint, b: LocationPoint): number {
     Math.cos(latitudeA) *
       Math.cos(latitudeB) *
       Math.sin(deltaLongitude / 2) ** 2;
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - haversine) 得到 NaN。
+  const term = clampHaversineTerm(haversine);
   return (
     2 *
     EARTH_RADIUS_M *
-    Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine))
+    Math.atan2(Math.sqrt(term), Math.sqrt(1 - term))
   );
 }
 
@@ -297,8 +301,8 @@ export function calculateTerrainMetrics(
   return {
     totalAscent,
     totalDescent,
-    maxElevation: Math.max(...elevations),
-    minElevation: Math.min(...elevations),
+    maxElevation: maxOfOr(elevations, 0),
+    minElevation: minOfOr(elevations, 0),
     averageGrade:
       horizontalDistance > 0
         ? (totalAscent / horizontalDistance) * 100
@@ -723,8 +727,14 @@ export function normalizeRideRecord(
     effectivePowerSource,
     virtualFtpW,
   );
+  // 以單次迴圈求峰值：功率序列在長騎乘可達數萬點，展開運算子（Math.max(...arr)）會超出
+  // JS 引擎的參數上限而拋 RangeError，使整筆紀錄正規化失敗。
+  let peakPowerSample = 0;
+  for (const power of normalizedPowerHistory) {
+    if (power > peakPowerSample) peakPowerSample = power;
+  }
   const normalizedMaxPower = normalizePowerValue(
-    Math.max(nonNegative(source.maxPower), ...normalizedPowerHistory, 0),
+    Math.max(nonNegative(source.maxPower), peakPowerSample),
     effectivePowerSource,
     virtualFtpW,
   );

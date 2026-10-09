@@ -1,6 +1,7 @@
 import type { RideRecord } from "@/lib/ride-context";
 import { SPORT_META, type SportType } from "./sport-metrics";
 import { createLocalizedExportFilename, exportTranslation } from "./i18n/export-localization";
+import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
 const GPX_EPOCH_THRESHOLD = 946_684_800_000;
 
@@ -59,7 +60,7 @@ export function createGpxContent(record: RideRecord): string | null {
     <desc>${description}</desc>
     <type>${sport.gpxType}</type>
     <time>${new Date(record.date).toISOString()}</time>
-    <bounds minlat="${Math.min(...latitudes).toFixed(7)}" minlon="${Math.min(...longitudes).toFixed(7)}" maxlat="${Math.max(...latitudes).toFixed(7)}" maxlon="${Math.max(...longitudes).toFixed(7)}"/>
+    <bounds minlat="${minOfOr(latitudes, 0).toFixed(7)}" minlon="${minOfOr(longitudes, 0).toFixed(7)}" maxlat="${maxOfOr(latitudes, 0).toFixed(7)}" maxlon="${maxOfOr(longitudes, 0).toFixed(7)}"/>
   </metadata>
   <trk>
     <name>${routeName}</name>

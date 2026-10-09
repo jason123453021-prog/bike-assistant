@@ -19,8 +19,28 @@ export interface RemoteModelManifest extends RemoteModelPayload {
 }
 
 const SPORT_TYPES: GovernedSportType[] = ["cycling", "running", "hiking", "trail_running"];
-const VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$/;
+/**
+ * 版本格式：`YYYY.MM.DD`，可選序號（`.N`）與 `-rN` 修訂號。
+ *
+ * 舊版僅接受 `^\d{4}\.\d{2}\.\d{2}(?:\.\d+)?$`，但內建模型版本是 `2026.08.24-r3`，
+ * 因此 `isModelVersionNewer(candidate, getActiveModelVersion())` 永遠回 false
+ * → 遠端模型更新即使通過完整性驗證也從未被套用（B8）。
+ */
+const VERSION_PATTERN = /^(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?(?:-r(\d+))?$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+
+/** 將版本字串轉為可比較的數列 [年, 月, 日, 序號, 修訂號]；格式不符時回 null。 */
+function parseModelVersion(version: string): number[] | null {
+  const match = VERSION_PATTERN.exec(version);
+  if (!match) return null;
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    Number(match[4] ?? 0),
+    Number(match[5] ?? 0),
+  ];
+}
 
 function isFiniteInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
@@ -60,11 +80,11 @@ export function serializeModelPayload(payload: RemoteModelPayload): string {
 }
 
 export function isModelVersionNewer(candidate: string, current: string): boolean {
-  if (!VERSION_PATTERN.test(candidate) || !VERSION_PATTERN.test(current)) return false;
-  const candidateParts = candidate.split(".").map(Number);
-  const currentParts = current.split(".").map(Number);
-  for (let index = 0; index < Math.max(candidateParts.length, currentParts.length); index += 1) {
-    const difference = (candidateParts[index] ?? 0) - (currentParts[index] ?? 0);
+  const candidateParts = parseModelVersion(candidate);
+  const currentParts = parseModelVersion(current);
+  if (!candidateParts || !currentParts) return false;
+  for (let index = 0; index < candidateParts.length; index += 1) {
+    const difference = candidateParts[index] - currentParts[index];
     if (difference !== 0) return difference > 0;
   }
   return false;

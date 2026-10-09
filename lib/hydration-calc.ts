@@ -271,9 +271,12 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
 export const DEFAULT_HYDRATION_THRESHOLD_ML = 250;
 
 // ─── 格式化顯示 ────────────────────────────────────────────────────────────────
+/**
+ * 格式化汗率顯示；非有限值或低於 100 ml/h 一律顯示「低」。
+ * @internal 目前無 UI 呼叫端，保留供未來補水儀表使用。
+ */
 export function formatSweatRate(mlPerHour: number): string {
-  if (mlPerHour < 100) return "低";
-  if (mlPerHour < 500) return `${mlPerHour} ml/h`;
-  if (mlPerHour < 1000) return `${(mlPerHour / 1000).toFixed(1)} L/h`;
+  if (!Number.isFinite(mlPerHour) || mlPerHour < 100) return "低";
+  if (mlPerHour < 500) return `${Math.round(mlPerHour)} ml/h`;
   return `${(mlPerHour / 1000).toFixed(1)} L/h`;
 }

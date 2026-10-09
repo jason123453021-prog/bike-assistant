@@ -10,6 +10,39 @@ export function shouldScheduleTouchGuardRelock(
   return touchGuardPreferenceEnabled && rideIsActive;
 }
 
+/**
+ * 計算「閒置重鎖」還需要等待的毫秒數。
+ *
+ * 防誤觸鎖解鎖後不再以固定秒數重鎖：使用者的每次觸控／拖曳都會重置閒置計時，
+ * 只有連續未操作超過 `relockAfterMs` 才真正上鎖。`lastUserInteractionAtMs` 為
+ * `null`（尚無任何互動紀錄，例如騎乘剛開始）時以 `nowMs` 起算，等價於「從現在
+ * 開始閒置倒數」。
+ */
+export function nextTouchGuardRelockDelayMs(input: {
+  nowMs: number;
+  /** 最後一次使用者互動的時間戳；無紀錄時傳 null。 */
+  lastUserInteractionAtMs: number | null;
+  /** 閒置多久後重鎖（毫秒）。 */
+  relockAfterMs: number;
+}): number {
+  const relockAfterMs = Number.isFinite(input.relockAfterMs)
+    ? Math.max(0, input.relockAfterMs)
+    : 0;
+  const lastInteractionAtMs =
+    input.lastUserInteractionAtMs !== null && Number.isFinite(input.lastUserInteractionAtMs)
+      ? input.lastUserInteractionAtMs
+      : input.nowMs;
+  const idleElapsedMs = Math.max(0, input.nowMs - lastInteractionAtMs);
+  if (!Number.isFinite(idleElapsedMs)) {
+    // nowMs 為 NaN 時無法判斷閒置長度；Math.max(0, NaN) 會回 NaN，
+    // 而 setTimeout(NaN) 會立即觸發（解鎖後瞬間又被鎖上）。
+    // 保守視為「剛互動」：回傳完整等待時間，絕不產生 NaN 延遲。
+    return relockAfterMs;
+  }
+  return Math.max(0, relockAfterMs - idleElapsedMs);
+}
+
+
 export interface LiveRideReadingSample {
   rawSpeedKmh: number;
   displacementM: number | null;

@@ -1,4 +1,5 @@
 import type { RideRecord } from "./ride-context";
+import { clampHaversineTerm } from "./geo-distance";
 
 const EARTH_RADIUS_M = 6_371_000;
 
@@ -22,7 +23,9 @@ function distanceBetween(
   const longitudeDelta = radians(longitudeB - longitudeA);
   const haversine = Math.sin(latitudeDelta / 2) ** 2
     + Math.cos(radians(latitudeA)) * Math.cos(radians(latitudeB)) * Math.sin(longitudeDelta / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  // R41：夾制中間項，避免浮點誤差讓 Math.sqrt(1 - haversine) 得到 NaN。
+  const term = clampHaversineTerm(haversine);
+  return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
 }
 
 /** 僅由本機 GPS 點建立海拔帶；資料不足時安全回傳空陣列。 */

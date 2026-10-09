@@ -73,6 +73,12 @@ function InnerLayout() {
             options={{ headerShown: false, presentation: "fullScreenModal" }}
           />
           <Stack.Screen name="privacy" options={{ headerShown: false }} />
+          <Stack.Screen name="training-analysis" options={{ headerShown: false }} />
+          <Stack.Screen name="goals" options={{ headerShown: false }} />
+          <Stack.Screen name="gear" options={{ headerShown: false }} />
+          <Stack.Screen name="route-builder" options={{ headerShown: false }} />
+          <Stack.Screen name="segments" options={{ headerShown: false }} />
+          <Stack.Screen name="workouts" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" />
         </Stack>
         <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />

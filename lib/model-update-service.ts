@@ -14,6 +14,7 @@ import {
   applyVerifiedSportModelProfiles,
   getActiveModelVersion,
 } from "./model-governance";
+import { reportRecoverableIssue } from "./release-safe-log";
 
 const MODEL_UPDATE_CACHE_KEY = "@bike_assistant/model-update/verified-manifest";
 const MODEL_UPDATE_LAST_CHECK_KEY = "@bike_assistant/model-update/last-check-at";
@@ -55,7 +56,8 @@ export async function hydrateVerifiedModelCache(): Promise<boolean> {
     const stored = await AsyncStorage.getItem(MODEL_UPDATE_CACHE_KEY);
     if (!stored) return false;
     return await applyManifestIfNewer(JSON.parse(stored) as RemoteModelManifest);
-  } catch {
+  } catch (error) {
+    reportRecoverableIssue("[ModelUpdate] 已驗證模型快取還原失敗，改用內建模型", error);
     return false;
   }
 }
@@ -72,7 +74,6 @@ export async function checkModelUpdateOnAppLaunch(now = Date.now()): Promise<Mod
   try {
     const lastCheckAt = Number(await AsyncStorage.getItem(MODEL_UPDATE_LAST_CHECK_KEY) ?? 0);
     if (Number.isFinite(lastCheckAt) && now - lastCheckAt < MODEL_UPDATE_INTERVAL_MS) return "throttled";
-    await AsyncStorage.setItem(MODEL_UPDATE_LAST_CHECK_KEY, String(now));
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -83,6 +84,9 @@ export async function checkModelUpdateOnAppLaunch(now = Date.now()): Promise<Mod
         signal: controller.signal,
       });
       if (!response.ok) return "offline-fallback";
+      // 只有真的取得伺服器回應才記錄檢查時間：離線／逾時不得吃掉七天的重試額度，
+      // 否則一次斷網就會讓模型更新停滯整整一週。
+      await AsyncStorage.setItem(MODEL_UPDATE_LAST_CHECK_KEY, String(now));
       const manifest = await response.json() as RemoteModelManifest;
       if (!isAcceptedManifest(manifest) || !await verifyManifestIntegrity(manifest)) return "rejected";
       if (!isModelVersionNewer(manifest.model.version, getActiveModelVersion())) return "unchanged";
@@ -92,7 +96,8 @@ export async function checkModelUpdateOnAppLaunch(now = Date.now()): Promise<Mod
     } finally {
       clearTimeout(timeout);
     }
-  } catch {
+  } catch (error) {
+    reportRecoverableIssue("[ModelUpdate] 模型更新檢查失敗，沿用內建／已驗證模型", error);
     return "offline-fallback";
   }
 }

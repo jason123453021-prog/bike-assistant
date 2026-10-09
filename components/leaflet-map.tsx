@@ -19,6 +19,7 @@
 
 import React, {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -27,26 +28,18 @@ import React, {
 import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import type { PoiMarker } from "@/lib/poi-layer";
+import {
+  buildTrailAppendUpdate,
+  buildTrailUpdate,
+  toLeafletSegments,
+  type LeafletSegments,
+} from "@/lib/leaflet-trail-sync";
 
 export interface LatLng {
   latitude: number;
   longitude: number;
   /** 安全軌跡斷點；此點開始新的折線，不與前一點相連。 */
   segmentStart?: boolean;
-}
-
-function toLeafletSegments(points?: LatLng[]): number[][][] {
-  const segments: number[][][] = [];
-  let current: number[][] = [];
-  for (const point of points ?? []) {
-    if (point.segmentStart && current.length > 0) {
-      segments.push(current);
-      current = [];
-    }
-    current.push([point.latitude, point.longitude]);
-  }
-  if (current.length > 0) segments.push(current);
-  return segments;
 }
 
 /** 顯示於地圖的導航路徑圖層；每個圖層各自管理折線、起訖點與方向箭頭。 */
@@ -88,11 +81,23 @@ export interface LeafletMapProps {
   onPanDrag?: () => void;
   onMapReady?: () => void;
   onMapLongPress?: (lat: number, lon: number) => void;
+  /**
+   * 使用者在 WebView 內觸控地圖（拖曳、縮放、點擊）時回報一次。
+   * 供自動調暗在觸控地圖時立即還原亮度；以 500ms 節流。
+   */
+  onUserInteraction?: () => void;
   // Map data
   currentPos?: { lat: number; lon: number; heading: number } | null;
   gpxPolyline?: LatLng[];
   routeOverlays?: NavigationRouteOverlay[];
   passedPolyline?: LatLng[];
+  /**
+   * R23：穩定身分的完整路線座標。搭配 `passedRouteCount` 使用時，父層不必為每個
+   * GPS 取樣重新配置一條與路線等長的新陣列（數千個物件 → Hermes GC 壓力）。
+   */
+  passedRouteCoords?: LatLng[];
+  /** R23：`passedRouteCoords` 的前幾個點屬於「已通過路徑」。 */
+  passedRouteCount?: number;
   liveTrail?: LatLng[];
   returnPolyline?: LatLng[];
   isOffRoute?: boolean;
@@ -228,9 +233,172 @@ var headingUpMode = false;
 
 // OpenStreetMap 標準道路圖磚不需要 Carto API key，避免圖上出現 API key 錯誤浮水印。
 var baseTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-var baseTileLayer = L.tileLayer(baseTileUrl, {
+
+// ── 離線圖磚快取（R50） ─────────────────────────────────────────
+// 只做「被動快取」：使用者看過的圖磚才寫入 IndexedDB，**不做批量預下載**
+// （遵守 OSM 圖磚使用政策）。容量以 TILE_CACHE_MAX_ENTRIES 為上限，
+// 超過時依寫入時間淘汰最舊的 25%。IndexedDB 不可用時自動回退為直接連網。
+var TILE_CACHE_DB = 'bike-assistant-tiles';
+var TILE_CACHE_STORE = 'tiles';
+var TILE_CACHE_MAX_ENTRIES = 3000;
+var tileCacheCount = 0;
+
+function openTileCache() {
+  return new Promise(function(resolve) {
+    try {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      var request = indexedDB.open(TILE_CACHE_DB, 1);
+      request.onupgradeneeded = function() {
+        var db = request.result;
+        if (!db.objectStoreNames.contains(TILE_CACHE_STORE)) {
+          db.createObjectStore(TILE_CACHE_STORE);
+        }
+      };
+      request.onsuccess = function() { resolve(request.result); };
+      request.onerror = function() { resolve(null); };
+    } catch (error) {
+      resolve(null);
+    }
+  });
+}
+
+var tileCachePromise = openTileCache();
+
+function readCachedTile(url) {
+  return tileCachePromise.then(function(db) {
+    if (!db) return null;
+    return new Promise(function(resolve) {
+      try {
+        var tx = db.transaction(TILE_CACHE_STORE, 'readonly');
+        var req = tx.objectStore(TILE_CACHE_STORE).get(url);
+        req.onsuccess = function() { resolve(req.result || null); };
+        req.onerror = function() { resolve(null); };
+      } catch (error) {
+        resolve(null);
+      }
+    });
+  });
+}
+
+function pruneTileCache(db) {
+  return new Promise(function(resolve) {
+    try {
+      var tx = db.transaction(TILE_CACHE_STORE, 'readwrite');
+      var store = tx.objectStore(TILE_CACHE_STORE);
+      var entries = [];
+      var cursorReq = store.openCursor();
+      cursorReq.onsuccess = function() {
+        var cursor = cursorReq.result;
+        if (!cursor) {
+          entries.sort(function(a, b) { return a.at - b.at; });
+          var removeCount = Math.floor(entries.length * 0.25);
+          for (var i = 0; i < removeCount; i += 1) store.delete(entries[i].key);
+          tileCacheCount = entries.length - removeCount;
+          return;
+        }
+        var value = cursor.value;
+        entries.push({ key: cursor.key, at: value && value.at ? value.at : 0 });
+        cursor.continue();
+      };
+      tx.oncomplete = function() { resolve(); };
+      tx.onerror = function() { resolve(); };
+    } catch (error) {
+      resolve();
+    }
+  });
+}
+
+function writeCachedTile(url, blob) {
+  return tileCachePromise.then(function(db) {
+    if (!db) return;
+    return new Promise(function(resolve) {
+      try {
+        var tx = db.transaction(TILE_CACHE_STORE, 'readwrite');
+        tx.objectStore(TILE_CACHE_STORE).put({ blob: blob, at: Date.now() }, url);
+        tx.oncomplete = function() {
+          tileCacheCount += 1;
+          if (tileCacheCount > TILE_CACHE_MAX_ENTRIES) pruneTileCache(db);
+          resolve();
+        };
+        tx.onerror = function() { resolve(); };
+      } catch (error) {
+        resolve();
+      }
+    });
+  });
+}
+
+/** 清空離線圖磚快取（供設定頁或除錯使用）。 */
+function clearTileCache() {
+  return tileCachePromise.then(function(db) {
+    if (!db) return;
+    return new Promise(function(resolve) {
+      try {
+        var tx = db.transaction(TILE_CACHE_STORE, 'readwrite');
+        tx.objectStore(TILE_CACHE_STORE).clear();
+        tx.oncomplete = function() { tileCacheCount = 0; resolve(); };
+        tx.onerror = function() { resolve(); };
+      } catch (error) {
+        resolve();
+      }
+    });
+  });
+}
+
+// 先查 IndexedDB，命中就以 blob URL 顯示；未命中才連網並寫入快取。
+var CachedTileLayer = L.TileLayer.extend({
+  createTile: function(coords, done) {
+    var tile = document.createElement('img');
+    tile.alt = '';
+    tile.setAttribute('role', 'presentation');
+    var url = this.getTileUrl(coords);
+    var finished = false;
+    function finish(error) {
+      if (finished) return;
+      finished = true;
+      done(error || null, tile);
+    }
+    function showBlob(blob) {
+      var objectUrl = URL.createObjectURL(blob);
+      tile.onload = function() {
+        URL.revokeObjectURL(objectUrl);
+        finish(null);
+      };
+      tile.src = objectUrl;
+    }
+    readCachedTile(url).then(function(cached) {
+      if (cached && cached.blob) { showBlob(cached.blob); return; }
+      fetch(url, { mode: 'cors' })
+        .then(function(response) {
+          if (!response.ok) throw new Error('tile ' + response.status);
+          return response.blob();
+        })
+        .then(function(blob) {
+          writeCachedTile(url, blob);
+          showBlob(blob);
+        })
+        .catch(function() {
+          // 回退：交給瀏覽器直接載入（仍可能命中 HTTP 快取）。
+          tile.onload = function() { finish(null); };
+          tile.src = url;
+        });
+    });
+    tile.onerror = function() { finish(new Error('tile error')); };
+    return tile;
+  },
+});
+
+var baseTileLayer = new CachedTileLayer(baseTileUrl, {
   maxZoom: 19,
   attribution: '&copy; OpenStreetMap contributors',
+  crossOrigin: true,
+  // R20：改為「移動結束才更新圖磚」。預設（3D 瀏覽器）會在每次 move／rotate
+  // 以 updateInterval 節流重算整張圖磚網格；騎乘中鏡頭每 1.2 秒移動一次，
+  // 等於整段騎乘都在重算。改成只在移動結束更新，並以 keepBuffer 預留外圈圖磚，
+  // 避免轉向或快速移動時出現空白邊。
+  updateWhenIdle: true,
+  updateInterval: 300,
+  keepBuffer: 4,
 }).addTo(map);
 
 function refreshBaseTiles() {
@@ -272,12 +440,49 @@ function clearRouteOverlays() {
   legacyArrows.forEach(function(marker) { map.removeLayer(marker); });
 }
 
+// 每段軌跡再切成固定長度的小折線：Leaflet 的 addLatLng 會對「整條折線」重新投影
+// 並重建 SVG path（成本隨總點數線性成長），切片後每次追加的成本固定，
+// 騎乘再久也不會越騎越卡（R23）。
+var TRAIL_CHUNK_SIZE = 200;
+
+function makeTrailLayer(coords) {
+  return L.polyline(coords, { color: '#00E676', weight: 3, opacity: 0.9 }).addTo(map);
+}
+
 function renderLiveTrailSegments(segments) {
-  trailLayers.forEach(function(layer) { map.removeLayer(layer); });
+  trailLayers.forEach(function(chunks) {
+    (chunks || []).forEach(function(layer) { map.removeLayer(layer); });
+  });
   trailLayers = [];
   (segments || []).forEach(function(coords) {
     if (!coords || !coords.length) return;
-    trailLayers.push(L.polyline(coords, { color: '#00E676', weight: 3, opacity: 0.9 }).addTo(map));
+    var chunks = [];
+    for (var start = 0; start < coords.length; start += TRAIL_CHUNK_SIZE) {
+      chunks.push(makeTrailLayer(coords.slice(start, start + TRAIL_CHUNK_SIZE)));
+    }
+    trailLayers.push(chunks);
+  });
+}
+
+// 騎乘期間每秒只追加新點，避免用整段軌跡重建折線；追加點一律落在最後一個未滿的切片。
+function appendLiveTrailSegments(additions) {
+  (additions || []).forEach(function(addition) {
+    var coords = (addition && addition.coords) || [];
+    if (!coords.length) return;
+    var index = addition.segmentIndex || 0;
+    var chunks = trailLayers[index];
+    if (!chunks) { chunks = []; trailLayers[index] = chunks; }
+    var layer = chunks[chunks.length - 1];
+    var count = layer ? layer.getLatLngs().length : 0;
+    for (var i = 0; i < coords.length; i++) {
+      if (!layer || count >= TRAIL_CHUNK_SIZE) {
+        layer = makeTrailLayer([]);
+        chunks.push(layer);
+        count = 0;
+      }
+      layer.addLatLng(coords[i]);
+      count += 1;
+    }
   });
 }
 
@@ -587,6 +792,22 @@ map.on('touchend', cancelLongPress);
 map.on('touchcancel', cancelLongPress);
 map.on('touchleave', cancelLongPress);
 
+// 使用者互動訊號（R43）：地圖佔畫面絕大部分，WebView 內的觸控不會冒泡到 RN 根 View，
+// 因此由 HTML 端主動回報，讓自動調暗能在觸控地圖時立即還原亮度。
+// 以 500ms 節流，避免拖曳期間產生大量 bridge 訊息。
+var lastUserInteractionPost = 0;
+function postUserInteraction() {
+  var now = Date.now();
+  if (now - lastUserInteractionPost < 500) return;
+  lastUserInteractionPost = now;
+  if (window.ReactNativeWebView) {
+    window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'userInteraction' }));
+  }
+}
+document.addEventListener('touchstart', postUserInteraction, { passive: true });
+document.addEventListener('mousedown', postUserInteraction, { passive: true });
+document.addEventListener('wheel', postUserInteraction, { passive: true });
+
 // Message handler
 function handleMessage(data) {
   try {
@@ -594,25 +815,31 @@ function handleMessage(data) {
     switch(msg.type) {
       case 'setCurrentPos':
         var lat = msg.lat, lon = msg.lon;
-        // Accuracy circle
-        if (posAccMarker) { map.removeLayer(posAccMarker); posAccMarker = null; }
-        posAccMarker = L.circle([lat, lon], {
-          radius: 30,
-          color: 'rgba(0,122,255,0.3)',
-          fillColor: 'rgba(0,122,255,0.15)',
-          fillOpacity: 1,
-          weight: 1,
-        }).addTo(map);
-        // Position marker is intentionally a circular blue dot. Heading is retained for wind/navigation calculations only.
-        if (posMarker) { map.removeLayer(posMarker); posMarker = null; }
-        if (directionArrowMarker) { map.removeLayer(directionArrowMarker); directionArrowMarker = null; }
-        posMarker = L.marker([lat, lon], {
-          icon: makeCircleIcon('#007AFF', 18, '#fff'),
-          zIndexOffset: 1000,
-        }).addTo(map);
-        if (msg.follow) {
-          map.setView([lat, lon], map.getZoom(), { animate: true, duration: 0.5 });
+        // 就地更新（R19）：remove + 重建會讓每次 GPS 取樣都重建圖層與 DOM，
+        // 是騎乘中卡頓的主因之一；只有第一次定位才建立圖層。
+        if (!posAccMarker) {
+          posAccMarker = L.circle([lat, lon], {
+            radius: 30,
+            color: 'rgba(0,122,255,0.3)',
+            fillColor: 'rgba(0,122,255,0.15)',
+            fillOpacity: 1,
+            weight: 1,
+          }).addTo(map);
+        } else {
+          posAccMarker.setLatLng([lat, lon]);
         }
+        // Position marker is intentionally a circular blue dot. Heading is retained for wind/navigation calculations only.
+        if (directionArrowMarker) { map.removeLayer(directionArrowMarker); directionArrowMarker = null; }
+        if (!posMarker) {
+          posMarker = L.marker([lat, lon], {
+            icon: makeCircleIcon('#007AFF', 18, '#fff'),
+            zIndexOffset: 1000,
+          }).addTo(map);
+        } else {
+          posMarker.setLatLng([lat, lon]);
+        }
+        // 跟隨鏡頭改由 RN 端節流後用 animateCamera 下達，WebView 不再自行啟動第二個動畫，
+        // 避免兩個 setView 互相 cancel 造成按下開始後畫面抖動。
         break;
       case 'setGpxPolyline':
         renderRouteOverlays((msg.segments || []).map(function(coords, index) {
@@ -628,8 +855,18 @@ function handleMessage(data) {
       case 'setPassedPolyline':
         passedLayer.setLatLngs(msg.coords);
         break;
+      // R20：導航中「已通過路徑」只追加新點。整段重送會讓 Leaflet 對數千個點
+      // 重新投影並重建 SVG path，是騎乘中每 3 秒一次的主執行緒長停頓主因。
+      case 'appendPassedPolyline':
+        (msg.additions || []).forEach(function(coord) {
+          passedLayer.addLatLng(coord);
+        });
+        break;
       case 'setLiveTrail':
         renderLiveTrailSegments(msg.segments || []);
+        break;
+      case 'appendLiveTrail':
+        appendLiveTrailSegments(msg.additions || []);
         break;
       case 'setReturnPolyline':
         returnLayer.setLatLngs(msg.coords);
@@ -649,7 +886,13 @@ function handleMessage(data) {
         if (returnEndMarker) { map.removeLayer(returnEndMarker); returnEndMarker = null; }
         break;
       case 'animateCamera':
-        map.setView([msg.lat, msg.lon], msg.zoom || map.getZoom(), { animate: true, duration: 0.6 });
+        // duration 由 RN 以毫秒傳入；限制在 0.2～0.6 秒，避免動畫比取樣間隔還長而互相打斷。
+        var cameraDurationSec = Math.min(0.6, Math.max(0.2, (Number(msg.duration) || 600) / 1000));
+        map.setView([msg.lat, msg.lon], msg.zoom || map.getZoom(), {
+          animate: true,
+          duration: cameraDurationSec,
+          noMoveStart: true,
+        });
         break;
       case 'setBearing':
         // 僅由 App 的定位模式狀態機呼叫：平滑 COG 朝前或正北置中；自由模式不送此命令。
@@ -790,8 +1033,13 @@ function handleMessage(data) {
       case 'refreshBaseTiles':
         refreshBaseTiles();
         break;
+      case 'clearTileCache':
+        clearTileCache();
+        break;
     }
-  } catch(e) {}
+  } catch {
+    // WebView 訊息處理失敗不影響地圖互動，刻意忽略。
+  }
 }
 
 // Listen for messages from React Native
@@ -809,6 +1057,14 @@ setTimeout(function() {
 </body>
 </html>`;
 
+/**
+ * WebView 的 `source` 必須維持穩定身分。
+ *
+ * 舊版寫成行內物件（每次 render 都把新建立的 `{ html: LEAFLET_HTML }` 傳給 `source`），
+ * 讓 react-native-webview 重新比對來源；騎乘中每個 GPS 取樣都會白白付一次成本（R23）。
+ */
+const LEAFLET_SOURCE = { html: LEAFLET_HTML };
+
 const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
   (
     {
@@ -817,10 +1073,13 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
       onPanDrag,
       onMapReady,
       onMapLongPress,
+      onUserInteraction,
       currentPos,
       gpxPolyline,
       routeOverlays,
       passedPolyline,
+      passedRouteCoords,
+      passedRouteCount,
       liveTrail,
       returnPolyline,
       isOffRoute,
@@ -838,7 +1097,17 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
   ) => {
     const webViewRef = useRef<WebView>(null);
     const [isReady, setIsReady] = useState(false);
-    const followUserRef = useRef(true);
+    /** 上次已送到 WebView 的軌跡分段；用於只傳增量。 */
+    const trailSyncRef = useRef<LeafletSegments | null>(null);
+    /** 上次已送到 WebView 的「已通過路徑」點數；用於只傳增量（R20）。 */
+    const passedSyncRef = useRef(0);
+    /**
+     * R23：上次已轉換的即時軌跡點陣列（`liveTrail` 只會往後追加，前綴保留物件身分），
+     * 用最後一個點的身分即可 O(1) 判定純追加，只轉換新增點。
+     */
+    const trailPointsRef = useRef<LatLng[] | null>(null);
+    /** 上次已送到 WebView 的 headingUp 狀態；低頻狀態不需每次旋轉重送。 */
+    const headingUpSyncRef = useRef<boolean | null>(null);
 
     // Expose imperative API
     useImperativeHandle(ref, () => ({
@@ -847,25 +1116,29 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
         webViewRef.current.postMessage(
           JSON.stringify({ type: "setBearing", bearing, headingUp }),
         );
-        webViewRef.current.postMessage(
-          JSON.stringify({ type: "setHeadingUpMode", enabled: headingUp }),
-        );
+        // R20：headingUp 是低頻狀態（只有切換定位模式才會變），每次旋轉都重送
+        // 只是白白多一則 bridge 訊息。
+        if (headingUpSyncRef.current !== headingUp) {
+          headingUpSyncRef.current = headingUp;
+          webViewRef.current.postMessage(
+            JSON.stringify({ type: "setHeadingUpMode", enabled: headingUp }),
+          );
+        }
       },
-      animateCamera: (opts, _anim) => {
+      animateCamera: (opts, anim) => {
         if (!webViewRef.current) return;
-        followUserRef.current = true;
         webViewRef.current.postMessage(
           JSON.stringify({
             type: "animateCamera",
             lat: opts.center.latitude,
             lon: opts.center.longitude,
             zoom: opts.zoom ?? 17,
+            duration: anim?.duration ?? 600,
           }),
         );
       },
       fitToCoordinates: (coords, opts) => {
         if (!webViewRef.current || coords.length === 0) return;
-        followUserRef.current = false;
         const mapped = coords.map((c) => [c.latitude, c.longitude]);
         webViewRef.current.postMessage(
           JSON.stringify({
@@ -877,6 +1150,12 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
       },
       clearNavigationGraphics: (clearLiveTrail = false) => {
         if (!webViewRef.current) return;
+        // 地圖端軌跡已被清除，增量基準必須失效，下一次同步改為整段重建。
+        if (clearLiveTrail) trailSyncRef.current = null;
+        // R23：點陣列鏡像同樣失效，否則重設後的新取樣會被當成已同步而漏畫。
+        if (clearLiveTrail) trailPointsRef.current = null;
+        // 地圖端的 passedLayer 一律被清空，基準一律失效（R20）。
+        passedSyncRef.current = 0;
         webViewRef.current.postMessage(
           JSON.stringify({ type: "clearNavigationGraphics", clearLiveTrail }),
         );
@@ -958,7 +1237,6 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
             lat: currentPos.lat,
             lon: currentPos.lon,
             heading: currentPos.heading,
-            follow: followUserRef.current,
           }),
         );
       }
@@ -987,24 +1265,94 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
       );
     }, [gpxPolyline, isReady, routeOverlays]);
 
-    // Send passed polyline
+    // Send passed polyline（R20：導航中只傳新增尾段；R23：未變動就完全不做事）
+    // 整段重送會讓 WebView 對數千個點重新投影並重建 SVG path；導航時
+    // nearestIdx 每筆取樣都會變，等於每 3 秒一次長時間卡頓。
+    // R23：父層改傳「穩定路線陣列 + 已通過點數」，本處只轉換新增尾段，避免
+    // 每個取樣都配置一條與整條路線等長的新陣列（數千個物件 → Hermes GC 壓力）。
     useEffect(() => {
-      if (!isReady || !webViewRef.current) return;
-      const coords = (passedPolyline ?? []).map((c) => [
-        c.latitude,
-        c.longitude,
-      ]);
+      if (!isReady || !webViewRef.current) {
+        passedSyncRef.current = 0;
+        return;
+      }
+      const routeCoords = passedRouteCoords ?? passedPolyline ?? [];
+      const total = passedRouteCoords
+        ? Math.min(Math.max(passedRouteCount ?? 0, 0), routeCoords.length)
+        : routeCoords.length;
+      const sent = passedSyncRef.current;
+      if (total === 0) {
+        if (sent === 0) return;
+        passedSyncRef.current = 0;
+        webViewRef.current.postMessage(
+          JSON.stringify({ type: "setPassedPolyline", coords: [] }),
+        );
+        return;
+      }
+      if (total === sent) return;
+      if (total < sent) {
+        // 路線被替換或重設（已通過路徑不再是延伸）：整段重送並重建基準。
+        passedSyncRef.current = total;
+        webViewRef.current.postMessage(
+          JSON.stringify({
+            type: "setPassedPolyline",
+            coords: routeCoords
+              .slice(0, total)
+              .map((c) => [c.latitude, c.longitude]),
+          }),
+        );
+        return;
+      }
+      const coords = routeCoords;
+      const additions = coords.slice(sent, total);
+      passedSyncRef.current = total;
       webViewRef.current.postMessage(
-        JSON.stringify({ type: "setPassedPolyline", coords }),
+        JSON.stringify({
+          type: "appendPassedPolyline",
+          additions: additions.map((c) => [c.latitude, c.longitude]),
+        }),
       );
-    }, [passedPolyline, isReady]);
+    }, [passedPolyline, passedRouteCoords, passedRouteCount, isReady]);
 
-    // Send live trail
+    // Send live trail（R20：只送新增點；R23：也只轉換新增點）
+    // 純追加快路徑由 lib/leaflet-trail-sync.ts 的純函式判定（可單獨單元測試），
+    // 只有重設、換路線等情況才走整段重建。
     useEffect(() => {
-      if (!isReady || !webViewRef.current) return;
+      if (!isReady || !webViewRef.current) {
+        trailSyncRef.current = null;
+        trailPointsRef.current = null;
+        return;
+      }
+      const append = buildTrailAppendUpdate(
+        trailPointsRef.current,
+        trailSyncRef.current,
+        liveTrail,
+      );
+      trailPointsRef.current = liveTrail ?? null;
+      if (append) {
+        if (append.length === 0) return;
+        webViewRef.current.postMessage(
+          JSON.stringify({
+            type: "appendLiveTrail",
+            additions: append,
+          }),
+        );
+        return;
+      }
       const segments = toLeafletSegments(liveTrail);
+      const update = buildTrailUpdate(trailSyncRef.current, segments);
+      trailSyncRef.current = segments;
+      if (update.mode === "append") {
+        if (update.additions.length === 0) return;
+        webViewRef.current.postMessage(
+          JSON.stringify({
+            type: "appendLiveTrail",
+            additions: update.additions,
+          }),
+        );
+        return;
+      }
       webViewRef.current.postMessage(
-        JSON.stringify({ type: "setLiveTrail", segments }),
+        JSON.stringify({ type: "setLiveTrail", segments: update.segments }),
       );
     }, [liveTrail, isReady]);
 
@@ -1069,12 +1417,19 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
       }
     }, [centerPinLocation, isReady]);
 
-    const handleMessage = (event: { nativeEvent: { data: string } }) => {
+    // R41：以 useCallback 穩定身分，避免父層每次重繪都讓 WebView 的 onMessage prop 換參考。
+    const handleMessage = useCallback((event: { nativeEvent: { data: string } }) => {
       try {
         const msg = JSON.parse(event.nativeEvent.data);
         if (msg.type === "ready") {
           setIsReady(true);
           onMapReady?.();
+          // 頁面（重新）載入後 WebView 內的圖層都是空的，增量基準必須歸零，
+          // 否則新的取樣會被當成「已送過」而不再補畫（R20）。
+          trailSyncRef.current = null;
+          trailPointsRef.current = null;
+          passedSyncRef.current = 0;
+          headingUpSyncRef.current = null;
           // Send initial region
           if (initialRegion && webViewRef.current) {
             const zoom = initialRegion.latitudeDelta
@@ -1090,8 +1445,9 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
             );
           }
         } else if (msg.type === "panDrag") {
-          followUserRef.current = false;
           onPanDrag?.();
+        } else if (msg.type === "userInteraction") {
+          onUserInteraction?.();
         } else if (msg.type === "mapLongPress") {
           onMapLongPress?.(msg.lat, msg.lon);
         } else if (msg.type === "mapCenterChanged") {
@@ -1105,7 +1461,6 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
           msg.type === "mapRotateEnd" &&
           typeof msg.bearing === "number"
         ) {
-          followUserRef.current = false;
           onMapRotateEnd?.(msg.bearing);
         } else if (
           msg.type === "photoMarkerPress" &&
@@ -1118,15 +1473,31 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
         ) {
           onPoiMarkerPress?.(msg.id);
         }
-      } catch {}
-    };
+      } catch {
+        // WebView 訊息處理失敗不影響地圖互動，刻意忽略。
+      }
+    }, [
+      initialRegion,
+      onMapCenterChanged,
+      onMapLongPress,
+      onMapMoveEnd,
+      onMapReady,
+      onMapRotateEnd,
+      onPanDrag,
+      onPhotoMarkerPress,
+      onPoiMarkerPress,
+      onUserInteraction,
+    ]);
 
     return (
-      <View style={[styles.container, style]}>
+      <View
+        style={[styles.container, style]}
+        onTouchStart={() => onUserInteraction?.()}
+      >
         <WebView
           ref={webViewRef}
           style={styles.webView}
-          source={{ html: LEAFLET_HTML }}
+          source={LEAFLET_SOURCE}
           onMessage={handleMessage}
           javaScriptEnabled
           domStorageEnabled

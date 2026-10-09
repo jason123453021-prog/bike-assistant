@@ -58,9 +58,16 @@ export function calculateNormalizedPower(
  * GPS 功率序列未必是 1 秒取樣，因此使用有效騎乘時間推估取樣間距。
  */
 export function calculateNormalizedPowerFromHistory(powerHistory: number[], movingTimeSeconds: number): number | undefined {
-  const samples = powerHistory.filter((power) => Number.isFinite(power) && power >= 0);
+  // 單次迴圈同時完成過濾與總和：長騎乘的功率序列可達數萬點，避免多跑一趟 reduce。
+  const samples: number[] = [];
+  let sampleSum = 0;
+  for (const power of powerHistory) {
+    if (!Number.isFinite(power) || power < 0) continue;
+    samples.push(power);
+    sampleSum += power;
+  }
   if (samples.length === 0) return undefined;
-  const average = samples.reduce((sum, power) => sum + power, 0) / samples.length;
+  const average = sampleSum / samples.length;
   if (samples.length < 2 || movingTimeSeconds <= 0) return Math.round(average);
 
   const secondsPerSample = movingTimeSeconds / samples.length;
@@ -220,6 +227,8 @@ export function analyzeTraining(
 /**
  * 獲取恢復建議
  * 基於訓練負荷等級推薦恢復時間
+ *
+ * @internal 目前無呼叫端；保留供未來訓練負荷頁面使用。
  */
 export function getRecoveryRecommendation(trainingLoad: number): {
   hours: number;
@@ -258,6 +267,9 @@ export function getRecoveryRecommendation(trainingLoad: number): {
  * FTP 自適應計算
  * 根據歷史最大功率自動調整 FTP 估算值
  * 公式：新 FTP = 歷史平均最大功率 × 0.75（FTP 通常為最大功率的 75%）
+ *
+ * @internal 目前無呼叫端；正式 FTP 建議一律走 `lib/ftp-recommendation.ts` 的
+ * 20 分鐘功率法（需使用者確認才寫入設定），本函式僅保留供相容與測試。
  */
 export function calculateAdaptiveFTP(
   maxPowerHistory: number[],
@@ -324,6 +336,9 @@ export interface PeriodTrainingStats {
 
 /**
  * 計算周期訓練統計
+ *
+ * @internal 目前無呼叫端；保留供未來訓練週期頁面使用。
+ * 注意：`ifValues` 為空時 `averageIntensity` 與 `intensityDistribution` 一律回 0（不產生 NaN）。
  */
 export function calculatePeriodStats(
   tssValues: number[],
@@ -351,7 +366,10 @@ export function calculatePeriodStats(
   const totalTSS = tssValues.reduce((a, b) => a + b, 0);
   const averageTSS = totalTSS / tssValues.length;
   const totalDuration = durationValues.reduce((a, b) => a + b, 0);
-  const averageIntensity = ifValues.reduce((a, b) => a + b, 0) / ifValues.length;
+  // 舊紀錄可能只有 TSS 而沒有 IF；分母為 0 時必須回 0，否則會產生 NaN 污染顯示。
+  const averageIntensity = ifValues.length > 0
+    ? ifValues.reduce((a, b) => a + b, 0) / ifValues.length
+    : 0;
 
   // 計算強度分布
   const intensityDistribution = {
@@ -362,14 +380,15 @@ export function calculatePeriodStats(
     anaerobic: ifValues.filter((if_) => if_ >= 1.15).length,
   };
 
-  // 歸一化為百分比
+  // 歸一化為百分比；沒有任何 IF 樣本時 total 為 0，一律回 0 而非 NaN。
   const total = Object.values(intensityDistribution).reduce((a, b) => a + b, 0);
+  const share = (count: number) => (total > 0 ? Math.round((count / total) * 100) : 0);
   const normalized = {
-    recovery: Math.round((intensityDistribution.recovery / total) * 100),
-    endurance: Math.round((intensityDistribution.endurance / total) * 100),
-    tempo: Math.round((intensityDistribution.tempo / total) * 100),
-    threshold: Math.round((intensityDistribution.threshold / total) * 100),
-    anaerobic: Math.round((intensityDistribution.anaerobic / total) * 100),
+    recovery: share(intensityDistribution.recovery),
+    endurance: share(intensityDistribution.endurance),
+    tempo: share(intensityDistribution.tempo),
+    threshold: share(intensityDistribution.threshold),
+    anaerobic: share(intensityDistribution.anaerobic),
   };
 
   // 計算訓練負荷等級

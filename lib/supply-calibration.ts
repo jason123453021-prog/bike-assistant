@@ -47,7 +47,15 @@ export interface AutomaticSweatCalibrationInput {
   currentMultiplier: number;
   completedCalibrations: number;
   lastProcessedRideId?: string;
+  /**
+   * 校正基準必須與實際補水模型使用同一個體表面積（BSA）輸入；
+   * 未提供時沿用 175 cm 的通用值，維持舊行為。
+   */
+  riderHeightCm?: number;
 }
+
+/** 未提供身高時的通用基準（與 `calculateSweatLoss` 的標準人假設一致）。 */
+export const DEFAULT_CALIBRATION_RIDER_HEIGHT_CM = 175;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -61,7 +69,10 @@ function median(values: number[]): number {
     : sorted[middle];
 }
 
-function getAutomaticRideRatio(ride: AutomaticSweatCalibrationRide): number | undefined {
+function getAutomaticRideRatio(
+  ride: AutomaticSweatCalibrationRide,
+  riderHeightCm: number,
+): number | undefined {
   const movingTime = Math.max(0, ride.movingTime ?? ride.duration);
   const profile = ride.calculationProfile;
   if (movingTime < MIN_AUTOMATIC_DURATION_SEC || ride.totalSweatMl < 350 || !profile) return undefined;
@@ -78,7 +89,7 @@ function getAutomaticRideRatio(ride: AutomaticSweatCalibrationRide): number | un
   const environment = profile.environment;
   const neutralHourlyEstimate = calculateSweatLoss({
     weightKg: profile.riderWeightKg,
-    heightCm: 175,
+    heightCm: riderHeightCm,
     powerW: ride.avgPower,
     ftpW: profile.ftpW,
     speedKmh: ride.avgSpeed,
@@ -105,6 +116,11 @@ function getAutomaticRideRatio(ride: AutomaticSweatCalibrationRide): number | un
 export function deriveAutomaticSweatCalibration(input: AutomaticSweatCalibrationInput): SweatCalibrationResult {
   const currentMultiplier = clamp(Number.isFinite(input.currentMultiplier) ? input.currentMultiplier : 1, MIN_MULTIPLIER, MAX_MULTIPLIER);
   const count = Math.max(0, Math.floor(input.completedCalibrations || 0));
+  const riderHeightCm = clamp(
+    Number.isFinite(input.riderHeightCm) ? Number(input.riderHeightCm) : DEFAULT_CALIBRATION_RIDER_HEIGHT_CM,
+    120,
+    220,
+  );
   const mostRecentRides = [...input.rides]
     .sort((left, right) => right.date - left.date)
     .slice(0, MAX_AUTOMATIC_RIDES);
@@ -120,7 +136,7 @@ export function deriveAutomaticSweatCalibration(input: AutomaticSweatCalibration
   }
 
   const ratios = mostRecentRides
-    .map(getAutomaticRideRatio)
+    .map((ride) => getAutomaticRideRatio(ride, riderHeightCm))
     .filter((ratio): ratio is number => ratio !== undefined);
   if (ratios.length < MIN_AUTOMATIC_RIDES) {
     return {

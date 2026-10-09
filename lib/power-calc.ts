@@ -4,6 +4,8 @@
  * 支援天氣連動空氣密度（溫度+濕度修正）
  * 下坡時功率合理降低（重力分量為負，輸出最低為 0）
  */
+import { clampHaversineTerm } from "./geo-distance";
+
 // 物理常數
 const RHO_STD = 1.225;   // 標準空氣密度 kg/m³（海平面 15°C）
 export const G = 9.81;   // 重力加速度 m/s²
@@ -20,11 +22,17 @@ const ROTATING_MASS_FACTOR = 1.05;
  * 溫度越高 → 空氣密度越低；濕度越高 → 空氣密度略降
  */
 export function calcAirDensity(tempC: number, humidityPct = 60): number {
+  // R41：Magnus 公式的分母 (237.3 + tempC) 在 tempC = -237.3 時為 0 → Infinity → NaN，
+  // 會讓整條功率／卡路里鏈變成 NaN。先夾到地表可能出現的溫度與濕度範圍。
+  const safeTempC = Number.isFinite(tempC) ? Math.min(60, Math.max(-60, tempC)) : 20;
+  const safeHumidityPct = Number.isFinite(humidityPct)
+    ? Math.min(100, Math.max(0, humidityPct))
+    : 60;
   // 飽和水蒸氣壓（Magnus 公式）
-  const Psat = 6.1078 * Math.pow(10, (7.5 * tempC) / (237.3 + tempC)) * 100; // Pa
-  const Pv = (humidityPct / 100) * Psat;
+  const Psat = 6.1078 * Math.pow(10, (7.5 * safeTempC) / (237.3 + safeTempC)) * 100; // Pa
+  const Pv = (safeHumidityPct / 100) * Psat;
   const Pd = 101325 - Pv; // 乾空氣分壓
-  const rho = (Pd * 0.028964 + Pv * 0.018016) / (8.314 * (273.15 + tempC));
+  const rho = (Pd * 0.028964 + Pv * 0.018016) / (8.314 * (273.15 + safeTempC));
   return Math.max(0.9, Math.min(1.4, rho)); // 合理範圍限制
 }
 
@@ -65,7 +73,11 @@ export function calculatePower(input: PowerInput): number {
   const totalMass = riderMassKg + bikeMassKg;
   const clampedGrade = Math.max(-MAX_GRADE_PCT, Math.min(MAX_GRADE_PCT, gradePct));
   const gradeDecimal = clampedGrade / 100;
-  const slopeAngle = Math.atan(gradeDecimal);
+  // 以 tanθ = 坡度 直接推得 sinθ／cosθ（sinθ = t/√(1+t²)、cosθ = 1/√(1+t²)），
+  // 數學上等價於 atan + sin/cos，但省去 3 次三角函式；路線時間估算的二分搜尋會高頻呼叫本函式。
+  const slopeHypotenuse = Math.sqrt(1 + gradeDecimal * gradeDecimal);
+  const sinSlope = gradeDecimal / slopeHypotenuse;
+  const cosSlope = 1 / slopeHypotenuse;
 
   // ── 1. 空氣阻力功率 ──────────────────────────────────────────────────────
   // 相對風速 = 騎行速度 + 逆風分量（順風時為負）
@@ -74,11 +86,11 @@ export function calculatePower(input: PowerInput): number {
   const pAero = Math.max(0, fAero * speedMs);
 
   // ── 2. 滾動阻力功率 ──────────────────────────────────────────────────────
-  const fRoll = ASPHALT_CRR * totalMass * G * Math.cos(slopeAngle);
+  const fRoll = ASPHALT_CRR * totalMass * G * cosSlope;
   const pRoll = fRoll * speedMs;
 
   // ── 3. 重力阻力功率（下坡時為負值，騎士少踩踏）────────────────────────────
-  const pGrav = totalMass * G * Math.sin(slopeAngle) * speedMs;
+  const pGrav = totalMass * G * sinSlope * speedMs;
 
   // ── 4. 加速阻力功率（含旋轉質量修正）────────────────────────────────────
   let pAcc = 0;
@@ -126,9 +138,9 @@ function estimateMETFromSpeed(speedKmh: number, gradePct: number = 0): number {
   else if (speedKmh < 30) met = 16;
   else met = 20;
   
-  // 爬升修正（爬升時 MET 增加 20-50%）
+  // 爬升修正：每 1% 坡度約增加 3% 代謝成本，上限 +50%（對應 2%–17% 坡的 20–50% 加成）。
   if (gradePct > 2) {
-    const gradeBonus = 1 + Math.min(0.5, gradePct / 100 * 0.3);
+    const gradeBonus = 1 + Math.min(0.5, gradePct * 0.03);
     met *= gradeBonus;
   }
   
@@ -170,7 +182,9 @@ export function haversineDistance(
     Math.cos((lat1 * Math.PI) / 180) *
       Math.cos((lat2 * Math.PI) / 180) *
       Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  // R41：浮點誤差可能讓 a 略大於 1，Math.sqrt(1 - a) 會得到 NaN 並污染整條統計鏈。
+  const term = clampHaversineTerm(a);
+  return R * 2 * Math.atan2(Math.sqrt(term), Math.sqrt(1 - term));
 }
 
 /**

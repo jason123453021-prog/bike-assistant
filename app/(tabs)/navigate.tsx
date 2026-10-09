@@ -37,7 +37,11 @@ import {
   formatDistance,
   calcAirDensity,
 } from "@/lib/power-calc";
-import { fetchWeather, type WeatherData } from "@/lib/weather-service";
+import {
+  fetchWeather,
+  getCompassLabel,
+  type WeatherData,
+} from "@/lib/weather-service";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
 
@@ -141,8 +145,11 @@ export default function NavigateScreen() {
   const localizedWeatherDescription = t(
     getRouteWeatherDescriptionKey(routeWeather?.weatherCode ?? -1),
   );
-  // 空氣密度（依溫度計算）
-  const routeAirDensity = calcAirDensity(routeTempC);
+  // 顯示用空氣密度必須與卡片顯示的即時溫濕度一致；路線時間估算仍使用 forecast 平均。
+  const routeAirDensity = calcAirDensity(
+    routeWeather?.temperature ?? routeTempC,
+    routeWeather?.humidity ?? forecastEnvironment.humidity,
+  );
   const routeEstimate = useMemo(() => {
     if (!route) return null;
     return buildRouteEstimateSnapshot({
@@ -393,6 +400,37 @@ export default function NavigateScreen() {
             </Text>
           </View>
 
+          {/* 路線建立入口（R50） */}
+          <Pressable
+            style={({ pressed }) => [
+              styles.importBtn,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+            onPress={() => router.push("/route-builder")}
+          >
+            <View
+              style={[
+                styles.importIconWrap,
+                { backgroundColor: colors.accent + "15" },
+              ]}
+            >
+              <IconSymbol name="mappin.circle.fill" size={24} color={colors.accent} />
+            </View>
+            <View style={styles.importTextWrap}>
+              <Text style={[styles.importTitle, { color: colors.foreground }]}>
+                {t("routeBuilder.entry")}
+              </Text>
+              <Text style={[styles.importSubtitle, { color: colors.muted }]}>
+                {t("routeBuilder.entryHint")}
+              </Text>
+            </View>
+            <IconSymbol name="chevron.right" size={18} color={colors.muted} />
+          </Pressable>
+
           {/* ── 自動騎乘條件 ─────────────────────────────────────────────────── */}
           <View
             style={[
@@ -422,7 +460,11 @@ export default function NavigateScreen() {
               style={[styles.totalMassRow, { borderTopColor: colors.border }]}
             >
               <Text style={[styles.totalMassLabel, { color: colors.muted }]}>
-                {t("routes.automaticFtp")}
+                {autoMetrics.sources.ftp === "history"
+                  ? t("routes.automaticFtpFromHistory", {
+                      count: autoMetrics.sourceRideCount,
+                    })
+                  : t("routes.automaticFtpDefault")}
               </Text>
               <Text style={[styles.totalMassValue, { color: colors.accent }]}>
                 {autoMetrics.ftpW} W
@@ -554,7 +596,9 @@ export default function NavigateScreen() {
                   <WeatherCell
                     icon="arrow.up"
                     label={t("routes.windDirection")}
-                    value={`${routeWeather.windDirection}°`}
+                    value={`${routeWeather.windDirection}° ${getCompassLabel(
+                      routeWeather.windDirection,
+                    )}`}
                     colors={colors}
                   />
                 </View>
@@ -574,7 +618,7 @@ export default function NavigateScreen() {
                   <Text
                     style={[styles.airDensityValue, { color: colors.accent }]}
                   >
-                    {routeAirDensity.toFixed(4)} kg/m³
+                    {routeAirDensity.toFixed(3)} kg/m³
                   </Text>
                 </View>
                 <Text style={[styles.weatherDesc, { color: colors.muted }]}>
