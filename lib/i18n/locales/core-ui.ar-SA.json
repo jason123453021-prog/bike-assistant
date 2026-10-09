@@ -205,7 +205,9 @@
     "stepKindCooldown": "تهدئة",
     "stepKindSteady": "ثابت",
     "targetPower": "{{min}}–{{max}} واط",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "ابدأ هذا التمرين",
+    "startWorkoutHint": "أثناء الرحلة سترى الخطوة الحالية والوقت المتبقي والقدرة المستهدفة، مع تنبيهات صوتية عند تغيير الخطوة."
   },
   "map": {
     "headingUp": "للأمام",

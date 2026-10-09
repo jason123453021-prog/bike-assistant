@@ -205,7 +205,9 @@
     "stepKindCooldown": "Ausrollen",
     "stepKindSteady": "Gleichmäßig",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Dieses Workout starten",
+    "startWorkoutHint": "Während der Fahrt siehst du aktuellen Schritt, Restzeit und Ziel-Leistung, mit Sprachhinweisen beim Schrittwechsel."
   },
   "map": {
     "headingUp": "Vorwärts",

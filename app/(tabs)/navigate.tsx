@@ -400,36 +400,61 @@ export default function NavigateScreen() {
             </Text>
           </View>
 
-          {/* 路線建立入口（R50） */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.importBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-            onPress={() => router.push("/route-builder")}
-          >
-            <View
-              style={[
-                styles.importIconWrap,
-                { backgroundColor: colors.accent + "15" },
+          {/* 快速動作（R59：路線建立與匯入 GPX 並排，減少首屏佔用） */}
+          <View style={styles.quickActions}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.quickAction,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.7 : 1,
+                },
               ]}
+              onPress={() => router.push("/route-builder")}
             >
-              <IconSymbol name="mappin.circle.fill" size={24} color={colors.accent} />
-            </View>
-            <View style={styles.importTextWrap}>
-              <Text style={[styles.importTitle, { color: colors.foreground }]}>
+              <IconSymbol name="mappin.circle.fill" size={26} color={colors.accent} />
+              <Text style={[styles.quickActionTitle, { color: colors.foreground }]}>
                 {t("routeBuilder.entry")}
               </Text>
-              <Text style={[styles.importSubtitle, { color: colors.muted }]}>
+              <Text
+                style={[styles.quickActionHint, { color: colors.muted }]}
+                numberOfLines={2}
+              >
                 {t("routeBuilder.entryHint")}
               </Text>
-            </View>
-            <IconSymbol name="chevron.right" size={18} color={colors.muted} />
-          </Pressable>
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.quickAction,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+              onPress={handleImportGpx}
+              disabled={loading}
+            >
+              {loading ? (
+                <ActivityIndicator color={colors.accent} />
+              ) : (
+                <>
+                  <IconSymbol name="doc.fill" size={26} color={colors.accent} />
+                  <Text style={[styles.quickActionTitle, { color: colors.foreground }]}>
+                    {route ? t("routes.reimportGpx") : t("routes.importGpx")}
+                  </Text>
+                  <Text
+                    style={[styles.quickActionHint, { color: colors.muted }]}
+                    numberOfLines={2}
+                  >
+                    {t("routes.gpxFormat")}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </View>
 
           {/* ── 自動騎乘條件 ─────────────────────────────────────────────────── */}
           <View
@@ -472,54 +497,7 @@ export default function NavigateScreen() {
             </View>
           </View>
 
-          {/* Import Button */}
-          <Pressable
-            style={({ pressed }) => [
-              styles.importBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-            onPress={handleImportGpx}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color={colors.accent} />
-            ) : (
-              <>
-                <View
-                  style={[
-                    styles.importIconWrap,
-                    { backgroundColor: colors.accent + "15" },
-                  ]}
-                >
-                  <IconSymbol name="doc.fill" size={24} color={colors.accent} />
-                </View>
-                <View style={styles.importTextWrap}>
-                  <Text
-                    style={[styles.importTitle, { color: colors.foreground }]}
-                  >
-                    {route ? t("routes.reimportGpx") : t("routes.importGpx")}
-                  </Text>
-                  <Text
-                    style={[styles.importSubtitle, { color: colors.muted }]}
-                  >
-                    {t("routes.gpxFormat")}
-                  </Text>
-                </View>
-                <IconSymbol
-                  name={isRTL ? "chevron.left" : "chevron.right"}
-                  size={18}
-                  color={colors.muted}
-                />
-              </>
-            )}
-          </Pressable>
-
-          {/* GPX 匹入按鈕 */}
-          {/* 匹入 GPX 按鈕已移除 */}
+          {/* GPX 匯入按鈕已於 R59 併入上方「快速動作」區 */}
 
           {/* Error */}
           {error && (
@@ -871,6 +849,8 @@ export default function NavigateScreen() {
                       {
                         backgroundColor: colors.accent,
                         opacity: pressed ? 0.82 : 1,
+                        // R59：RTL 鏡像（原本由匯入 GPX 卡片的 chevron 負責）
+                        flexDirection: isRTL ? "row-reverse" : "row",
                       },
                     ]}
                     onPress={() => {
@@ -1414,26 +1394,26 @@ const styles = StyleSheet.create({
   totalMassLabel: { fontSize: 13, fontWeight: "500" },
   totalMassValue: { fontSize: 17, fontWeight: "800" },
 
-  // Import
-  importBtn: {
-    flexDirection: "row",
+  // 快速動作（R59：路線建立與匯入 GPX 並排，取代原本兩張滿版大卡片）
+  quickActions: { flexDirection: "row", gap: 10, marginBottom: 16 },
+  quickAction: {
+    flex: 1,
     alignItems: "center",
-    padding: 16,
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 16,
+    paddingHorizontal: 10,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-    marginBottom: 16 /* internal spacing */,
+    minHeight: 112,
   },
-  importIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
+  quickActionTitle: { fontSize: 15, fontWeight: "800", textAlign: "center" },
+  quickActionHint: {
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+    lineHeight: 16,
   },
-  importTextWrap: { flex: 1 },
-  importTitle: { fontSize: 17, fontWeight: "700" },
-  importSubtitle: { fontSize: 13, lineHeight: 18, marginTop: 3 },
 
   // Error
   errorBox: {

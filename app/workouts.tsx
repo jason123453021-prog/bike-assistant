@@ -7,7 +7,7 @@
  * 依 `.clinerules` §4.1：計算都在 `lib/workout-builder.ts` 的純函式，本頁只負責呈現。
  * 課表為**本機範本**，不是任何第三方課表資料庫的複製品。
  */
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,6 +22,7 @@ import {
   workoutTotalDurationSec,
   type WorkoutStepKind,
 } from "@/lib/workout-builder";
+import { saveActiveWorkout } from "@/lib/workout-session";
 
 const STEP_KIND_I18N_KEY: Record<WorkoutStepKind, string> = {
   warmup: "workouts.stepKindWarmup",
@@ -45,6 +46,13 @@ export default function WorkoutsScreen() {
     () => WORKOUT_TEMPLATES.find((template) => template.id === selectedId) ?? null,
     [selectedId],
   );
+
+  // R60：選定課表後寫入工作階段，並導向地圖頁開始騎乘。
+  const handleStartWorkout = useCallback(async () => {
+    if (!selected) return;
+    await saveActiveWorkout(selected);
+    router.push("/map");
+  }, [selected]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -154,6 +162,24 @@ export default function WorkoutsScreen() {
                 </View>
               );
             })}
+
+            {/* R60：把選定課表帶進實際騎乘 */}
+            <Pressable
+              onPress={handleStartWorkout}
+              accessibilityRole="button"
+              accessibilityLabel={t("workouts.startWorkout")}
+              style={({ pressed }) => [
+                styles.startButton,
+                { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={[styles.startButtonText, { color: colors.background }]}>
+                {t("workouts.startWorkout")}
+              </Text>
+            </Pressable>
+            <Text style={[styles.startHint, { color: colors.muted }]}>
+              {t("workouts.startWorkoutHint")}
+            </Text>
           </>
         )}
       </ScrollView>
@@ -203,4 +229,20 @@ const styles = StyleSheet.create({
   stepKind: { fontSize: 14, fontWeight: "800" },
   stepMeta: { fontSize: 12, fontWeight: "600", marginTop: 2 },
   stepTarget: { fontSize: 13, fontWeight: "800" },
+  startButton: {
+    marginTop: 16,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
+  },
+  startButtonText: { fontSize: 16, fontWeight: "800" },
+  startHint: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
+    marginTop: 8,
+    textAlign: "center",
+  },
 });

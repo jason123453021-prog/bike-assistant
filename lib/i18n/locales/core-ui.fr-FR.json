@@ -205,7 +205,9 @@
     "stepKindCooldown": "Retour au calme",
     "stepKindSteady": "Régulier",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Démarrer cette séance",
+    "startWorkoutHint": "Pendant la sortie, l'étape en cours, le temps restant et la puissance cible s'affichent, avec des annonces vocales à chaque changement d'étape."
   },
   "map": {
     "headingUp": "Avant",

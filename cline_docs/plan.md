@@ -19,12 +19,12 @@
 
 | # | 步驟 | 狀態 |
 |---|------|------|
-| 1 | **修復統計面板截斷**：`history.tsx` header → `ListHeaderComponent` | TODO |
-| 2 | 入口格 5 格改 3 欄排列（消除 2+2+1 不平衡） | TODO |
-| 3 | 搜尋欄上移至入口格下方 | TODO |
-| 4 | `navigate.tsx`：動作卡片合併、壓縮「自動騎乘設定」 | TODO |
-| 5 | `workouts.tsx`：範本卡加「開始此課表」按鈕 | TODO |
-| 6 | 驗證：`tsc`／`eslint`／`vitest`／`expo export` | TODO |
+| 1 | **修復統計面板截斷**：`history.tsx` header → `ListHeaderComponent`（整頁單一捲動容器） | DONE |
+| 2 | 入口格 5 格改 3 欄排列（`flexBasis: "31%"`，消除 2+2+1 不平衡） | DONE |
+| 3 | 搜尋欄上移至入口格之前（常用功能優先） | DONE |
+| 4 | `navigate.tsx`：路線建立＋匯入 GPX 合併為並排「快速動作」；RTL 改由開始導航按鈕鏡像 | DONE |
+| 5 | `workouts.tsx`：範本卡加「開始此課表」按鈕（＋13 語系 i18n） | DONE |
+| 6 | 驗證：`tsc` 0 錯／`eslint` 0 errors／`vitest` 207 檔 1063 tests 全綠／`expo export` 成功 | DONE |
 
 ## R60：課表套用 ＋ ZWIFT 式提示（需求 3）
 

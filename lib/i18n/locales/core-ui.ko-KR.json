@@ -205,7 +205,9 @@
     "stepKindCooldown": "쿨다운",
     "stepKindSteady": "정상",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "이 운동 시작",
+    "startWorkoutHint": "라이딩 중 현재 단계, 남은 시간, 목표 파워가 표시되며 단계 전환 시 음성 안내가 제공됩니다."
   },
   "map": {
     "headingUp": "전방",

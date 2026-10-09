@@ -92,8 +92,10 @@ describe("i18n 過渡、RTL 與長字串版面守門", () => {
   it("路線頁完整接入核心文案，並保護 RTL 圖示與長字串卡片", () => {
     expect(routeSource).toContain('t("routes.title")');
     expect(routeSource).toContain('t("routes.startNavigation")');
+    // R59：路線建立／匯入 GPX 改為並排「快速動作」後已無 chevron；
+    // RTL 改由「開始導航」按鈕的 flexDirection 鏡像處理。
     expect(routeSource).toContain(
-      'name={isRTL ? "chevron.left" : "chevron.right"}',
+      'flexDirection: isRTL ? "row-reverse" : "row"',
     );
     expect(routeSource).toMatch(
       /weatherHeader:\s*\{[\s\S]*?flexDirection:\s*"row",[\s\S]*?justifyContent:\s*"space-between",[\s\S]*?alignItems:\s*"center",[\s\S]*?flexWrap:\s*"wrap"/,

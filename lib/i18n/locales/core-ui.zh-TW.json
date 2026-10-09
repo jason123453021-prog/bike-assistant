@@ -205,7 +205,9 @@
     "stepKindCooldown": "緩和",
     "stepKindSteady": "穩定",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "開始此課表",
+    "startWorkoutHint": "開始騎乘後會顯示目前步驟、剩餘時間與目標功率，並在步驟切換時語音提示。"
   },
   "map": {
     "headingUp": "朝前",

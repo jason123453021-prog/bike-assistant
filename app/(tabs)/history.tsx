@@ -193,10 +193,10 @@ export default function HistoryScreen() {
     );
   };
 
-  return (
-    <ScreenContainer containerClassName="bg-background">
-      {/* 標題列 */}
-      <View style={styles.header}>
+  // R59：整頁改為單一捲動容器（FlatList）。原本標題列／入口／統計面板／搜尋欄
+  // 位於不可捲動的 header 內，統計面板展開時日曆下方會被 tab bar 遮住且無法捲動。
+  const listHeader = (
+    <View style={styles.header}>
         <View style={styles.titleRow}>
           <Text style={[styles.title, { color: colors.foreground }]}>{t("history.title")}</Text>
           {state.records.length > 0 && (
@@ -208,7 +208,47 @@ export default function HistoryScreen() {
           )}
         </View>
 
-        {/* 訓練與工具入口（R48／R49／R51；R52 改為兩欄格狀，避免佔滿首屏） */}
+        {/* 搜索欄（R59：上移至入口格之前，常用功能優先） */}
+        <View style={[styles.searchBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <IconSymbol name="magnifyingglass" size={16} color={colors.muted} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.foreground }]}
+            placeholder={t("history.searchPlaceholder")}
+            placeholderTextColor={colors.muted}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              onPress={() => setSearchQuery("")}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <IconSymbol name="xmark.circle.fill" size={16} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+        <View style={styles.sportFilters}>
+          {SPORT_FILTERS.map((type) => {
+            const selected = sportFilter === type;
+            const meta = type === "all" ? null : SPORT_META[type];
+            const tint = meta?.accent ?? colors.primary;
+            return (
+              <Pressable
+                key={type}
+                style={[styles.sportFilter, { borderColor: selected ? tint : colors.border, backgroundColor: selected ? `${tint}22` : colors.surface }]}
+                onPress={() => setSportFilter(type)}
+              >
+                <Text style={[styles.sportFilterText, { color: selected ? tint : colors.muted }]}>
+                  {type === "all" ? t("history.allSports") : `${meta!.icon} ${sportLabel(type)}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* 訓練與工具入口（R48／R49／R51；R52 改兩欄格狀，R59 改三欄） */}
         <View style={styles.entryGrid}>
           {HISTORY_ENTRIES.map((entry) => (
             <Pressable
@@ -353,74 +393,40 @@ export default function HistoryScreen() {
           </View>
         )}
 
-        {/* 搜索欄 */}
-        <View style={[styles.searchBar, { backgroundColor: colors.surface, borderColor: colors.border }]}> 
-          <IconSymbol name="magnifyingglass" size={16} color={colors.muted} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.foreground }]}
-            placeholder={t("history.searchPlaceholder")}
-            placeholderTextColor={colors.muted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
-          {searchQuery.length > 0 && (
-            <Pressable
-              onPress={() => setSearchQuery("")}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-            >
-              <IconSymbol name="xmark.circle.fill" size={16} color={colors.muted} />
-            </Pressable>
-          )}
-        </View>
-        <View style={styles.sportFilters}>
-          {SPORT_FILTERS.map((type) => {
-            const selected = sportFilter === type;
-            const meta = type === "all" ? null : SPORT_META[type];
-            const tint = meta?.accent ?? colors.primary;
-            return (
-              <Pressable
-                key={type}
-                style={[styles.sportFilter, { borderColor: selected ? tint : colors.border, backgroundColor: selected ? `${tint}22` : colors.surface }]}
-                onPress={() => setSportFilter(type)}
-              >
-                <Text style={[styles.sportFilterText, { color: selected ? tint : colors.muted }]}>
-                  {type === "all" ? t("history.allSports") : `${meta!.icon} ${sportLabel(type)}`}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+    </View>
+  );
 
-      {state.records.length === 0 ? (
-        <View style={styles.emptyState}>
-          <IconSymbol name="clock.fill" size={56} color={colors.border} />
-          <Text style={[styles.emptyTitle, { color: colors.muted }]}>{t("history.emptyTitle")}</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.muted }]}>
-            {t("history.emptyDescription")}
-          </Text>
-        </View>
-      ) : filteredRecords.length === 0 ? (
-        <View style={styles.emptyState}>
-          <IconSymbol name="magnifyingglass" size={48} color={colors.border} />
-          <Text style={[styles.emptyTitle, { color: colors.muted }]}>{t("history.noResultsTitle")}</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.muted }]}>
-            {t("history.noResultsDescription")}
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredRecords}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 24) }]}
-          showsVerticalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-          keyboardShouldPersistTaps="handled"
-        />
-      )}
+  return (
+    <ScreenContainer containerClassName="bg-background">
+      <FlatList
+        data={filteredRecords}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          state.records.length === 0 ? (
+            <View style={styles.emptyState}>
+              <IconSymbol name="clock.fill" size={56} color={colors.border} />
+              <Text style={[styles.emptyTitle, { color: colors.muted }]}>{t("history.emptyTitle")}</Text>
+              <Text style={[styles.emptySubtitle, { color: colors.muted }]}>
+                {t("history.emptyDescription")}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <IconSymbol name="magnifyingglass" size={48} color={colors.border} />
+              <Text style={[styles.emptyTitle, { color: colors.muted }]}>{t("history.noResultsTitle")}</Text>
+              <Text style={[styles.emptySubtitle, { color: colors.muted }]}>
+                {t("history.noResultsDescription")}
+              </Text>
+            </View>
+          )
+        }
+        contentContainerStyle={[styles.listContent, { paddingBottom: Math.max(insets.bottom, 24) }]}
+        showsVerticalScrollIndicator={false}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+        keyboardShouldPersistTaps="handled"
+      />
     </ScreenContainer>
   );
 }
@@ -440,7 +446,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "700", letterSpacing: -0.5 },
   subtitle: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
 
-  // 訓練與工具入口：兩欄格狀（R52）。每格 44 px 高，符合最小可點擊尺寸。
+  // 訓練與工具入口：三欄格狀（R59）。每格 44 px 高，符合最小可點擊尺寸；
+  // 5 個入口排成 3+2，最後一列左對齊留空，避免 2+2+1 的視覺不平衡。
   entryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -448,13 +455,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   entryTile: {
-    flexGrow: 1,
-    flexBasis: "47%",
+    flexBasis: "31%",
     minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 8,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
@@ -524,7 +531,7 @@ const styles = StyleSheet.create({
   footerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   deleteBtn: { padding: 4 },
 
-  emptyState: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  emptyState: { alignItems: "center", justifyContent: "center", gap: 12, paddingVertical: 48 },
   emptyTitle: { fontSize: 19, fontWeight: "700" },
   emptySubtitle: { fontSize: 15, textAlign: "center", lineHeight: 23, fontWeight: "500" },
 

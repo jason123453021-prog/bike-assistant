@@ -205,7 +205,9 @@
     "stepKindCooldown": "クールダウン",
     "stepKindSteady": "定常",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "このワークアウトを開始",
+    "startWorkoutHint": "ライド中は現在のステップ、残り時間、目標パワーが表示され、ステップ切替時に音声で案内します。"
   },
   "map": {
     "headingUp": "進行方向",

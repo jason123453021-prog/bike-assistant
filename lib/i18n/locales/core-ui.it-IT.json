@@ -205,7 +205,9 @@
     "stepKindCooldown": "Defaticamento",
     "stepKindSteady": "Costante",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Avvia questo allenamento",
+    "startWorkoutHint": "Durante l'uscita vedrai il passo attuale, il tempo rimanente e la potenza obiettivo, con avvisi vocali al cambio di passo."
   },
   "map": {
     "headingUp": "Avanti",

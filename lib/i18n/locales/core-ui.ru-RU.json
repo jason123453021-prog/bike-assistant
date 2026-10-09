@@ -206,7 +206,9 @@
     "stepKindCooldown": "Заминка",
     "stepKindSteady": "Ровно",
     "targetPower": "{{min}}–{{max}} Вт",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Начать эту тренировку",
+    "startWorkoutHint": "Во время поездки отображаются текущий шаг, оставшееся время и целевая мощность, со звуковыми подсказками при смене шага."
   },
   "map": {
     "headingUp": "Вперёд",

@@ -205,7 +205,9 @@
     "stepKindCooldown": "Cooling-down",
     "stepKindSteady": "Gelijkmatig",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Deze training starten",
+    "startWorkoutHint": "Tijdens de rit zie je de huidige stap, resterende tijd en doelvermogen, met gesproken meldingen bij stapwissels."
   },
   "map": {
     "headingUp": "Vooruit",

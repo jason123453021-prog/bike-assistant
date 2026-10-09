@@ -206,7 +206,9 @@
     "stepKindCooldown": "Cool-down",
     "stepKindSteady": "Steady",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Start this workout",
+    "startWorkoutHint": "During the ride you'll see the current step, remaining time and target power, with voice cues on step changes."
   },
   "map": {
     "headingUp": "Forward",

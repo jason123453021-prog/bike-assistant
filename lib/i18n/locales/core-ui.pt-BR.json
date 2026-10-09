@@ -205,7 +205,9 @@
     "stepKindCooldown": "Desaquecimento",
     "stepKindSteady": "Constante",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Iniciar este treino",
+    "startWorkoutHint": "Durante o pedal você verá o passo atual, o tempo restante e a potência alvo, com avisos de voz nas trocas de passo."
   },
   "map": {
     "headingUp": "À frente",

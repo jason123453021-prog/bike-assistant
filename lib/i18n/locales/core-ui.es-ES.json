@@ -205,7 +205,9 @@
     "stepKindCooldown": "Enfriamiento",
     "stepKindSteady": "Constante",
     "targetPower": "{{min}}–{{max}} W",
-    "targetRpe": "RPE {{value}}"
+    "targetRpe": "RPE {{value}}",
+    "startWorkout": "Iniciar este entrenamiento",
+    "startWorkoutHint": "Durante la salida verás el paso actual, el tiempo restante y la potencia objetivo, con avisos de voz al cambiar de paso."
   },
   "map": {
     "headingUp": "Avance",
