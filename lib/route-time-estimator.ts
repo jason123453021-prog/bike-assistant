@@ -1,6 +1,6 @@
-import { calculatePower, calcAirDensity, haversineDistance } from "./power-calc";
+import { calculatePower, calcAirDensity, haversineDistance , DEFAULT_ROAD_BIKE_MASS_KG } from "./power-calc";
 import type { GpxRoute } from "./gpx-parser";
-import { DEFAULT_ROAD_BIKE_MASS_KG } from "./power-calc";
+
 import { getHeadwindMs } from "./weather-service";
 
 export interface RouteTimeEstimate {

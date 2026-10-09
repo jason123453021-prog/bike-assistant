@@ -91,11 +91,6 @@ export function hasReliableRideMovement(sample: RideMovementSample): boolean {
 export function shouldZeroLiveRideReadings(sample: LiveRideReadingSample): boolean {
   const speedKmh = Number.isFinite(sample.rawSpeedKmh) ? Math.max(0, sample.rawSpeedKmh) : 0;
   const noReliableMovement = sample.displacementM !== null && sample.displacementM < sample.driftThresholdM;
-  const hasReliableMovement = hasReliableRideMovement({
-    speedKmh,
-    distanceM: sample.displacementM,
-    accuracyM: sample.accuracyM,
-  });
   if (noReliableMovement && sample.motionStill && speedKmh < sample.pauseThresholdKmh) return true;
 
   // 手機固定在車把上時，加速度計本來就可能接近靜止；不得僅因 GPS 瞬間回報 0 km/h

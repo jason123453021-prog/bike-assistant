@@ -7,13 +7,13 @@
 
 | # | 步驟 | 狀態 |
 |---|------|------|
-| 1 | 補 `.gitignore`（`.expo-export-*/`、`reports/`、`build/`） | TODO |
-| 2 | 磁碟清理（`.expo-export-*`、`dist`、`.tmp` 舊 log／舊 APK 備份） | TODO |
-| 3 | `git add -A` ＋ 分批 commit（建立還原點） | TODO |
-| 4 | `git bundle` 備份到 `.tmp/` | TODO |
-| 5 | `map.tsx` 移除 6 個未使用 import（`Modal`／`StyleSheet`／`Svg`／`Circle`／`formatNavigationDataFreshness`／`SCREEN_W`） | TODO |
-| 6 | 檢視 60 個 lint warning（`exhaustive-deps` 逐一確認是否真 bug） | TODO |
-| 7 | 驗證：`tsc`／`eslint`／`vitest`／`expo export` | TODO |
+| 1 | 補 `.gitignore`（`.expo-export-*/`、`reports/`、`build/`、`pnpm-lock.yaml`） | DONE |
+| 2 | 磁碟清理（`.expo-export-*`、`dist`、`.tmp` 舊 log／舊 APK 備份）→ 釋出 187.9 MB | DONE |
+| 3 | `git add -A` ＋ 分批 commit（3 個 commit：設定／原始碼／測試） | DONE |
+| 4 | `git bundle` 備份到 `.tmp/bike_assistant-r58-backup.bundle`（51.9 MB） | DONE |
+| 5 | `map.tsx` 移除 12 處未使用 import／變數 | DONE |
+| 6 | 檢視 60 個 lint warning → **全數清零**（含 3 處真 bug 的 `exhaustive-deps`） | DONE |
+| 7 | 驗證：`tsc` 0 錯／`eslint` 0 errors 0 warnings／`vitest` 207 檔 1063 tests 全綠／`expo export` 成功 | DONE |
 
 ## R59：頁面顯示優化（需求 1、2）
 

@@ -549,6 +549,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     try {
       // 以 require 取得 AppState：靜態 `import ... from "react-native"` 會讓單元測試
       // （在 Node 環境直接載入本模組）解析 RN 的 Flow 語法而失敗。
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- 同上，測試環境必須可載入
       const { AppState } = require("react-native") as {
         AppState: {
           addEventListener: (

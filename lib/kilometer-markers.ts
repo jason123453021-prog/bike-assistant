@@ -5,7 +5,7 @@
  */
 
 import { haversineDistance } from "./power-calc";
-import type { GpxPoint, GpxRoute } from "./gpx-parser";
+import type { GpxRoute } from "./gpx-parser";
 
 export interface KilometerMarker {
   /** 公里數（1, 2, 3, ...） */

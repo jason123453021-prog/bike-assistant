@@ -1,3 +1,6 @@
+import { useEffect, useRef } from "react";
+import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { reportRecoverableIssue } from "../release-safe-log";
 
 /**
@@ -23,6 +26,7 @@ const fallbackBrightnessAdapter: BrightnessAdapter = {
 
 function createDefaultBrightnessAdapter(): BrightnessAdapter {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- 動態載入以避免測試環境缺少原生模組時失敗
     const brightness = require("expo-brightness");
     return {
       setBrightnessAsync: brightness.setBrightnessAsync,
@@ -30,7 +34,7 @@ function createDefaultBrightnessAdapter(): BrightnessAdapter {
       useSystemBrightnessAsync: brightness.useSystemBrightnessAsync,
       getSystemBrightnessAsync: brightness.getSystemBrightnessAsync,
     };
-  } catch (e) {
+  } catch {
     reportRecoverableIssue("[PowerSaving] expo-brightness not available");
     return fallbackBrightnessAdapter;
   }
@@ -39,10 +43,6 @@ function createDefaultBrightnessAdapter(): BrightnessAdapter {
 /** 正式環境使用的亮度轉接器（expo-brightness；不可用時退化為 no-op）。 */
 export const defaultBrightnessAdapter: BrightnessAdapter =
   createDefaultBrightnessAdapter();
-
-import { useEffect, useRef, useCallback } from "react";
-import { Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export interface PowerSavingSettings {
   enabled: boolean;
@@ -270,7 +270,7 @@ export function useSmartPowerSaving() {
       unsubscribe();
       manager.stop();
     };
-  }, []);
+  }, [manager]);
 
   return {
     manager,

@@ -35,11 +35,11 @@ export interface AutomaticSweatCalibrationRide {
       weatherCode?: number;
     };
   };
-  supplyConfirmations?: Array<{
+  supplyConfirmations?: {
     type: "energy" | "water";
     source?: "smart" | "smart-offline-fallback" | "custom";
     recommendedWaterMl?: number;
-  }>;
+  }[];
 }
 
 export interface AutomaticSweatCalibrationInput {

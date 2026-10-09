@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
-import i18n from "../lib/i18n/i18n";
-import { SUPPORTED_LOCALES } from "../lib/i18n/i18n";
+import i18n, { SUPPORTED_LOCALES } from "../lib/i18n/i18n";
+
 import { createLocalizedSupplyNotificationContent } from "../lib/supply-notification-localization";
 import { buildSupplyNotificationRefreshPlan } from "../lib/supply-notification-reschedule";
 import type { BackgroundState } from "../lib/background-location";

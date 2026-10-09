@@ -12,10 +12,6 @@ const sourceFiles = [
   // R55：`map.tsx` 的樣式表已抽離，需一併納入掃描。
   "components/map-styles.ts",
 ].map((path) => readFileSync(resolve(process.cwd(), path), "utf8"));
-const mapSource = readFileSync(
-  resolve(process.cwd(), "app/(tabs)/map.tsx"),
-  "utf8",
-);
 // R55：`map.tsx` 的樣式表已抽離到 `components/map-styles.ts`。
 const mapStylesSource = readFileSync(
   resolve(process.cwd(), "components/map-styles.ts"),

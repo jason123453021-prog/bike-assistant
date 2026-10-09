@@ -59,7 +59,7 @@ export function buildRideSplits(record: RideRecord, splitDistanceM = 1_000): Rid
   }, 0);
   const timeScale = timestampDuration > 0 ? movingTime / timestampDuration : 0;
 
-  const splits: Array<RideSplit & { powerSum: number; powerDistance: number }> = [];
+  const splits: (RideSplit & { powerSum: number; powerDistance: number })[] = [];
   let current = {
     index: 1,
     distanceM: 0,

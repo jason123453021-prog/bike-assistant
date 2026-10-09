@@ -7,6 +7,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
   },
 }));
 
+// eslint-disable-next-line import/first -- vi.mock 必須在 import 前（vitest hoist 規則）
 import {
   fetchPoiPayloadWithFallback,
   POI_OVERPASS_ENDPOINTS,

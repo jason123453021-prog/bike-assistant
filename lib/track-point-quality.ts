@@ -83,8 +83,8 @@ export function evaluateTrackPoint(previous: TrackQualityPoint | null, candidate
 /**
  * 背景任務可能一次交付多筆位置。本函式依時間排序、依序檢核，並以最後接受點作為下一點的判斷基準。
  */
-export function filterTrackPointBatch<T extends TrackQualityPoint & { segmentStart?: boolean }>(points: T[], previous: TrackQualityPoint | null): Array<T & { segmentStart?: boolean }> {
-  const accepted: Array<T & { segmentStart?: boolean }> = [];
+export function filterTrackPointBatch<T extends TrackQualityPoint & { segmentStart?: boolean }>(points: T[], previous: TrackQualityPoint | null): (T & { segmentStart?: boolean })[] {
+  const accepted: (T & { segmentStart?: boolean })[] = [];
   let anchor = previous;
 
   // 背景任務通常已按時間交付；已排序時直接沿用原陣列，省去一次複製與排序。

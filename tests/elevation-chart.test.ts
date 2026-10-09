@@ -11,7 +11,7 @@ type RideStatistics = {
   totalElevationGain: number;
   totalElevationLoss: number;
   routeName: string;
-  trackPoints: Array<{ lat: number; lon: number; altitude?: number; timestamp: number }>;
+  trackPoints: { lat: number; lon: number; altitude?: number; timestamp: number }[];
   timestamp: number;
 };
 

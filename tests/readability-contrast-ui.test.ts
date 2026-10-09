@@ -14,10 +14,6 @@ const historySource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/history.tsx"),
   "utf8",
 ).replace(/\r\n/g, "\n");
-const mapSource = readFileSync(
-  resolve(process.cwd(), "app/(tabs)/map.tsx"),
-  "utf8",
-).replace(/\s+/g, " ");
 // R55：`map.tsx` 的樣式表已抽離到 `components/map-styles.ts`。
 const mapStylesSource = readFileSync(
   resolve(process.cwd(), "components/map-styles.ts"),

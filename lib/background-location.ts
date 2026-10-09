@@ -381,7 +381,7 @@ TaskManager.defineTask(
             state.riderProfile?.energyCarbohydrateHourlyLimitG,
         });
 
-        const acceptedLocations: Array<{
+        const acceptedLocations: {
           loc: Location.LocationObject;
           segmentStart: boolean;
           distanceM: number;
@@ -393,7 +393,7 @@ TaskManager.defineTask(
           intervalSec?: number;
           isStationary?: boolean;
           autoLapCompleted?: boolean;
-        }> = [];
+        }[] = [];
         let qualityAnchor: TrackQualityPoint | null =
           state.lastLat !== 0 && state.lastLon !== 0
             ? {
@@ -915,14 +915,14 @@ TaskManager.defineTask(
         }
 
         const distanceKm = state.totalDistanceM / 1000;
-        const intervalRules: Array<{
+        const intervalRules: {
           kind: SupplyIntervalKind;
           enabled: boolean;
           interval: number;
           since: number;
           sent: boolean;
           markSent: () => void;
-        }> = [
+        }[] = [
           {
             kind: "energy-time",
             enabled:

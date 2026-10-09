@@ -17,13 +17,13 @@ export interface RideForPersonalBests {
   duration: number;
 }
 
-const METRICS: Array<{
+const METRICS: {
   metric: PersonalBestMetric;
   label: string;
   unit: string;
   minimum: (ride: RideForPersonalBests) => boolean;
   valueOf: (ride: RideForPersonalBests) => number;
-}> = [
+}[] = [
   {
     metric: "distance",
     label: "最長距離",

@@ -221,6 +221,7 @@ export function resolveLanguagePreference(
     : preference;
 }
 
+// eslint-disable-next-line import/no-named-as-default-member -- i18next 的 default export 即 instance，`.use()` 是官方 API
 void i18n.use(initReactI18next).init({
   resources: Object.fromEntries(
     SUPPORTED_LOCALES.map((locale) => [

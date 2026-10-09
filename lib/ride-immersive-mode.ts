@@ -12,6 +12,7 @@ type NavigationBarModule = {
 let navigationBar: NavigationBarModule | null = null;
 
 try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- Web／Expo Go／舊 binary 沒有原生模組時必須安全退化
   navigationBar = require("expo-navigation-bar") as NavigationBarModule;
 } catch {
   // Web、Expo Go 或舊 binary 沒有 native module 時維持可用。

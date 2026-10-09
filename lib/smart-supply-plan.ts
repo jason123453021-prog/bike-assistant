@@ -497,16 +497,6 @@ export function createSupplyPlan(input: SupplyPlanInput): SupplyPlan {
       SMART_ENERGY_TRIGGER_RANGE.max,
     ),
   );
-  const smartWaterTriggerMl = Math.round(
-    clamp(
-      // 建議量可持續以汗率估算，但倒數時間不受它影響。
-      sweatRate *
-        sportProfile.supply.hydrationRateMultiplier *
-        (MICRO_SIP_INTERVAL_MINUTES / 60),
-      SMART_WATER_TRIGGER_RANGE.min,
-      SMART_WATER_TRIGGER_RANGE.max,
-    ),
-  );
   const source = input.weatherAvailable ? "smart" : "smart-offline-fallback";
   const { energyCountdownSec, waterCountdownSec } = deriveCountdowns(
     {

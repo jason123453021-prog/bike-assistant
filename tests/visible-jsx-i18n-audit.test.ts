@@ -11,7 +11,7 @@ describe("使用者可見 JSX i18n AST 守門", () => {
       ["scripts/audit-visible-jsx-i18n.mjs"],
       { cwd: projectRoot, encoding: "utf8" },
     );
-    const findings = JSON.parse(output) as Array<{ file: string }>;
+    const findings = JSON.parse(output) as { file: string }[];
     expect(findings).toEqual([]);
   });
 });

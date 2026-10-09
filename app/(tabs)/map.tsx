@@ -29,14 +29,10 @@ import {
   AppState,
   Dimensions,
   InteractionManager,
-  Modal,
   PanResponder,
   Platform,
-  Pressable,
   Linking,
-  StyleSheet,
   Text,
-  TextInput,
   type GestureResponderEvent,
   useWindowDimensions,
   View,
@@ -46,24 +42,20 @@ import LeafletMapView, {
   type LeafletMapHandle,
   type NavigationRouteOverlay,
 } from "@/components/leaflet-map";
-import { LiveClockText } from "@/components/live-clock-text";
 import { RideInsightPanel } from "@/components/ride-insight-panel";
 import { RideDashboardPanel } from "@/components/ride-dashboard-panel";
 import { SupplyProgressPanel } from "@/components/supply-progress-panel";
-import { StartRideButton } from "@/components/start-ride-button";
 import * as Location from "expo-location";
 import * as Battery from "expo-battery";
 import { Accelerometer } from "expo-sensors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeepAwake } from "expo-keep-awake";
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
-import { Image } from "expo-image";
-import Svg, { Circle } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
-import { useRide, useRideLiveReadings } from "@/lib/ride-context";
+import { useRide } from "@/lib/ride-context";
 import {
   calculateVamMPerHour,
   estimateSportCalories,
@@ -111,15 +103,12 @@ import {
 } from "@/lib/power-calc";
 import {
   fetchWeather,
-  getAbsoluteWindLabel,
   getHeadwindMs,
   getRelativeWindInfo,
-  getWindIntensity,
   type WeatherData,
 } from "@/lib/weather-service";
 import { fetchBikeRoute } from "@/lib/route-service";
 import {
-  formatNavigationDataFreshness,
   loadRecentAddressSearches,
   mergeRecentAddressSearches,
   saveRecentAddressSearches,
@@ -211,11 +200,8 @@ import {
   acknowledgeBackgroundSupplyReminder,
   type GpsAccuracyLevel,
 } from "@/lib/background-location";
-import { IconSymbol } from "@/components/ui/icon-symbol";
 import { BackgroundLocationDisclosure } from "@/components/background-location-disclosure";
-import { SupplyModal } from "@/components/supply-modal";
 import { RideSummaryModal } from "@/components/ride-summary-modal";
-import { SimplifiedNavOverlay } from "@/components/simplified-nav-overlay";
 import {
   addTrackPoint,
   completeRideSession,
@@ -321,7 +307,7 @@ import { PinAddressOverlay } from "@/components/pin-address-overlay";
 import { PoiInfoCard } from "@/components/poi-info-card";
 import { SupplyAlertModal } from "@/components/supply-alert-modal";
 
-const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get("window");
+const { height: SCREEN_H } = Dimensions.get("window");
 
 // ─── 常數 ─────────────────────────────────────────────────────────────────────
 const AUTO_PAUSE_RESUME_THRESHOLD = 1.8; // 0.5 m/s，與單車低速移動門檻一致
@@ -5237,7 +5223,13 @@ export default function MapScreen() {
       }),
     );
     setShowPinCard(false);
-  }, [pinRouteInfo, pinnedLocation, pinnedLocationLabel, t]);
+  }, [
+    pinRouteInfo,
+    pinnedLocation,
+    pinnedLocationLabel,
+    startPinnedNavigationRoute,
+    t,
+  ]);
 
   const handleTouchGuardUserInteraction = useCallback(() => {
     powerSavingManagerRef.current.onUserInteraction();
@@ -5255,7 +5247,12 @@ export default function MapScreen() {
         await startBackgroundLocationTracking(settings.gpsAccuracy || "standard");
       }
     })();
-  }, [recoverySnapshot, settings.gpsAccuracy]);
+  }, [
+    dispatch,
+    recoverySnapshot,
+    requestBackgroundLocationDisclosure,
+    settings.gpsAccuracy,
+  ]);
 
   const handleRecoveryDiscard = useCallback(() => {
     clearSnapshot();
@@ -5263,7 +5260,7 @@ export default function MapScreen() {
     setRecoverySnapshot(null);
     // R39：放棄恢復即代表沒有進行中的騎乘，常駐通知必須一併移除。
     void cancelRidingNotification();
-  }, []);
+  }, [clearSnapshot]);
 
   const handlePoiPinDestination = useCallback(() => {
     if (!selectedPoi) return;
@@ -5897,9 +5894,6 @@ export default function MapScreen() {
     if (!gpxRoute || gpxRoute.points.length === 0) return [];
     return calculateKilometerMarkers(gpxRoute);
   }, [gpxRoute]);
-
-  // 天氣列的風強分級：未騎乘時仍以絕對風速分級，與相對風向無關。
-  const weatherWindIntensity = getWindIntensity(weather?.windSpeed ?? 0);
 
   // 插值節點必須保持身分：每次 render 新建 AnimatedInterpolation 會讓
   // Animated.View 重新掛載監聽器（等於每個 GPS 取樣都白做一次，R22）。

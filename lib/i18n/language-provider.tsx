@@ -50,6 +50,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     changeQueueRef.current = nextTask;
     return nextTask;
   }, [applyPreferenceNow]);
+  // 初始化只跑一次是刻意的：applyPreference 依賴 applyPreferenceNow（含多個 state），
+  // 若列入 deps 會讓初始化 effect 反覆重跑並重置語言。
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 同上
   useEffect(() => { let mounted = true; void (async () => { const storedPreference = await AsyncStorage.getItem(LANGUAGE_PREFERENCE_STORAGE_KEY); const initialPreference = isLanguagePreference(storedPreference) ? storedPreference : settings.languagePreference; await applyPreference(initialPreference, { persist: true, syncSettings: true }); if (mounted) setIsReady(true); })(); return () => { mounted = false; }; }, []);
   useEffect(() => { if (!isReady || lastSettingsPreference.current === settings.languagePreference) return; lastSettingsPreference.current = settings.languagePreference; void applyPreference(settings.languagePreference, { persist: true, syncSettings: false }); }, [applyPreference, isReady, settings.languagePreference]);
   useEffect(() => { const subscription = AppState.addEventListener("change", (nextState: AppStateStatus) => { if (nextState === "active" && preference === "system") void applyPreference("system", { persist: false, syncSettings: false }); }); return () => subscription.remove(); }, [applyPreference, preference]);

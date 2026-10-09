@@ -210,7 +210,7 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
   const bsaFactor = bsa / 1.7;
 
   // 強度係數（基於功率/速度）
-  const { factor: intFactor, label: intensityLabel } = intensityFactor(powerW, speedKmh);
+  const { label: intensityLabel } = intensityFactor(powerW, speedKmh);
 
   // 心率區間模擬（依年齡推算 MHR，由功率估算心率區間）
   const { zone: hrZone } = estimateHRZone(powerW, weightKg, ageYears, ftpW);

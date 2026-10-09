@@ -2,10 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const mapSource = readFileSync(
-  resolve(process.cwd(), "app/(tabs)/map.tsx"),
-  "utf8",
-);
 // R57：POI 資訊卡已抽離到 `components/poi-info-card.tsx`。
 const poiCardSource = readFileSync(
   resolve(process.cwd(), "components/poi-info-card.tsx"),

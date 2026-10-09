@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const {
-  applyReleaseOptimization,
-  enableOptimizedResourceShrinking,
-} = require("../plugins/with-android-release-optimization.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- 測試需載入 CommonJS config plugin
+const { applyReleaseOptimization, enableOptimizedResourceShrinking } = require("../plugins/with-android-release-optimization.cjs");
 
 describe("Android 正式版 R8 最佳化設定", () => {
   it("將 Expo release 的非最佳化預設規則切換為 R8 最佳化規則", () => {

@@ -1,4 +1,4 @@
-import { calculateNormalizedPowerFromHistory } from "./tss-calc";
+import { calculateNormalizedPowerFromHistory , analyzeTraining } from "./tss-calc";
 import type {
   LocationPoint,
   RideActivityType,
@@ -21,7 +21,7 @@ import {
 } from "./live-elevation-filter";
 import { hasReliableRideMovement } from "./live-ride-readings";
 import { MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC } from "./activity-statistics";
-import { analyzeTraining } from "./tss-calc";
+
 import { clampHaversineTerm } from "./geo-distance";
 import { maxOfOr, minOfOr } from "./numeric-aggregate";
 
@@ -324,7 +324,7 @@ function deriveEstimatedPowerHistory(
   let previousSpeedMs: number | undefined;
   let cumulativeDistanceM = 0;
   const recentAltitudesM: number[] = [];
-  const gradeSamples: Array<{ distanceM: number; altitudeM: number }> = [];
+  const gradeSamples: { distanceM: number; altitudeM: number }[] = [];
   const headwindMs = profile.environment?.averageHeadwindMs ?? 0;
   for (let index = 1; index < route.length; index += 1) {
     const previous = route[index - 1];
