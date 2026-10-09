@@ -2,7 +2,9 @@ const http = require("node:http");
 const { createReadStream, existsSync, statSync } = require("node:fs");
 const path = require("node:path");
 
-const distDirectory = __dirname;
+const distDirectory = process.env.DIST_DIR
+  ? path.resolve(process.env.DIST_DIR)
+  : __dirname;
 const port = Number.parseInt(process.env.PORT ?? "3000", 10);
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",

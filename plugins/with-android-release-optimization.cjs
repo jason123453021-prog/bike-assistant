@@ -2,7 +2,7 @@ const {
   createRunOncePlugin,
   withAppBuildGradle,
   withGradleProperties,
-} = require("@expo/config-plugins");
+} = require("./load-config-plugins.cjs").loadConfigPlugins();
 
 const LEGACY_DEFAULT_PROGUARD = 'getDefaultProguardFile("proguard-android.txt")';
 const OPTIMIZED_DEFAULT_PROGUARD = 'getDefaultProguardFile("proguard-android-optimize.txt")';

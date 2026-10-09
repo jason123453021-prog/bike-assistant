@@ -1,7 +1,7 @@
 const {
   createRunOncePlugin,
   withAndroidManifest,
-} = require("@expo/config-plugins");
+} = require("./load-config-plugins.cjs").loadConfigPlugins();
 
 /**
  * App 只會由使用者主動開始騎乘時啟動 location 前景服務。

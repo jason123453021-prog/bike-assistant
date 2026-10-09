@@ -1,11 +1,28 @@
 // https://docs.expo.dev/guides/using-eslint/
 import { defineConfig } from "eslint/config";
 import expoConfig from "eslint-config-expo/flat.js";
+import globals from "globals";
 
 export default defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    // R54：`.tmp/` 為建置產物與一次性腳本目錄（不上版控），不納入 lint；
+    // `.expo-export-web/` 為 `expo export --platform web` 產物，同樣排除。
+    ignores: [
+      "dist/*",
+      ".tmp/**",
+      "android/**",
+      "docs/**",
+      ".expo-export-web/**",
+      ".expo/**",
+    ],
+  },
+  {
+    // R54：CommonJS 工具腳本（`scripts/*.cjs`）需要 Node 全域變數（`__dirname` 等）。
+    files: ["**/*.cjs"],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
   },
   {
     rules: {

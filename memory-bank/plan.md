@@ -1,0 +1,254 @@
+## 本機建置路徑與方法（權威版：`.clinerules` §8；展開版：`memory-bank/build-and-release.md`）
+
+### 最新實際產物（R57：1.0.145／10145，2026-10-09）
+
+- 腳本 `.tmp\build-apk-1.0.145.cmd`，log `.tmp\build-1.0.145.log`（`BUILD SUCCESSFUL in 6m 25s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.145-recheck.cmd`，log `.tmp\build-1.0.145-recheck.log`（`BUILD SUCCESSFUL in 1m 1s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.145-arm.apk`（`.tmp\r57-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.145-10145-arm-release.apk`（`COPY OK`，舊 1.0.144 已由腳本刪除）。
+- APK 54,496,920 bytes、SHA-256[:16] `f8e7e1c3fc425f7f`、mtime `2026-10-09T07:41:49.274Z`；版號 `versionName=1.0.145`／`versionCode=10145`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` 直接解析 dex → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 必須全 FOUND；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r57-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**重構輪專用**：`KEPT_OK=1` 代表既有功能 i18n key 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors、全量 Vitest 0 failed（207 檔／1063 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R56：1.0.144／10144，2026-10-09）
+
+- 腳本 `.tmp\build-apk-1.0.144.cmd`，log `.tmp\build-1.0.144.log`（`BUILD SUCCESSFUL in 6m 40s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.144-recheck.cmd`，log `.tmp\build-1.0.144-recheck.log`（`BUILD SUCCESSFUL in 1m 1s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.144-arm.apk`（`.tmp\r56-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.144-10144-arm-release.apk`（`COPY OK`，舊 1.0.143 已由腳本刪除）。
+- APK 54,492,656 bytes、SHA-256[:16] `166831d7efcf6417`、mtime `2026-10-09T05:47:36.493Z`；版號 `versionName=1.0.144`／`versionCode=10144`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` 直接解析 dex → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 必須全 FOUND；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r56-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**重構輪專用**：`KEPT_OK=1` 代表既有功能 i18n key 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors、全量 Vitest 0 failed（207 檔／1063 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。⚠️ `android\app\build\intermediates` 已清除（交付後再次清理，`android\app\build` 由 1,359.6 MB 降至 214.5 MB）；下次建置會自動重建。
+
+### 前次實際產物（R55：1.0.143／10143，2026-10-09）
+
+- 腳本 `.tmp\build-apk-1.0.143.cmd`，log `.tmp\build-1.0.143.log`（`BUILD SUCCESSFUL in 6m 26s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.143-recheck.cmd`，log `.tmp\build-1.0.143-recheck.log`（`BUILD SUCCESSFUL in 1m 4s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.143-arm.apk`（`.tmp\r55-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.143-10143-arm-release.apk`（`COPY OK`，舊 1.0.142 已由腳本刪除）。
+- APK 54,489,676 bytes、SHA-256[:16] `e36e46368a7df1c4`、mtime `2026-10-09T04:25:50.420Z`；版號 `versionName=1.0.143`／`versionCode=10143`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做，R55 起改用 `.tmp\r55-pika-check.cjs` 直接解析 dex）**：`LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 必須全 FOUND；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r55-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**重構輪專用**：`KEPT_OK=1` 代表既有功能 i18n key 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors、全量 Vitest 0 failed（207 檔／1063 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R54：1.0.142／10142，2026-10-09）
+
+- 腳本 `.tmp\build-apk-1.0.142.cmd`，log `.tmp\build-1.0.142.log`（`BUILD SUCCESSFUL in 9m 18s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.142-recheck.cmd`，log `.tmp\build-1.0.142-recheck.log`（`BUILD SUCCESSFUL in 1m 14s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.142-arm.apk`（`.tmp\r54-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.142-10142-arm-release.apk`（`COPY OK`，舊 1.0.141 已由腳本刪除）。
+- APK 54,486,616 bytes、SHA-256[:16] `dfa07ab7c02461f3`、mtime `2026-10-09T02:37:03.496Z`；版號 `versionName=1.0.142`／`versionCode=10142`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r54-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**清理輪專用**：`KEPT_OK=1` 代表 `training.*`／`goals.*`／`gear.*`／`routeBuilder.*`／`segments.*`／`workouts.*` 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors、全量 Vitest 0 failed（207 檔／1063 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前一輪實際產物（R53：1.0.141／10141，2026-10-09）
+
+- 腳本 `.tmp\build-apk-1.0.141.cmd`，log `.tmp\build-1.0.141.log`（`BUILD SUCCESSFUL in 17m 50s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.141-recheck.cmd`，log `.tmp\build-1.0.141-recheck.log`（`BUILD SUCCESSFUL in 2m 3s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.141-arm.apk`（`.tmp\r53-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.141-10141-arm-release.apk`（`COPY OK`，舊 1.0.140 已由腳本刪除）。
+- APK 54,487,236 bytes、SHA-256[:16] `12c8254298de5493`、mtime `2026-10-09T00:07:34.342Z`；版號 `versionName=1.0.141`／`versionCode=10141`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r53-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**重構輪專用三層檢查**：`ADDED_OK=1` 代表儀表板 12 個 i18n key 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `training.*`／`goals.*`／`gear.*`／`routeBuilder.*`／`segments.*`／`workouts.*` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- **本輪 `tsc --noEmit` 為 0 錯**（原固定 4 個既有錯誤隨死檔移除而消失）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R52：1.0.140／10140，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.140.cmd`，log `.tmp\build-1.0.140.log`（`BUILD SUCCESSFUL in 6m 2s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.140-recheck.cmd`，log `.tmp\build-1.0.140-recheck.log`（`BUILD SUCCESSFUL in 48s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.140-arm.apk`（`.tmp\r52-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.140-10140-arm-release.apk`（`COPY OK`，舊 1.0.139 已由腳本刪除）。
+- APK 54,485,748 bytes、SHA-256[:16] `9c260ec275ca498a`、mtime `2026-10-08T16:41:01.564Z`；版號 `versionName=1.0.140`／`versionCode=10140`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r52-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**重構輪專用四層檢查**：`ADDED_OK=1` 代表本輪使用的 `dashboard.energyCountdown`／`energyCountdownReadout`／`waterCountdownReadout`／`energyLossSecondary`／`waterLossSecondary` 全 FOUND、`REFACTOR_OK=1` 代表被移除的舊硬編 `能量時間` 已 MISSING、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `training.*`／`goals.*`／`gear.*`／`routeBuilder.*`／`segments.*`／`workouts.*` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- **教訓**：重構輪若沒有新增使用者可見字串，**不可用元件名／樣式名／檔名當 `ADDED_OK` 標記**（會被 Metro／Hermes 壓縮掉）；改用「新面板引用的 i18n key 必須存在」＋「被移除的舊硬編字串必須消失」。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R51：1.0.139／10139，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.139.cmd`，log `.tmp\build-1.0.139.log`（`BUILD SUCCESSFUL in 6m 29s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.139-recheck.cmd`，log `.tmp\build-1.0.139-recheck.log`（`BUILD SUCCESSFUL in 55s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.139-arm.apk`（`.tmp\r51-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.139-10139-arm-release.apk`（`COPY OK`，舊 1.0.138 已由腳本刪除）。
+- APK 54,485,152 bytes、SHA-256[:16] `2fc2302f8e17e152`、mtime `2026-10-08T11:34:58.578Z`；版號 `versionName=1.0.139`／`versionCode=10139`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r51-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**新增輪專用三層檢查**：`ADDED_OK=1` 代表本輪 `segments.*`／`workouts.*`／`分段`／`結構化課表` 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `training.*`／`goals.*`／`gear.*`／`routeBuilder.*` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R50：1.0.138／10138，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.138.cmd`，log `.tmp\build-1.0.138.log`（`BUILD SUCCESSFUL in 6m 21s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.138-recheck.cmd`，log `.tmp\build-1.0.138-recheck.log`（`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.138-arm.apk`（`.tmp\r50-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.138-10138-arm-release.apk`（`COPY OK`，舊 1.0.137 已由腳本刪除）。
+- APK 54,442,080 bytes、SHA-256[:16] `aa159c0a02fce3cd`、mtime `2026-10-08T10:39:19.206Z`；版號 `versionName=1.0.138`／`versionCode=10138`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r50-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**新增輪專用三層檢查**：`ADDED_OK=1` 代表本輪 `routeBuilder.*`／`路線建立`／`途經點` 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `training.*`／`goals.*`／`gear.*` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R49：1.0.137／10137，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.137.cmd`，log `.tmp\build-1.0.137.log`（`BUILD SUCCESSFUL in 6m 33s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.137-recheck.cmd`，log `.tmp\build-1.0.137-recheck.log`（`BUILD SUCCESSFUL in 57s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.137-arm.apk`（`.tmp\r49-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.137-10137-arm-release.apk`（`COPY OK`，舊 1.0.136 已由腳本刪除）。
+- APK 54,397,400 bytes、SHA-256[:16] `7efda7129d45c1df`、mtime `2026-10-08T09:44:40.308Z`；版號 `versionName=1.0.137`／`versionCode=10137`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r49-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**新增輪專用三層檢查**：`ADDED_OK=1` 代表本輪 `goals.*`／`gear.*`／`目標與挑戰`／`裝備與保養` 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `training.*`／`insight.routePowerLabel`／`訓練分析` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R48：1.0.136／10136，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.136.cmd`，log `.tmp\build-1.0.136.log`（`BUILD SUCCESSFUL in 12m 56s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.136-recheck.cmd`，log `.tmp\build-1.0.136-recheck.log`（`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.136-arm.apk`（`.tmp\r48-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.136-10136-arm-release.apk`（`COPY OK`，舊 1.0.135 已由腳本刪除）。
+- APK 54,353,992 bytes、SHA-256[:16] `0692453e1cff6db9`、mtime `2026-10-08T08:43:35.892Z`；版號 `versionName=1.0.136`／`versionCode=10136`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r48-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**新增輪專用三層檢查**：`ADDED_OK=1` 代表本輪 `training.*`／`訓練分析`／`功率曲線` 全 FOUND、`STILL_REMOVED_OK=1` 代表 R46／R47 的 `hazard.*`／`rewards.*` 仍 MISSING、`KEPT_OK=1` 代表 `insight.routePowerLabel`／`insight.climbAheadLabel`／`前方爬坡` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R47：1.0.135／10135，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.135.cmd`，log `.tmp\build-1.0.135.log`（`BUILD SUCCESSFUL in 6m 6s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.135-recheck.cmd`，log `.tmp\build-1.0.135-recheck.log`（`BUILD SUCCESSFUL in 2m 26s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.135-arm.apk`（`.tmp\r47-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.135-10135-arm-release.apk`（`COPY OK`，舊 1.0.134 已由腳本刪除）。
+- APK 54,311,100 bytes（比 1.0.134 少 21,612 bytes）、SHA-256[:16] `da3c4b424429e165`、mtime `2026-10-08T06:28:18.726Z`；版號 `versionName=1.0.135`／`versionCode=10135`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r47-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**移除輪專用三層檢查**：`REMOVED_OK=1` 代表本輪 `rewards.*`／`完賽獎勵` 全 MISSING、`STILL_REMOVED_OK=1` 代表 R46 的 `hazard.*`／`回報路況` 仍 MISSING、`KEPT_OK=1` 代表 `insight.routePowerLabel`／`insight.climbAheadLabel`／`前方爬坡` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R46：1.0.134／10134，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.134.cmd`，log `.tmp\build-1.0.134.log`（`BUILD SUCCESSFUL in 11m 2s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.134-recheck.cmd`，log `.tmp\build-1.0.134-recheck.log`（`BUILD SUCCESSFUL in 1m 55s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.134-arm.apk`（`.tmp\r46-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.134-10134-arm-release.apk`（`COPY OK`，舊 1.0.133 已由腳本刪除）。
+- APK 54,332,712 bytes（比 1.0.133 少 17,508 bytes）、SHA-256[:16] `6e6a9b778e3d9362`、mtime `2026-10-08T05:28:27.898Z`；版號 `versionName=1.0.134`／`versionCode=10134`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r46-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；**移除輪專用**：`REMOVED_OK=1` 代表 `hazard.reportTitle`／`hazard.voiceAlert`／`hazard.kindPothole`／`回報路況` 全 MISSING，`KEPT_OK=1` 代表 `insight.routePowerLabel`／`insight.climbAheadLabel`／`rewards.climbRankingTitle`／`前方爬坡` 全 FOUND；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R45：1.0.133／10133，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.133.cmd`，log `.tmp\build-1.0.133.log`（`BUILD SUCCESSFUL in 7m 18s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.133-recheck.cmd`，log `.tmp\build-1.0.133-recheck.log`（`BUILD SUCCESSFUL in 1m 4s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.133-arm.apk`（`.tmp\r45-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.133-10133-arm-release.apk`（`COPY OK`，舊 1.0.132 已由腳本刪除）。
+- APK 54,350,220 bytes、SHA-256[:16] `5f7c0d729330081b`、mtime `2026-10-08T03:15:47.724Z`；版號 `versionName=1.0.133`／`versionCode=10133`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r45-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R45 標記 `hazard.reportTitle`／`hazard.voiceAlert`／`insight.routePowerLabel`／`insight.climbAheadLabel`／`rewards.climbRankingTitle`＝utf8、`回報路況`／`前方爬坡`＝utf16le；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R44：1.0.132／10132，2026-10-08）
+
+- 腳本 `.tmp\build-apk-1.0.132.cmd`，log `.tmp\build-1.0.132.log`（`BUILD SUCCESSFUL in 5m 38s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.132-recheck.cmd`，log `.tmp\build-1.0.132-recheck.log`（`BUILD SUCCESSFUL in 47s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.132-arm.apk`（`.tmp\r44-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.132-10132-arm-release.apk`（`COPY OK`，舊 1.0.131 已由腳本刪除）。
+- APK 54,302,376 bytes、SHA-256[:16] `14c872c4d74662cf`、mtime `2026-10-08T01:40:44.402Z`；版號 `versionName=1.0.132`／`versionCode=10132`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r44-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R44 標記 `insight.staminaLabel`／`powerGuideLabel`／`climbLabel`／`climbRemaining`＝utf8、`即時體力`／`建議功率`＝utf16le；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R43：1.0.131／10131，2026-10-07）
+
+- 腳本 `.tmp\build-apk-1.0.131.cmd`，log `.tmp\build-1.0.131.log`（`BUILD SUCCESSFUL in 15m 36s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.131-recheck.cmd`，log `.tmp\build-1.0.131-recheck.log`（`BUILD SUCCESSFUL in 2m 22s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.131-arm.apk`（`.tmp\r43-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.131-10131-arm-release.apk`（`COPY OK`，舊 1.0.130 已由腳本刪除）。
+- APK 54,285,256 bytes、SHA-256[:16] `c2081aac4ce8cc98`、mtime `2026-10-07T15:28:30.774Z`；版號 `versionName=1.0.131`／`versionCode=10131`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r43-delivery-check2.cjs`（三份副本 `DISTINCT_SHA=1`、R43 標記 `energyCountdownReadout`／`waterCountdownReadout`／`energyLossSecondary`／`waterLossSecondary`／`userInteraction`＝utf8、`[Settings] 儲存本機設定失敗`／`[Feedback] 排程補給到期通知失敗`＝utf16le；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R42：1.0.130／10130，2026-10-07）
+
+- 腳本 `.tmp\build-apk-1.0.130.cmd`，log `.tmp\build-1.0.130.log`（`BUILD SUCCESSFUL in 5m 39s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.130-recheck.cmd`，log `.tmp\build-1.0.130-recheck.log`（`BUILD SUCCESSFUL in 54s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.130-arm.apk`（`.tmp\r42-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.130-10130-arm-release.apk`（`COPY OK`，舊 1.0.129 已由腳本刪除）。
+- APK 54,278,620 bytes、SHA-256[:16] `2e42695b38fc072d`、mtime `2026-10-07T04:52:04.726Z`；版號 `versionName=1.0.130`／`versionCode=10130`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r42-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R42 標記 `dashboard.rainChance`／`routes.automaticFtpDefault`／`history.movingAvgSpeedUnit`＝utf8、`近 7 日 {{sport}} 統計`／`移動均速`＝utf16le；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R41：1.0.129／10129，2026-10-07）
+
+- 腳本 `.tmp\build-apk-1.0.129.cmd`，log `.tmp\build-1.0.129.log`（`BUILD SUCCESSFUL in 5m 33s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.129-recheck.cmd`，log `.tmp\build-1.0.129-recheck.log`（`BUILD SUCCESSFUL in 53s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.129-arm.apk`（`.tmp\r41-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.129-10129-arm-release.apk`（`COPY OK`，舊 1.0.128 已由腳本刪除）。
+- APK 54,275,716 bytes、SHA-256[:16] `9747d68abfd39224`、mtime `2026-10-06T18:17:46.837Z`；版號 `versionName=1.0.129`／`versionCode=10129`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r41-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R41 標記 `[RideContext] 儲存騎乘紀錄失敗`／`[BackgroundLocation] 停止背景狀態失敗`／`[Feedback] 顯示騎乘常駐通知失敗`／`[Settings] 讀取本機設定失敗` 全 `FOUND(utf16le)`；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R40：1.0.128／10128，2026-10-06）
+
+- 腳本 `.tmp\build-apk-1.0.128.cmd`，log `.tmp\build-1.0.128.log`（`BUILD SUCCESSFUL in 8m 44s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.128-recheck.cmd`，log `.tmp\build-1.0.128-recheck.log`（`BUILD SUCCESSFUL in 1m 42s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.128-arm.apk`（`.tmp\r40-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.128-10128-arm-release.apk`（`COPY OK`，舊 1.0.127 已由腳本刪除）。
+- APK 54,271,576 bytes、SHA-256[:16] `e32ddf71b54d448d`、mtime `2026-10-06T12:46:45.722Z`；版號 `versionName=1.0.128`／`versionCode=10128`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r40-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R40 標記 `[BackgroundLocation] Tracking mode restore failed`／`[BackgroundLocation] Idle monitor attempt failed`／`[RouteService] Brouter HTTP error`／`bike-assistant-riding-status`／`ride_status` 全 `FOUND(utf8)`；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R39：1.0.127／10127，2026-10-06）
+
+- 腳本 `.tmp\build-apk-1.0.127.cmd`，log `.tmp\build-1.0.127.log`（`BUILD SUCCESSFUL in 5m 35s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.127-recheck.cmd`，log `.tmp\build-1.0.127-recheck.log`（`BUILD SUCCESSFUL in 54s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.127-arm.apk`（`.tmp\r39-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.127-10127-arm-release.apk`（`COPY OK`，舊 1.0.126 已由腳本刪除）。
+- APK 54,269,416 bytes、SHA-256[:16] `b7da56c7d19f4853`、mtime `2026-10-06T07:25:55.594Z`；版號 `versionName=1.0.127`／`versionCode=10127`；arm64-v8a＋armeabi-v7a、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r39-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R39 標記 `bike-assistant-riding-status`／`ride_status`／`SUPPLY_REMINDER_WATER`＝utf8、`已補水`／`騎乘進行中`＝utf16le；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R38：1.0.126／10126，2026-10-06）
+
+- 腳本 `.tmp\build-apk-1.0.126.cmd`，log `.tmp\build-1.0.126.log`（`BUILD SUCCESSFUL in 6m 7s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.126-recheck.cmd`，log `.tmp\build-1.0.126-recheck.log`（`BUILD SUCCESSFUL in 1m 13s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.126-arm.apk`（`.tmp\r38-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.126-10126-arm-release.apk`（`COPY OK`，舊 1.0.125 已由腳本刪除）。
+- APK 54,268,144 bytes、SHA-256[:16] `f26963ab01e8a948`、mtime `2026-10-06T03:58:26.559Z`；版號 `versionName=1.0.126`／`versionCode=10126`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r38-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、R38 字串 `FOUND(utf16le)`；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R37：1.0.125／10125）
+
+- 腳本 `.tmp\build-apk-1.0.125.cmd`，log `.tmp\build-1.0.125.log`（`BUILD SUCCESSFUL in 7m 28s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.125-recheck.cmd`，log `.tmp\build-1.0.125-recheck.log`（49 秒，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.125-arm.apk`（`.tmp\r37-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.125-10125-arm-release.apk`（`COPY OK`，舊 1.0.124 已由腳本刪除）。
+- APK 54,266,796 bytes、SHA-256[:16] `9ebe689612af63ec`、mtime `2026-10-05T18:47:38Z`；版號 `versionName=1.0.125`／`versionCode=10125`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（本輪新增的關鍵步驟）**：`apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika <apk>` 必須含 `INSTANCE` 與 `__pika$IntrospectionData`；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R35：1.0.123／10123）
+
+- 腳本 `.tmp\build-apk-1.0.123.cmd`，log `.tmp\build-1.0.123.log`（`BUILD SUCCESSFUL in 6m`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.123-recheck.cmd`，log `.tmp\build-1.0.123-recheck.log`（59 秒，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.123-arm.apk`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.123-10123-arm-release.apk`（`COPY OK`，舊 1.0.122 已由腳本刪除）。
+- APK 54,245,624 bytes、SHA-256[:16] `384bbdbe5af2f159`、mtime `2026-10-04T19:02:21.512Z`；版號 `versionName=1.0.123`／`versionCode=10123`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 一致性工具：`.tmp\r35-delivery-check.cjs` → 三份副本 `DISTINCT_SHA=1`、bundle 內 `[BackgroundLocation] …` 字串 FOUND；`.tmp\r34-freshness.cjs` → `NEWER_THAN_APK=0`；`.tmp\r35-clean-stale-relocate.cjs` → 刪除落後 relocate 舊 APK（1.0.118）。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。`android\app\build-apk\...` 僅在桌面同步程序鎖住原位目錄時才使用 `-I ..\.tmp\relocate-app-build.gradle` 產生；用完務必移除舊檔，避免誤交付。
+
+### 前次實際產物（R31：1.0.120／10120）
+
+- 腳本 `.tmp\build-apk-1.0.120.cmd`，log `.tmp\build-1.0.120.log`；原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備援 relocate `android\app\build-apk\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.120-arm.apk`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.120-10120-arm-release.apk`。
+- Build：`gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，在 `android\` 執行，4 個 `PLAY_UPLOAD_*`，不跑 prebuild。最後 source build 1m26s；凍結複核 57s，bundle/package/assemble 全 `UP-TO-DATE`，`GRADLE_EXIT=0`。
+- APK 54,243,616 bytes、sha256[:16] `cbf5bf2f6cc5545a`；雙 ARM ABI、minSdk 24／targetSdk 36、V2 signature valid；bundle markers `StartRideButton`／`InteractionManager`／`requestAnimationFrame` FOUND；copy script 得 `COPY OK`。
+
+- 產物路徑：
+  - 原位（Gradle 預設，交付來源）：`android\app\build\outputs\apk\release\app-release.apk`
+  - relocate 備援：`android\app\build-apk\outputs\apk\release\app-release.apk`
+  - 專案內備份：`.tmp\app-release-<versionName>-arm.apk`（不上版控）
+  - 桌面交付（§6.5 唯一例外）：`C:\Users\YEE\Desktop\工作表\bike_assistant-<versionName>-<versionCode>-arm-release.apk`
+  - log／腳本：`.tmp\build-<ver>.log`（末行 `GRADLE_EXIT=0`）、`.tmp\build-apk-<ver>-relocated.cmd`、`.tmp\apk-verify-<ver>.cmd`
+- 建置方法（四步）：
+  1. 版號同步：`app.config.ts`（`version`／`versionCode`／`runtimeVersion`）、`android\app\build.gradle`（`versionCode`／`versionName`）＋兩個版本斷言測試。
+  2. 編譯：`android\gradlew.bat -I ..\.tmp\relocate-app-build.gradle assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`（4 個 `PLAY_UPLOAD_*` 簽章環境變數缺一不可；**不跑** `expo prebuild`）。
+  3. 驗證：`node scripts\verify-apk-abi.cjs <apk> --require-abi=arm64-v8a`、`aapt2 dump badging`、`apksigner verify --print-certs`（V2 SHA-256 固定 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`）。
+  4. 交付：`node scripts\copy-apk-to-worksheet.cjs <versionName> <versionCode>` → 需 `COPY OK`。
+  5. 定案複核（原始碼凍結後）：再跑一次 `assembleRelease`，要求 `:app:createBundleReleaseJsAndAssets`／
+     `:app:packageRelease`／`:app:assembleRelease` 全部 `UP-TO-DATE`（⇒ 交付 APK ＝現行原始碼產物，免重建）；
+     並跑 `node .tmp\r29-delivery-check.cjs`（四份副本同 sha256＋bundle 含本輪專屬字串）與
+     `node .tmp\r29-source-freshness.cjs`（`NEWER_THAN_APK=0`）。展開說明見 `memory-bank/build-and-release.md` §5.1。
+- 實機驗收一律由使用者安裝 APK（§6.1 不得啟動模擬器）。
+
+## 工作時必守的三件事（詳見 `.clinerules`）
+
+1. §6.1 不得啟動任何模擬器／模擬器驗證；實機驗收一律交由使用者安裝 APK。
+2. §6.2 不得用 PowerShell 寫檔；檔案新增／修改一律用 `editor`，指令走 `cmd /c` 或 `.tmp/*.cmd`。
+3. §6.5／§8 每次 release 建置後必須複製 APK 到桌面「工作表」（`COPY OK`），並同步更新
+   `.clinerules` §8 與 `memory-bank/` 全部文件的建置路徑與方法。

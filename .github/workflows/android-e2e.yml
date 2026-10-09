@@ -71,7 +71,6 @@ jobs:
         run: |
           pnpm check
           pnpm lint
-          pnpm test:jest
           pnpm test
 
       - name: 產生 Android 原生專案與 E2E release APK

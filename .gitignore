@@ -65,3 +65,16 @@ Thumbs.db
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 .project-config.json
+
+# 本機暫存／驗證輸出／產物備份（不上版控，見 .clinerules §6.4）
+.tmp/
+
+# Expo export 暫存目錄（R58：多輪驗證遺留，可重建）
+.expo-export-*/
+
+# 驗證報告與建置產物（R58：產物性質，不上版控）
+reports/
+build/
+
+# 套件管理器：專案以 pnpm 安裝但 lock 檔不入版控（repo 內有 yarn.lock，見 .clinerules 附錄 B）
+pnpm-lock.yaml
