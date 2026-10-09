@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "이 운동 시작",
-    "startWorkoutHint": "라이딩 중 현재 단계, 남은 시간, 목표 파워가 표시되며 단계 전환 시 음성 안내가 제공됩니다."
+    "startWorkoutHint": "라이딩 중 현재 단계, 남은 시간, 목표 파워가 표시되며 단계 전환 시 음성 안내가 제공됩니다.",
+    "progressStep": "단계 {{index}}/{{total}}",
+    "remainingLabel": "남음",
+    "targetLabel": "목표",
+    "cueOnTarget": "페이스 유지",
+    "cueSpeedUp": "속도를 올리세요",
+    "cueSlowDown": "속도를 줄이세요",
+    "cueUnknown": "몸 상태에 맞춰 조절",
+    "complete": "운동 완료!",
+    "voiceStepChange": "{{kind}}, 목표 {{target}}"
   },
   "map": {
     "headingUp": "전방",

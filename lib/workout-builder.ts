@@ -263,6 +263,33 @@ export function resolveWorkoutStepProgress(
   };
 }
 
+/** 功率偏離目標的判定門檻（W）。 */
+export const WORKOUT_POWER_TOLERANCE_W = 10;
+
+/** 課表功率提示狀態（ZWIFT 式）。 */
+export type WorkoutPowerCue = "on-target" | "speed-up" | "slow-down" | "unknown";
+
+/**
+ * 依目前功率與目標區間決定提示。
+ *
+ * 低於目標下限 − 容差 → `speed-up`；高於上限 ＋ 容差 → `slow-down`；
+ * 區間內 → `on-target`（畫面靜默、不播報）；無目標或功率無效 → `unknown`。
+ */
+export function resolveWorkoutPowerCue(
+  currentPowerW: number,
+  targetPowerW: { min: number; max: number } | null,
+): WorkoutPowerCue {
+  if (!targetPowerW) return "unknown";
+  if (!Number.isFinite(currentPowerW)) return "unknown";
+  if (currentPowerW < targetPowerW.min - WORKOUT_POWER_TOLERANCE_W) {
+    return "speed-up";
+  }
+  if (currentPowerW > targetPowerW.max + WORKOUT_POWER_TOLERANCE_W) {
+    return "slow-down";
+  }
+  return "on-target";
+}
+
 /** 秒數 → `"45:00"`／`"1:30:00"`。 */
 export function formatWorkoutDuration(elapsedSec: number): string {
   const safe = Number.isFinite(elapsedSec) ? Math.max(0, Math.round(elapsedSec)) : 0;

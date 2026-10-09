@@ -208,7 +208,16 @@
     "targetPower": "{{min}}–{{max}} Вт",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "Начать эту тренировку",
-    "startWorkoutHint": "Во время поездки отображаются текущий шаг, оставшееся время и целевая мощность, со звуковыми подсказками при смене шага."
+    "startWorkoutHint": "Во время поездки отображаются текущий шаг, оставшееся время и целевая мощность, со звуковыми подсказками при смене шага.",
+    "progressStep": "Шаг {{index}}/{{total}}",
+    "remainingLabel": "Осталось",
+    "targetLabel": "Цель",
+    "cueOnTarget": "Держите темп",
+    "cueSpeedUp": "Ускорьтесь",
+    "cueSlowDown": "Замедлитесь",
+    "cueUnknown": "По самочувствию",
+    "complete": "Тренировка завершена!",
+    "voiceStepChange": "{{kind}}, цель {{target}}"
   },
   "map": {
     "headingUp": "Вперёд",

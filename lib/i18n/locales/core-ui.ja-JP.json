@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "このワークアウトを開始",
-    "startWorkoutHint": "ライド中は現在のステップ、残り時間、目標パワーが表示され、ステップ切替時に音声で案内します。"
+    "startWorkoutHint": "ライド中は現在のステップ、残り時間、目標パワーが表示され、ステップ切替時に音声で案内します。",
+    "progressStep": "ステップ {{index}}/{{total}}",
+    "remainingLabel": "残り",
+    "targetLabel": "目標",
+    "cueOnTarget": "ペース維持",
+    "cueSpeedUp": "加速してください",
+    "cueSlowDown": "ペースを落として",
+    "cueUnknown": "体感で調整",
+    "complete": "ワークアウト完了！",
+    "voiceStepChange": "{{kind}}、目標 {{target}}"
   },
   "map": {
     "headingUp": "進行方向",

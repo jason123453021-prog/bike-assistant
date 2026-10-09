@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} واط",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "ابدأ هذا التمرين",
-    "startWorkoutHint": "أثناء الرحلة سترى الخطوة الحالية والوقت المتبقي والقدرة المستهدفة، مع تنبيهات صوتية عند تغيير الخطوة."
+    "startWorkoutHint": "أثناء الرحلة سترى الخطوة الحالية والوقت المتبقي والقدرة المستهدفة، مع تنبيهات صوتية عند تغيير الخطوة.",
+    "progressStep": "الخطوة {{index}}/{{total}}",
+    "remainingLabel": "المتبقي",
+    "targetLabel": "الهدف",
+    "cueOnTarget": "حافظ على الإيقاع",
+    "cueSpeedUp": "أسرع",
+    "cueSlowDown": "أبطئ",
+    "cueUnknown": "حسب الإحساس",
+    "complete": "اكتمل التمرين!",
+    "voiceStepChange": "{{kind}}، الهدف {{target}}"
   },
   "map": {
     "headingUp": "للأمام",

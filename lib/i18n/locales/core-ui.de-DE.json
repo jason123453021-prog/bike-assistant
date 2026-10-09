@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "Dieses Workout starten",
-    "startWorkoutHint": "Während der Fahrt siehst du aktuellen Schritt, Restzeit und Ziel-Leistung, mit Sprachhinweisen beim Schrittwechsel."
+    "startWorkoutHint": "Während der Fahrt siehst du aktuellen Schritt, Restzeit und Ziel-Leistung, mit Sprachhinweisen beim Schrittwechsel.",
+    "progressStep": "Schritt {{index}}/{{total}}",
+    "remainingLabel": "Verbleibend",
+    "targetLabel": "Ziel",
+    "cueOnTarget": "Tempo halten",
+    "cueSpeedUp": "Schneller",
+    "cueSlowDown": "Langsamer",
+    "cueUnknown": "Nach Gefühl fahren",
+    "complete": "Workout abgeschlossen!",
+    "voiceStepChange": "{{kind}}, Ziel {{target}}"
   },
   "map": {
     "headingUp": "Vorwärts",

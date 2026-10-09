@@ -116,6 +116,16 @@ export async function speakNavigationGuidance(text: string, enabled: boolean) {
 }
 
 /**
+ * 結構化課表的步驟提示（R60）。
+ *
+ * **刻意與 `speakNavigationGuidance` 分開**：`tests/map-heading-stability-ui.test.ts`
+ * 守衛 `map.tsx` 不得再出現導航轉向語音，因此課表播報必須走獨立函式。
+ */
+export async function speakWorkoutStep(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+/**
  * 依目前智慧補給計畫組合可直接聽懂的提醒內容。這項計算完全在本機完成，
  * 因此不依賴網路或雲端語音服務。
  */

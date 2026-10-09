@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "開始此課表",
-    "startWorkoutHint": "開始騎乘後會顯示目前步驟、剩餘時間與目標功率，並在步驟切換時語音提示。"
+    "startWorkoutHint": "開始騎乘後會顯示目前步驟、剩餘時間與目標功率，並在步驟切換時語音提示。",
+    "progressStep": "步驟 {{index}}/{{total}}",
+    "remainingLabel": "剩餘",
+    "targetLabel": "目標",
+    "cueOnTarget": "維持節奏",
+    "cueSpeedUp": "請加速",
+    "cueSlowDown": "請放慢",
+    "cueUnknown": "依體感調整",
+    "complete": "課表完成！",
+    "voiceStepChange": "{{kind}}，目標 {{target}}"
   },
   "map": {
     "headingUp": "朝前",

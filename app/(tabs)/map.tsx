@@ -45,6 +45,7 @@ import LeafletMapView, {
 import { RideInsightPanel } from "@/components/ride-insight-panel";
 import { RideDashboardPanel } from "@/components/ride-dashboard-panel";
 import { SupplyProgressPanel } from "@/components/supply-progress-panel";
+import { WorkoutProgressPanel } from "@/components/workout-progress-panel";
 import * as Location from "expo-location";
 import * as Battery from "expo-battery";
 import { Accelerometer } from "expo-sensors";
@@ -108,6 +109,11 @@ import {
   type WeatherData,
 } from "@/lib/weather-service";
 import { fetchBikeRoute } from "@/lib/route-service";
+import {
+  clearActiveWorkout,
+  loadActiveWorkout,
+  type ActiveWorkoutSession,
+} from "@/lib/workout-session";
 import {
   loadRecentAddressSearches,
   mergeRecentAddressSearches,
@@ -774,6 +780,10 @@ export default function MapScreen() {
   const motionStillRef = useRef(true);
   const hikingPauseSuggestedRef = useRef(false);
 
+  // R60：結構化課表工作階段（由 workouts.tsx 選定後帶入）
+  const [activeWorkout, setActiveWorkout] =
+    useState<ActiveWorkoutSession | null>(null);
+
   // 崩潰恢復
   const [showRecoveryAlert, setShowRecoveryAlert] = useState(false);
   const [recoverySnapshot, setRecoverySnapshot] = useState<Partial<
@@ -781,6 +791,18 @@ export default function MapScreen() {
   > | null>(null);
   const [modelRevision, setModelRevision] = useState(getModelRevision);
   useEffect(() => subscribeModelUpdates(setModelRevision), []);
+
+  // R60：載入由 workouts.tsx 選定的課表（無課表時維持自由騎乘）。
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const session = await loadActiveWorkout();
+      if (!cancelled) setActiveWorkout(session);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const sportTrackingPolicy = useMemo(
     () => getSportTrackingPolicy(state.sportType, modelRevision),
     [modelRevision, state.sportType],
@@ -4903,6 +4925,9 @@ export default function MapScreen() {
     if (weatherTimerRef.current) clearInterval(weatherTimerRef.current);
     await cancelRidingNotification();
     await clearAllSmartSupplyDueNotifications();
+    // R60：騎乘結束即完成課表工作階段，下次自由騎乘不再顯示。
+    await clearActiveWorkout();
+    setActiveWorkout(null);
     // 結束騎乘清除補給重複提醒計時器
     clearSupplyRepeatTimer();
     setCalorieAlert(false);
@@ -6159,6 +6184,15 @@ export default function MapScreen() {
               headwindMs={headwindMsRef.current}
               airDensityKgM3={airDensityRef.current}
             />
+
+            {/* ── R60 結構化課表進度（ZWIFT 式提示）── */}
+            {activeWorkout && (
+              <WorkoutProgressPanel
+                workout={activeWorkout.workout}
+                ftpW={settings.ftp}
+                ttsEnabled={settings.ttsEnabled}
+              />
+            )}
         </RideDashboardPanel>
 
         {/* ── 控制按鈕（R57 抽離至 components/ride-control-buttons.tsx） ── */}

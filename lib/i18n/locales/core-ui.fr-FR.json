@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "Démarrer cette séance",
-    "startWorkoutHint": "Pendant la sortie, l'étape en cours, le temps restant et la puissance cible s'affichent, avec des annonces vocales à chaque changement d'étape."
+    "startWorkoutHint": "Pendant la sortie, l'étape en cours, le temps restant et la puissance cible s'affichent, avec des annonces vocales à chaque changement d'étape.",
+    "progressStep": "Étape {{index}}/{{total}}",
+    "remainingLabel": "Restant",
+    "targetLabel": "Cible",
+    "cueOnTarget": "Gardez l'allure",
+    "cueSpeedUp": "Accélérez",
+    "cueSlowDown": "Ralentissez",
+    "cueUnknown": "Roulez au ressenti",
+    "complete": "Séance terminée !",
+    "voiceStepChange": "{{kind}}, cible {{target}}"
   },
   "map": {
     "headingUp": "Avant",

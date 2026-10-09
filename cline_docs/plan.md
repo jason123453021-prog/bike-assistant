@@ -30,13 +30,13 @@
 
 | # | 步驟 | 狀態 |
 |---|------|------|
-| 1 | 新增 `lib/workout-session.ts`（持久化：load／save／clear） | TODO |
-| 2 | 新增 `components/workout-progress-panel.tsx`（memo 葉節點） | TODO |
-| 3 | `map.tsx` 騎乘中整合 `resolveWorkoutStepProgress` | TODO |
-| 4 | `lib/feedback-service.ts` 新增 `speakWorkoutStep`（與導航語音分開） | TODO |
-| 5 | ZWIFT 式功率提示（加速／放慢／達標靜默） | TODO |
-| 6 | 13 語系 i18n ＋ 新測試 | TODO |
-| 7 | 驗證：`tsc`／`eslint`／`vitest`／`expo export` | TODO |
+| 1 | 新增 `lib/workout-session.ts`（持久化：load／save／clear） | DONE |
+| 2 | 新增 `components/workout-progress-panel.tsx`（memo 葉節點，自行訂閱高頻讀數） | DONE |
+| 3 | `map.tsx` 騎乘中整合 `resolveWorkoutStepProgress`（載入／結束清除） | DONE |
+| 4 | `lib/feedback-service.ts` 新增 `speakWorkoutStep`（與導航語音分開） | DONE |
+| 5 | ZWIFT 式功率提示（`resolveWorkoutPowerCue`：加速／放慢／達標靜默） | DONE |
+| 6 | 13 語系 i18n（9 鍵）＋ 新測試 18 tests | DONE |
+| 7 | 驗證：`tsc` 0 錯／`eslint` 0 errors 0 warnings／`vitest` 209 檔 1081 tests 全綠／`expo export` 成功 | DONE |
 
 ## R61：可維護性 ＋ 功能缺口
 

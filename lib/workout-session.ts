@@ -8,11 +8,11 @@
  * 依 §3.2：I/O 一律 async/await；讀取失敗只回報，不讓呼叫端崩潰。
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { reportRecoverableIssue } from "@/lib/release-safe-log";
+import { reportRecoverableIssue } from "./release-safe-log";
 import {
   normalizeStructuredWorkouts,
   type StructuredWorkout,
-} from "@/lib/workout-builder";
+} from "./workout-builder";
 
 /** 課表工作階段的儲存鍵。 */
 export const WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout";

@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "Deze training starten",
-    "startWorkoutHint": "Tijdens de rit zie je de huidige stap, resterende tijd en doelvermogen, met gesproken meldingen bij stapwissels."
+    "startWorkoutHint": "Tijdens de rit zie je de huidige stap, resterende tijd en doelvermogen, met gesproken meldingen bij stapwissels.",
+    "progressStep": "Stap {{index}}/{{total}}",
+    "remainingLabel": "Resterend",
+    "targetLabel": "Doel",
+    "cueOnTarget": "Houd tempo",
+    "cueSpeedUp": "Sneller",
+    "cueSlowDown": "Langzamer",
+    "cueUnknown": "Rij op gevoel",
+    "complete": "Training voltooid!",
+    "voiceStepChange": "{{kind}}, doel {{target}}"
   },
   "map": {
     "headingUp": "Vooruit",

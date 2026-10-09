@@ -207,7 +207,16 @@
     "targetPower": "{{min}}–{{max}} W",
     "targetRpe": "RPE {{value}}",
     "startWorkout": "Avvia questo allenamento",
-    "startWorkoutHint": "Durante l'uscita vedrai il passo attuale, il tempo rimanente e la potenza obiettivo, con avvisi vocali al cambio di passo."
+    "startWorkoutHint": "Durante l'uscita vedrai il passo attuale, il tempo rimanente e la potenza obiettivo, con avvisi vocali al cambio di passo.",
+    "progressStep": "Passo {{index}}/{{total}}",
+    "remainingLabel": "Rimanente",
+    "targetLabel": "Obiettivo",
+    "cueOnTarget": "Mantieni il ritmo",
+    "cueSpeedUp": "Accelera",
+    "cueSlowDown": "Rallenta",
+    "cueUnknown": "Vai a sensazione",
+    "complete": "Allenamento completato!",
+    "voiceStepChange": "{{kind}}, obiettivo {{target}}"
   },
   "map": {
     "headingUp": "Avanti",
