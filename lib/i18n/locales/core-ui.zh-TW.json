@@ -159,7 +159,18 @@
     "duration": "預估時間",
     "turns": "轉彎提示",
     "saveAndNavigate": "儲存並前往導航",
-    "generatedName": "自訂路線（{{count}} 點）"
+    "generatedName": "自訂路線（{{count}} 點）",
+    "currentLocationLabel": "目前位置",
+    "routeNameLabel": "路線名稱",
+    "routeNamePlaceholder": "例如：週末河濱路線",
+    "saveRoute": "儲存路線",
+    "saveSuccess": "已儲存「{{name}}」",
+    "saveFailed": "無法儲存路線，請稍後再試。",
+    "savedRoutes": "已儲存路線",
+    "savedRoutesHint": "儲存在本機；可載入編輯或直接導航。",
+    "loadRoute": "載入",
+    "navigateRoute": "導航",
+    "deleteRoute": "刪除"
   },
   "segments": {
     "title": "分段",

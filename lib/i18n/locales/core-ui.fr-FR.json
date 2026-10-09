@@ -159,7 +159,18 @@
     "duration": "Temps estimé",
     "turns": "Indications",
     "saveAndNavigate": "Enregistrer et naviguer",
-    "generatedName": "Itinéraire personnalisé ({{count}} points)"
+    "generatedName": "Itinéraire personnalisé ({{count}} points)",
+    "currentLocationLabel": "Position actuelle",
+    "routeNameLabel": "Nom de l'itinéraire",
+    "routeNamePlaceholder": "ex. Boucle du week-end au bord de l'eau",
+    "saveRoute": "Enregistrer l'itinéraire",
+    "saveSuccess": "« {{name}} » enregistré",
+    "saveFailed": "Impossible d'enregistrer l'itinéraire. Réessayez plus tard.",
+    "savedRoutes": "Itinéraires enregistrés",
+    "savedRoutesHint": "Stockés sur cet appareil ; chargez pour modifier ou naviguez directement.",
+    "loadRoute": "Charger",
+    "navigateRoute": "Naviguer",
+    "deleteRoute": "Supprimer"
   },
   "segments": {
     "title": "Segments",

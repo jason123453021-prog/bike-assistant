@@ -159,7 +159,18 @@
     "duration": "Geschätzte Zeit",
     "turns": "Abbiegehinweise",
     "saveAndNavigate": "Speichern und navigieren",
-    "generatedName": "Eigene Route ({{count}} Punkte)"
+    "generatedName": "Eigene Route ({{count}} Punkte)",
+    "currentLocationLabel": "Aktueller Standort",
+    "routeNameLabel": "Routenname",
+    "routeNamePlaceholder": "z. B. Wochenend-Flussrunde",
+    "saveRoute": "Route speichern",
+    "saveSuccess": "„{{name}}“ gespeichert",
+    "saveFailed": "Route konnte nicht gespeichert werden. Bitte später erneut versuchen.",
+    "savedRoutes": "Gespeicherte Routen",
+    "savedRoutesHint": "Auf diesem Gerät gespeichert; zum Bearbeiten laden oder direkt navigieren.",
+    "loadRoute": "Laden",
+    "navigateRoute": "Navigieren",
+    "deleteRoute": "Löschen"
   },
   "segments": {
     "title": "Segmente",

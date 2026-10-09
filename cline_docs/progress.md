@@ -1,6 +1,32 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-09（**R58～R61 → 1.0.146／10146 已建置交付，實機驗收待使用者；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests**）
+- 更新時間：2026-10-09（**R63 → 1.0.147／10147 已建置交付，實機驗收待使用者；路線建立顯示地址／地標、可命名儲存路線、移除最近搜尋**）
+
+## DONE（R63：路線建立體驗 ＋ 移除最近搜尋）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求 1：顯示地址／地標** | `RouteWaypoint` 新增 `label: string`（`lib/route-builder.ts`）；`normalizeWaypointLabel`（trim、上限 80 字元）；UI 以 `waypoint.label \|\| t("routeBuilder.waypointLabel", { index })` 顯示，**不再固定顯示「第 N 點」** |
+| 需求 1：加入來源 | 地址搜尋 → `label = 使用者輸入的查詢字串`；「加入目前位置」→ `label = t("routeBuilder.currentLocationLabel")`（「目前位置」） |
+| **需求 2：命名並儲存路線** | 新增 `lib/saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，**本機 AsyncStorage**）；`SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供離線直接導航） |
+| 需求 2：UI | `app/route-builder.tsx` 新增「路線名稱」輸入（`maxLength = SAVED_ROUTE_NAME_MAX_LENGTH = 60`）、「儲存路線」按鈕、以及「已儲存路線」清單（**載入／導航／刪除** 三個動作） |
+| 需求 2：同名更新 | `findSavedRouteByName`（忽略大小寫與前後空白）→ 同名儲存沿用既有 `id`，`upsertSavedRoute` 保留 `createdAtMs` |
+| **需求 3：移除最近搜尋** | `components/pin-address-overlay.tsx` 移除 `recentSearches` prop 與「最近搜尋」區塊（保留 `candidates` 搜尋候選）；`map.tsx` 移除 state／effect／呼叫；`lib/address-search-history.ts` 移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`（只保留型別與 `formatNavigationDataFreshness`） |
+| i18n | 13 個 `core-ui.*.json` 各新增 `routeBuilder` 11 鍵（`currentLocationLabel`／`routeNameLabel`／`routeNamePlaceholder`／`saveRoute`／`saveSuccess`／`saveFailed`／`savedRoutes`／`savedRoutesHint`／`loadRoute`／`navigateRoute`／`deleteRoute`） |
+| 測試 | 新增 `tests/saved-routes.test.ts`（9）；`tests/route-builder.test.ts` 15 tests（+3：label 保留／截斷／normalize）；`tests/address-navigation-enhancements.test.ts` 改為斷言**不得**出現 `recentSearches`；`tests/address-search-history.test.ts` 精簡為 1 test |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 211 passed (211)**、**Tests 1098 passed (1098)** ＝ **0 failed**（R62 為 210／1088） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.147 / 10147** |
+| 建置 | `.tmp/build-apk-1.0.147.cmd`：`BUILD SUCCESSFUL in 6m 7s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.147.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.147-recheck.cmd` → `BUILD SUCCESSFUL in 49s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,538,724 bytes**、SHA-256[:16] `975a5a8da842a45c`、mtime `2026-10-09T18:05:38.305Z`；備份 `.tmp/app-release-1.0.147-arm.apk`（`.tmp/r63-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10147'`／`versionName='1.0.147'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.147 10147` → 先刪除舊版 `bike_assistant-1.0.146-10146-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r63-delivery-check.cjs` → 三份皆 `975a5a8da842a45c`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**、**`REMOVED_OK=1`**（`@bike_assistant/recent_address_searches` 已 ABSENT）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.147：①路線建立頁的途經點卡片顯示**地址／地標**而非「第 N 點」②輸入路線名稱並「儲存路線」③「已儲存路線」清單可載入／導航／刪除 ④地圖頁地址搜尋**不再出現最近搜尋清單** |
 
 ## DONE（R58～R61：風險清理 ＋ 頁面優化 ＋ 課表套用 ＋ 摔車偵測）
 

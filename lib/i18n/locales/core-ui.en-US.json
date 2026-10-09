@@ -160,7 +160,18 @@
     "duration": "Estimated time",
     "turns": "Turn cues",
     "saveAndNavigate": "Save and navigate",
-    "generatedName": "Custom route ({{count}} points)"
+    "generatedName": "Custom route ({{count}} points)",
+    "currentLocationLabel": "Current location",
+    "routeNameLabel": "Route name",
+    "routeNamePlaceholder": "e.g. Weekend riverside loop",
+    "saveRoute": "Save route",
+    "saveSuccess": "Saved \"{{name}}\"",
+    "saveFailed": "Could not save the route. Please try again.",
+    "savedRoutes": "Saved routes",
+    "savedRoutesHint": "Stored on this device; load to edit or navigate directly.",
+    "loadRoute": "Load",
+    "navigateRoute": "Navigate",
+    "deleteRoute": "Delete"
   },
   "segments": {
     "title": "Segments",

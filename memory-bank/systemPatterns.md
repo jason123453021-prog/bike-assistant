@@ -1,5 +1,13 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R63 契約（1.0.147）
+
+- **途經點名稱**：`RouteWaypoint.label: string`（`lib\route-builder.ts`）；`normalizeWaypointLabel`（trim、上限 `ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80`）。UI 顯示規則：`waypoint.label || t("routeBuilder.waypointLabel", { index })`（空字串才退回「第 N 點」）。地址搜尋以查詢字串為 `label`、「加入目前位置」以 `t("routeBuilder.currentLocationLabel")` 為 `label`。
+- **已儲存路線**：`lib\saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，本機 AsyncStorage）；`SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供離線直接導航）；`createSavedRoute` 對空名稱／不可用幾何回 `null`；`normalizeSavedRoutes` 套用 `SAVED_ROUTE_MAX_COUNT = 30`；`upsertSavedRoute` 依 `id`（新增置頂、更新保留 `createdAtMs`）；`findSavedRouteByName` 忽略大小寫與前後空白 → 同名儲存視為更新。
+- **地址搜尋覆蓋層**：`components\pin-address-overlay.tsx` **不再有「最近搜尋」清單**（保留 `candidates`）；`lib\address-search-history.ts` 只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`（後者仍被 `components\pin-location-card.tsx` 使用）。
+- **移除輪的 bundle 證據**：i18n key 即使 UI 不再使用**仍會被打包**（語系檔全量 import），不可用中文文案當移除證據；要用**只存在於被移除程式碼中的字串常數**（本輪為 `@bike_assistant/recent_address_searches`）。
+- **`node_modules\.bin\vitest.cmd` 也需要 `set "PATH=C:\nvm4w\nodejs;%PATH%"`**（否則報 `'node' 不是內部或外部命令`）。
+
 ## R60／R61 契約（1.0.146）
 
 - **課表執行**：`lib\workout-session.ts`（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`；`loadActiveWorkout()` 對壞資料回 `null` 不拋錯）；`components\workout-progress-panel.tsx` 是葉節點（`React.memo`、自行訂閱 `useRideLiveReadings()`、無 `setInterval`）；功率提示純函式 `resolveWorkoutPowerCue` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`（低於下限−10 W → `speed-up`；高於上限＋10 W → `slow-down`；區間內 → `on-target` 靜默）。

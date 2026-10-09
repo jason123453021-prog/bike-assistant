@@ -1,6 +1,16 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R58～R61：1.0.146／10146，2026-10-09，待實機驗收）
+## 最新完成輪次（R63：1.0.147／10147，2026-10-09，待實機驗收）
+
+- **需求 1（顯示地址／地標）**：`RouteWaypoint` 新增 `label`；UI 改 `waypoint.label || t("routeBuilder.waypointLabel", { index })`，不再固定顯示「第 N 點」。
+- **需求 2（命名並儲存路線）**：新增 `lib\saved-routes.ts`（本機 AsyncStorage）；`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）；同名儲存視為更新。
+- **需求 3（移除最近搜尋）**：`components\pin-address-overlay.tsx` 移除 `recentSearches`；`map.tsx` 移除相關 state／effect／呼叫；`lib\address-search-history.ts` 移除三個函式與兩個常數（只保留型別與 `formatNavigationDataFreshness`）。
+- **i18n**：13 個 `core-ui.*.json` 各新增 `routeBuilder` 11 鍵。
+- **新增測試**：`saved-routes`（9）；`route-builder` 15 tests（+3）；更新 `address-navigation-enhancements`（改為斷言不得出現最近搜尋）與 `address-search-history`（精簡為 1 test）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **211 passed (211)**、**1098 passed (1098)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.147.cmd`（`BUILD SUCCESSFUL in 6m 7s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,538,724 bytes**／`975a5a8da842a45c`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`REMOVED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+
+## 前次完成輪次（R58～R61：1.0.146／10146，2026-10-09）
 
 - **R58（風險與清理）**：git 還原點（4 commit ＋ `.tmp\bike_assistant-r58-backup.bundle`）；`.tmp\r58-disk-cleanup.cjs` 釋出 **187.9 MB**；`.gitignore` 補 `.expo-export-*/`／`reports/`／`build/`／`pnpm-lock.yaml`；`map.tsx` 移除 12 處未使用 import；修正 3 處 `exhaustive-deps` 真 bug；**全專案 ESLint warnings 60 → 0**。
 - **R59（頁面顯示優化）**：`history.tsx` 整頁改為**單一捲動容器**（修復統計面板被 tab bar 遮住且無法捲動）；入口格 5 格改 **3 欄**；搜尋欄上移；`navigate.tsx` 快速動作並排；`workouts.tsx` 新增「開始此課表」。

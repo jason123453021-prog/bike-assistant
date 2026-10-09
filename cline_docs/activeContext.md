@@ -1,8 +1,52 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-09（**R58～R61 → 1.0.146／10146 已建置及交付，待使用者實機驗收；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests、tsc 0 錯**）
+- 更新時間：2026-10-09（**R63 → 1.0.147／10147 已建置及交付，待使用者實機驗收；路線建立顯示地址／地標、可命名儲存路線、移除最近搜尋**）
 
-## R58～R61 最新狀態
+## R63 最新狀態（路線建立體驗 ＋ 移除最近搜尋）
+
+### 需求 1：不要顯示「第 N 點」，直接顯示使用者輸入的地址或地標
+
+- `lib/route-builder.ts`：`RouteWaypoint` 新增 `label: string`；新增 `normalizeWaypointLabel`（trim、上限 `ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80`）；`createRouteWaypoint` 接受 `label`；`normalizeRouteWaypoints` 保留 `label`。
+- `app/route-builder.tsx`：
+  - 地址搜尋 → `addWaypoint(lat, lon, query)`（`label = 使用者輸入的查詢字串`）。
+  - 「加入目前位置」→ `label = t("routeBuilder.currentLocationLabel")`。
+  - 卡片標題：`waypoint.label || t("routeBuilder.waypointLabel", { index })`（**空字串才退回「第 N 點」**，例如 R63 之前儲存的舊資料）。
+  - `cardTitle` 加 `flex: 1` ＋ `numberOfLines={2}`，長地址可換行。
+
+### 需求 2：可命名本次路線並儲存，供日後再次使用
+
+- 新增 `lib/saved-routes.ts`：
+  - `SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`（**本機 AsyncStorage**，不上傳）。
+  - `SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供**離線**直接導航）。
+  - `createSavedRoute` 對空名稱／不可用幾何（`points.length < 2`）回 `null`。
+  - `normalizeSavedRoutes` 略過壞資料並套用 `SAVED_ROUTE_MAX_COUNT = 30`。
+  - `upsertSavedRoute` 依 `id`：新增置頂、更新保留 `createdAtMs`。
+  - `findSavedRouteByName` 忽略大小寫與前後空白 → **同名儲存視為更新**（沿用既有 `id`）。
+- `app/route-builder.tsx`：
+  - 結果區新增「路線名稱」輸入（`maxLength = SAVED_ROUTE_NAME_MAX_LENGTH = 60`）與「儲存路線」按鈕。
+  - 頁面下方新增「已儲存路線」清單，每筆有 **載入**（恢復 waypoints ＋ 名稱，需重新建立）／**導航**（直接用已存 `gpx`）／**刪除**。
+  - `resolveRouteName()`：使用者輸入優先，否則 `t("routeBuilder.generatedName", { count })`。
+
+### 需求 3：不要顯示最近搜尋（擋住地圖）
+
+- `components/pin-address-overlay.tsx`：移除 `recentSearches` prop 與「最近搜尋」區塊；**保留 `candidates`**（按下搜尋後才出現的候選結果）。
+- `app/(tabs)/map.tsx`：移除 `recentAddressSearches` state、載入 effect、`mergeRecentAddressSearches`／`saveRecentAddressSearches` 呼叫、`recentSearches` prop。
+- `lib/address-search-history.ts`：移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`；**只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`**（後者仍被 `components/pin-location-card.tsx` 使用）。
+- 守衛測試 `tests/address-navigation-enhancements.test.ts` 改為斷言**不得**出現 `recentSearches`／`loadRecentAddressSearches`／`saveRecentAddressSearches`。
+
+### 交付（1.0.147／10147）
+
+- 建置：`.tmp/build-apk-1.0.147.cmd` → `BUILD SUCCESSFUL in 6m 7s`／`GRADLE_EXIT=0`。
+- 凍結複核：`.tmp/build-apk-1.0.147-recheck.cmd` → `BUILD SUCCESSFUL in 49s`，三關鍵任務全 `UP-TO-DATE`。
+- APK：**54,538,724 bytes**、SHA-256[:16] `975a5a8da842a45c`；桌面交付 `bike_assistant-1.0.147-10147-arm-release.apk`（`COPY OK`）。
+- 交付一致性：`.tmp/r63-delivery-check.cjs` → `DISTINCT_SHA=1`、`ADDED_OK=1`、`REMOVED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- BG-4 防護：`.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+
+### 待實機驗收（1.0.147）
+
+①路線建立頁途經點卡片顯示**地址／地標** ②輸入路線名稱並「儲存路線」 ③「已儲存路線」清單可載入／導航／刪除 ④地圖頁地址搜尋**不再出現最近搜尋清單**。
+
+## R58～R61 狀態（1.0.146／10146）
 
 ### R58：風險與清理
 

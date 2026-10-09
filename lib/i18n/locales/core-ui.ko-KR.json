@@ -159,7 +159,18 @@
     "duration": "예상 시간",
     "turns": "회전 안내",
     "saveAndNavigate": "저장 후 길안내",
-    "generatedName": "사용자 경로 ({{count}}개 지점)"
+    "generatedName": "사용자 경로 ({{count}}개 지점)",
+    "currentLocationLabel": "현재 위치",
+    "routeNameLabel": "경로 이름",
+    "routeNamePlaceholder": "예: 주말 강변 코스",
+    "saveRoute": "경로 저장",
+    "saveSuccess": "\"{{name}}\" 저장됨",
+    "saveFailed": "경로를 저장할 수 없습니다. 나중에 다시 시도하세요.",
+    "savedRoutes": "저장된 경로",
+    "savedRoutesHint": "이 기기에 저장됩니다. 불러와 편집하거나 바로 길안내하세요.",
+    "loadRoute": "불러오기",
+    "navigateRoute": "길안내",
+    "deleteRoute": "삭제"
   },
   "segments": {
     "title": "구간",

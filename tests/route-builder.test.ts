@@ -8,9 +8,11 @@ import {
   formatWaypointIndex,
   moveRouteWaypoint,
   normalizeRouteWaypoints,
+  normalizeWaypointLabel,
   removeRouteWaypoint,
   ROUTE_BUILDER_MAX_WAYPOINTS,
   ROUTE_BUILDER_MIN_LEG_M,
+  ROUTE_WAYPOINT_LABEL_MAX_LENGTH,
   toRouteCoordinates,
   totalWaypointDistanceM,
   waypointLegDistanceM,
@@ -19,7 +21,7 @@ import {
 } from "../lib/route-builder";
 
 function makeWaypoint(id: string, latitude: number, longitude: number): RouteWaypoint {
-  return { id, latitude, longitude };
+  return { id, latitude, longitude, label: "" };
 }
 
 describe("路線建立（route-builder）", () => {
@@ -28,6 +30,7 @@ describe("路線建立（route-builder）", () => {
       id: "a",
       latitude: 25,
       longitude: 121,
+      label: "",
     });
     expect(createRouteWaypoint({ id: "", latitude: 25, longitude: 121 })).toBeNull();
     expect(createRouteWaypoint({ id: "a", latitude: 91, longitude: 121 })).toBeNull();
@@ -38,17 +41,44 @@ describe("路線建立（route-builder）", () => {
     expect(createRouteWaypoint({ id: "a", latitude: "25", longitude: 121 })).toBeNull();
   });
 
+  it("createRouteWaypoint 保留使用者輸入的地址／地標名稱（R63）", () => {
+    expect(
+      createRouteWaypoint({
+        id: "a",
+        latitude: 25,
+        longitude: 121,
+        label: "  內湖大全聯  ",
+      }),
+    ).toEqual({ id: "a", latitude: 25, longitude: 121, label: "內湖大全聯" });
+    // 非字串或未提供 → 空字串（UI 會退回「第 N 點」）。
+    expect(
+      createRouteWaypoint({ id: "a", latitude: 25, longitude: 121, label: 42 }),
+    ).toEqual({ id: "a", latitude: 25, longitude: 121, label: "" });
+    expect(
+      createRouteWaypoint({ id: "a", latitude: 25, longitude: 121, label: "   " }),
+    ).toEqual({ id: "a", latitude: 25, longitude: 121, label: "" });
+  });
+
+  it("normalizeWaypointLabel 截斷過長名稱", () => {
+    const long = "字".repeat(ROUTE_WAYPOINT_LABEL_MAX_LENGTH + 20);
+    expect(normalizeWaypointLabel(long)).toHaveLength(
+      ROUTE_WAYPOINT_LABEL_MAX_LENGTH,
+    );
+    expect(normalizeWaypointLabel(null)).toBe("");
+    expect(normalizeWaypointLabel(undefined)).toBe("");
+  });
+
   it("normalizeRouteWaypoints 略過壞資料並套用上限", () => {
     expect(normalizeRouteWaypoints(null)).toEqual([]);
     expect(normalizeRouteWaypoints("nope")).toEqual([]);
     expect(
       normalizeRouteWaypoints([
-        { id: "a", latitude: 25, longitude: 121 },
+        { id: "a", latitude: 25, longitude: 121, label: "起點" },
         { id: "b", latitude: 999, longitude: 121 },
         null,
         { latitude: 25, longitude: 121 },
       ]),
-    ).toEqual([{ id: "a", latitude: 25, longitude: 121 }]);
+    ).toEqual([{ id: "a", latitude: 25, longitude: 121, label: "起點" }]);
 
     const many = Array.from({ length: 20 }, (_, index) => ({
       id: `w${index}`,

@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("address navigation enhancements", () => {
-  it("offers recent searches and candidate destinations before planning a route", () => {
+  it("offers candidate destinations before planning a route, without a recent-search list", () => {
     const source = fs.readFileSync(
       path.join(process.cwd(), "app", "(tabs)", "map.tsx"),
       "utf8",
@@ -14,14 +14,16 @@ describe("address navigation enhancements", () => {
       "utf8",
     );
 
-    expect(source).toContain("loadRecentAddressSearches");
-    expect(source).toContain("saveRecentAddressSearches");
     expect(source).toContain(
       "const [pinAddressCandidates, setPinAddressCandidates]",
     );
     expect(overlaySource).toContain('t("audit.chooseDestination")');
-    expect(overlaySource).toContain('t("audit.recentSearches")');
     expect(overlaySource).toContain("onSelectCandidate(candidate)");
+    // R63：使用者回報「最近搜尋」清單會擋住地圖，已完整移除（UI ＋ 持久化）。
+    expect(overlaySource).not.toContain('t("audit.recentSearches")');
+    expect(overlaySource).not.toContain("recentSearches");
+    expect(source).not.toContain("loadRecentAddressSearches");
+    expect(source).not.toContain("saveRecentAddressSearches");
   });
 
   it("refreshes visible map tiles and explains that construction closures need route recomputation", () => {

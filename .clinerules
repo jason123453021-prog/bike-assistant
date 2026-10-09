@@ -752,6 +752,28 @@
 - **B2 狀態：完成**。`MapScreen` 已完全不再呼叫 `useRideLiveReadings()`；高頻讀數只由 `RideDashboardPanel`／`SupplyProgressPanel`／`SimplifiedNavOverlayLive`／`RideInsightPanel` 四個葉節點訂閱。
 - 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
 
+### 8.30 最新 Release 建置（R63：1.0.147／10147，2026-10-09）
+
+- **本輪性質：路線建立體驗 ＋ 移除最近搜尋**（使用者三項需求：①顯示地址／地標 ②命名並儲存路線 ③移除最近搜尋）。
+- 建置入口：`.tmp\build-apk-1.0.147.cmd`；在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，需 4 個 `PLAY_UPLOAD_*` 簽章環境變數；**不跑** `expo prebuild`。原位輸出成功，本輪未使用 relocate。
+- ⚠️ **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會在 6 秒內以 `A problem occurred starting process 'command 'node''` 失敗。**同理，`node_modules\.bin\vitest.cmd` 也需要這行**（否則報 `'node' 不是內部或外部命令`）。
+- APK 原位：`android\app\build\outputs\apk\release\app-release.apk`；專案備份：`.tmp\app-release-1.0.147-arm.apk`（`.tmp\r63-promote-apk.cjs` → `PROMOTE OK`）；桌面交付：`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.147-10147-arm-release.apk`。
+- log `.tmp\build-1.0.147.log`：`BUILD SUCCESSFUL in 6m 7s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.147-recheck.cmd`（log `.tmp\build-1.0.147-recheck.log`）：`BUILD SUCCESSFUL in 49s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- APK **54,538,724 bytes**、SHA-256 前 16 碼 `975a5a8da842a45c`、mtime `2026-10-09T18:05:38.305Z`；`versionName 1.0.147`／`versionCode 10147`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 驗證工具：`.tmp\r63-delivery-check.cjs`、`.tmp\r55-pika-check.cjs`（直接解析 APK 內 dex）。
+- **BG-4 防護**：`.tmp\r55-pika-check.cjs` → `LocationTaskServiceOptions$__Pika` FOUND、`__pika$IntrospectionData` FOUND、`INSTANCE` FOUND、**`PIKA_GUARD_OK=1`**。
+- 交付一致性：`.tmp\r63-delivery-check.cjs` → 三份皆 `975a5a8da842a45c`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**、**`REMOVED_OK=1`**、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`**。
+  > 教訓（移除輪）：i18n key 即使 UI 不再使用，**仍會被打包進 bundle**（語系檔全量 import），因此不能用「中文文案」當移除證據。應改用**只存在於被移除程式碼中的字串常數**（本輪為 `@bike_assistant/recent_address_searches`）。
+- 交付：`node scripts\copy-apk-to-worksheet.cjs 1.0.147 10147` → 先刪除舊版 1.0.146 APK，再複製 → `COPY OK`（bytes／SHA-256 一致）。
+- **本輪程式面改動**：
+  - **需求 1（顯示地址／地標）**：`lib\route-builder.ts` 的 `RouteWaypoint` 新增 `label: string`；新增 `normalizeWaypointLabel`（trim、上限 `ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80`）；`createRouteWaypoint` 接受 `label`、`normalizeRouteWaypoints` 保留 `label`。`app\route-builder.tsx` 的地址搜尋以查詢字串為 `label`、「加入目前位置」以 `t("routeBuilder.currentLocationLabel")` 為 `label`；卡片標題改 `waypoint.label || t("routeBuilder.waypointLabel", { index })`（`cardTitle` 加 `flex: 1` ＋ `numberOfLines={2}`）。
+  - **需求 2（命名並儲存路線）**：新增 `lib\saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，本機 AsyncStorage；`SavedRoute` 同時保存 `waypoints` 與 `gpx`；`createSavedRoute`／`normalizeSavedRoutes`／`loadSavedRoutes`／`saveSavedRoutes`／`upsertSavedRoute`／`deleteSavedRoute`／`findSavedRouteByName`；`SAVED_ROUTE_MAX_COUNT = 30`、`SAVED_ROUTE_NAME_MAX_LENGTH = 60`）。`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）；同名儲存視為更新。
+  - **需求 3（移除最近搜尋）**：`components\pin-address-overlay.tsx` 移除 `recentSearches` prop 與區塊（保留 `candidates`）；`app\(tabs)\map.tsx` 移除 state／effect／呼叫／prop；`lib\address-search-history.ts` 移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`（只保留型別與 `formatNavigationDataFreshness`）。
+  - i18n：13 個 `lib\i18n\locales\core-ui.*.json` 各新增 `routeBuilder` 11 鍵。
+  - 新增測試：`tests\saved-routes.test.ts`（9）；`tests\route-builder.test.ts` 15 tests（+3）；更新 `tests\address-navigation-enhancements.test.ts`（改為斷言**不得**出現最近搜尋）與 `tests\address-search-history.test.ts`（精簡為 1 test）；版號同步（`app.config.ts`、`android\app\build.gradle`、兩個版號測試）。
+- 驗證：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **211 passed (211)**、**1098 passed (1098)** ＝ **0 failed**（R62 為 210／1088）；`expo export --platform web` → `Exported: dist`。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
 ### 8.29 最新 Release 建置（R62：1.0.146／10146，2026-10-09）
 
 - **本輪性質：風險清理 ＋ 頁面顯示優化 ＋ 課表套用 ＋ 摔車偵測接線**（R58～R61 四輪合併交付）。

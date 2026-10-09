@@ -3,6 +3,9 @@
  *
  * 純呈現元件：地址解析與候選選擇的副作用留在 `MapScreen`，以回呼傳入。
  * 樣式沿用 `components/map-styles.ts`。
+ *
+ * R63：移除「最近搜尋」清單（使用者回報會擋住地圖）。搜尋候選（`candidates`）
+ * 仍保留——那是按下搜尋後才出現的結果，不是自動展開的歷史清單。
  */
 import React from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -22,7 +25,6 @@ export interface PinAddressOverlayProps {
   notice: string | null;
   candidates: RecentAddressSearch[];
   onSelectCandidate: (candidate: RecentAddressSearch) => void;
-  recentSearches: RecentAddressSearch[];
 }
 
 export const PinAddressOverlay = React.memo(function PinAddressOverlay({
@@ -35,7 +37,6 @@ export const PinAddressOverlay = React.memo(function PinAddressOverlay({
   notice,
   candidates,
   onSelectCandidate,
-  recentSearches,
 }: PinAddressOverlayProps) {
   const { t } = useTranslation();
 
@@ -90,25 +91,6 @@ export const PinAddressOverlay = React.memo(function PinAddressOverlay({
                   latitude: candidate.latitude.toFixed(5),
                   longitude: candidate.longitude.toFixed(5),
                 })}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {!address.trim() && candidates.length === 0 && recentSearches.length > 0 && (
-        <View style={styles.pinAddressResults}>
-          <Text style={styles.pinAddressResultsTitle}>
-            {t("audit.recentSearches")}
-          </Text>
-          {recentSearches.slice(0, 3).map((item) => (
-            <Pressable
-              key={`${item.label}-${item.latitude}-${item.longitude}`}
-              style={styles.pinAddressResultRow}
-              onPress={() => onSelectCandidate(item)}
-            >
-              <Text style={styles.pinAddressResultTitle}>{item.label}</Text>
-              <Text style={styles.pinAddressResultMeta}>
-                {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
               </Text>
             </Pressable>
           ))}

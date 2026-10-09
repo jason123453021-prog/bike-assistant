@@ -1,6 +1,26 @@
 # 本機建置路徑與方法（build-and-release.md）
 
-## 最新建置交付（R62：1.0.146／10146，2026-10-09）
+## 最新建置交付（R63：1.0.147／10147，2026-10-09）
+
+- **本輪性質：路線建立體驗 ＋ 移除最近搜尋**（①顯示地址／地標 ②命名並儲存路線 ③移除最近搜尋）。
+- `.tmp\build-apk-1.0.147.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會以 `A problem occurred starting process 'command 'node''` 在 6 秒內失敗。**`node_modules\.bin\vitest.cmd` 同樣需要這行**（否則報 `'node' 不是內部或外部命令`）。
+- 建置 log `.tmp\build-1.0.147.log`：`BUILD SUCCESSFUL in 6m 7s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.147-recheck.cmd`／`.tmp\build-1.0.147-recheck.log`：`BUILD SUCCESSFUL in 49s`，`:app:createBundleReleaseJsAndAssets`、`:app:packageRelease`、`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- 產物：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,538,724 bytes、SHA-256[:16] `975a5a8da842a45c`、mtime `2026-10-09T18:05:38.305Z`；專案備份 `.tmp\app-release-1.0.147-arm.apk`（`.tmp\r63-promote-apk.cjs` → `PROMOTE OK`）；桌面交付 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.147-10147-arm-release.apk`。
+- 驗證：`aapt2 dump badging` → `versionCode=10147`／`versionName=1.0.147`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 交付腳本 `node scripts\copy-apk-to-worksheet.cjs 1.0.147 10147`：先刪除舊版 `bike_assistant-1.0.146-10146-arm-release.apk`，複製後 bytes／sha256 相同 → `COPY OK ✅`。
+- **必做驗證**：`.tmp\r55-pika-check.cjs` 直接解析 APK 內 ZIP 中央目錄取出 `.dex`，以 latin1 搜尋 → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 全 FOUND、`PIKA_GUARD_OK=1`。
+- 一致性：`.tmp\r63-delivery-check.cjs` → 三份皆 `975a5a8da842a45c`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`REMOVED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- **本輪程式面改動**：
+  - 需求 1：`lib\route-builder.ts` 的 `RouteWaypoint` 新增 `label: string`；`normalizeWaypointLabel`（trim、上限 80 字元）；`app\route-builder.tsx` 卡片標題改 `waypoint.label || t("routeBuilder.waypointLabel", { index })`。
+  - 需求 2：新增 `lib\saved-routes.ts`（本機 AsyncStorage；`SavedRoute` 同時保存 `waypoints` 與 `gpx`）；`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）。
+  - 需求 3：`components\pin-address-overlay.tsx` 移除 `recentSearches`；`app\(tabs)\map.tsx` 移除相關 state／effect／呼叫；`lib\address-search-history.ts` 移除三個函式與兩個常數。
+  - i18n：13 個 `core-ui.*.json` 各新增 `routeBuilder` 11 鍵。
+  - 新增測試：`tests\saved-routes.test.ts`（9）；`tests\route-builder.test.ts` 15 tests（+3）。
+- **本輪踩到的坑**：①`vitest.cmd` 也需要補 PATH ②**i18n key 即使 UI 不再使用仍會被打包進 bundle**，移除輪要用只存在於被移除程式碼中的字串常數當證據。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
+## 前次建置交付（R62：1.0.146／10146，2026-10-09）
 
 - **本輪性質：風險清理 ＋ 頁面顯示優化 ＋ 課表套用 ＋ 摔車偵測接線**（R58～R61 四輪合併交付）。
 - `.tmp\build-apk-1.0.146.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。

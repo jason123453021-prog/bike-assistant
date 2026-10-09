@@ -160,7 +160,18 @@
     "duration": "Оценка времени",
     "turns": "Подсказки поворотов",
     "saveAndNavigate": "Сохранить и навигировать",
-    "generatedName": "Свой маршрут ({{count}} точек)"
+    "generatedName": "Свой маршрут ({{count}} точек)",
+    "currentLocationLabel": "Текущее местоположение",
+    "routeNameLabel": "Название маршрута",
+    "routeNamePlaceholder": "напр. Маршрут выходного дня вдоль реки",
+    "saveRoute": "Сохранить маршрут",
+    "saveSuccess": "«{{name}}» сохранён",
+    "saveFailed": "Не удалось сохранить маршрут. Попробуйте позже.",
+    "savedRoutes": "Сохранённые маршруты",
+    "savedRoutesHint": "Хранятся на этом устройстве; загрузите для правки или навигации.",
+    "loadRoute": "Загрузить",
+    "navigateRoute": "Навигация",
+    "deleteRoute": "Удалить"
   },
   "segments": {
     "title": "Отрезки",

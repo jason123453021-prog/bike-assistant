@@ -1,6 +1,17 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R58～R61：1.0.146／10146 已建置交付，待使用者實機驗收；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests）
+## 最新狀態（R63：1.0.147／10147 已建置交付，待使用者實機驗收）
+
+- **需求 1（顯示地址／地標）**：`RouteWaypoint` 新增 `label: string`（`lib\route-builder.ts`）；`normalizeWaypointLabel`（trim、上限 80 字元）；UI 以 `waypoint.label || t("routeBuilder.waypointLabel", { index })` 顯示，**不再固定顯示「第 N 點」**。地址搜尋以查詢字串為 `label`、「加入目前位置」以「目前位置」為 `label`。
+- **需求 2（命名並儲存路線）**：新增 `lib\saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，**本機 AsyncStorage**）；`SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供離線直接導航）；`SAVED_ROUTE_MAX_COUNT = 30`、`SAVED_ROUTE_NAME_MAX_LENGTH = 60`。`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）；同名儲存視為更新（`findSavedRouteByName` 忽略大小寫與前後空白）。
+- **需求 3（移除最近搜尋）**：`components\pin-address-overlay.tsx` 移除 `recentSearches` prop 與區塊（保留 `candidates`）；`app\(tabs)\map.tsx` 移除 state／effect／呼叫／prop；`lib\address-search-history.ts` 移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`（只保留型別與 `formatNavigationDataFreshness`）。
+- **i18n**：13 個 `core-ui.*.json` 各新增 `routeBuilder` 11 鍵。
+- **新增測試**：`tests\saved-routes.test.ts`（9）；`tests\route-builder.test.ts` 15 tests（+3）；更新 `tests\address-navigation-enhancements.test.ts`（改為斷言**不得**出現最近搜尋）與 `tests\address-search-history.test.ts`（精簡為 1 test）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **211 passed (211)**、**1098 passed (1098)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.147.cmd`（`BUILD SUCCESSFUL in 6m 7s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,538,724 bytes**／`975a5a8da842a45c`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`REMOVED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+- **本輪踩到的坑**：①`node_modules\.bin\vitest.cmd` 也需要 `set "PATH=C:\nvm4w\nodejs;%PATH%"`（否則報 `'node' 不是內部或外部命令`）②**i18n key 即使 UI 不再使用仍會被打包進 bundle**，移除輪不能用中文文案當證據，要用只存在於被移除程式碼中的字串常數。
+
+## R58～R61 狀態（1.0.146／10146；ESLint warnings 60 → 0、測試全綠 210 檔／1088 tests）
 
 - **R58（風險與清理）**：git 還原點（4 commit ＋ `.tmp\bike_assistant-r58-backup.bundle`）；`.tmp\r58-disk-cleanup.cjs` 釋出 **187.9 MB**；`.gitignore` 補 `.expo-export-*/`／`reports/`／`build/`／`pnpm-lock.yaml`；`map.tsx` 移除 12 處未使用 import；修正 3 處 `exhaustive-deps` 真 bug（`handlePinStartNavigation`／`handleRecoveryResume`／`handleRecoveryDiscard`）；**全專案 ESLint warnings 60 → 0**。
 - **R59（頁面顯示優化）**：`app\(tabs)\history.tsx` 整頁改為**單一捲動容器**（`FlatList` ＋ `ListHeaderComponent` ＋ `ListEmptyComponent`），修復「統計面板展開時被 tab bar 遮住且無法捲動」；`emptyState` 由 `flex:1` 改 `paddingVertical:48`；入口格 5 格由 2 欄改 **3 欄**；搜尋欄與運動篩選**上移**；`navigate.tsx` 的「路線建立」＋「匯入 GPX」合併為並排「快速動作」區（RTL 鏡像改由「開始導航」按鈕 `flexDirection` 負責）；`workouts.tsx` 新增「開始此課表」按鈕。

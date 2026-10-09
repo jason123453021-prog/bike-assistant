@@ -125,9 +125,6 @@ import {
   type IncidentPhase,
 } from "@/lib/incident-detection";
 import {
-  loadRecentAddressSearches,
-  mergeRecentAddressSearches,
-  saveRecentAddressSearches,
   type RecentAddressSearch,
 } from "@/lib/address-search-history";
 import {
@@ -1309,15 +1306,8 @@ export default function MapScreen() {
     RecentAddressSearch[]
   >([]);
   const [pinAddressNotice, setPinAddressNotice] = useState<string | null>(null);
-  const [recentAddressSearches, setRecentAddressSearches] = useState<
-    RecentAddressSearch[]
-  >([]);
   const [lastNavigationDataRefreshAt, setLastNavigationDataRefreshAt] =
     useState<number | null>(null);
-
-  useEffect(() => {
-    void loadRecentAddressSearches().then(setRecentAddressSearches);
-  }, []);
 
   const clearAllNavigationLayers = useCallback(
     (clearRideTrail: boolean | string = false) => {
@@ -1419,12 +1409,6 @@ export default function MapScreen() {
       setPinSelectMode(false);
       setCenterPinLocation(null);
       setPinAddressCandidates([]);
-      const nextHistory = mergeRecentAddressSearches(recentAddressSearches, {
-        ...destination,
-        usedAt: Date.now(),
-      });
-      setRecentAddressSearches(nextHistory);
-      void saveRecentAddressSearches(nextHistory);
       mapRef.current?.animateCamera(
         {
           center: { latitude: nextLocation.lat, longitude: nextLocation.lon },
@@ -1433,7 +1417,7 @@ export default function MapScreen() {
         { duration: 360 },
       );
     },
-    [recentAddressSearches],
+    [],
   );
 
   const handleRefreshPinMapData = useCallback(() => {
@@ -6236,7 +6220,6 @@ export default function MapScreen() {
         notice={pinAddressNotice}
         candidates={pinAddressCandidates}
         onSelectCandidate={selectPinAddressDestination}
-        recentSearches={recentAddressSearches}
       />
 
       {/* ── 右側工具列（R55 抽離至 components/map-toolbar.tsx） ── */}

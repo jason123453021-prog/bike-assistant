@@ -159,7 +159,18 @@
     "duration": "Tempo estimado",
     "turns": "Instruções",
     "saveAndNavigate": "Salvar e navegar",
-    "generatedName": "Rota personalizada ({{count}} pontos)"
+    "generatedName": "Rota personalizada ({{count}} pontos)",
+    "currentLocationLabel": "Localização atual",
+    "routeNameLabel": "Nome da rota",
+    "routeNamePlaceholder": "ex. Volta de fim de semana à beira do rio",
+    "saveRoute": "Salvar rota",
+    "saveSuccess": "\"{{name}}\" salva",
+    "saveFailed": "Não foi possível salvar a rota. Tente novamente mais tarde.",
+    "savedRoutes": "Rotas salvas",
+    "savedRoutesHint": "Salvas neste dispositivo; carregue para editar ou navegue direto.",
+    "loadRoute": "Carregar",
+    "navigateRoute": "Navegar",
+    "deleteRoute": "Excluir"
   },
   "segments": {
     "title": "Segmentos",

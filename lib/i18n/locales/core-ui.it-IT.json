@@ -159,7 +159,18 @@
     "duration": "Tempo stimato",
     "turns": "Indicazioni",
     "saveAndNavigate": "Salva e naviga",
-    "generatedName": "Percorso personalizzato ({{count}} punti)"
+    "generatedName": "Percorso personalizzato ({{count}} punti)",
+    "currentLocationLabel": "Posizione attuale",
+    "routeNameLabel": "Nome del percorso",
+    "routeNamePlaceholder": "es. Anello del weekend sul fiume",
+    "saveRoute": "Salva percorso",
+    "saveSuccess": "«{{name}}» salvato",
+    "saveFailed": "Impossibile salvare il percorso. Riprova più tardi.",
+    "savedRoutes": "Percorsi salvati",
+    "savedRoutesHint": "Salvati su questo dispositivo; carica per modificare o naviga direttamente.",
+    "loadRoute": "Carica",
+    "navigateRoute": "Naviga",
+    "deleteRoute": "Elimina"
   },
   "segments": {
     "title": "Segmenti",

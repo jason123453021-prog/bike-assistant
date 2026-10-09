@@ -159,7 +159,18 @@
     "duration": "Geschatte tijd",
     "turns": "Aanwijzingen",
     "saveAndNavigate": "Opslaan en navigeren",
-    "generatedName": "Eigen route ({{count}} punten)"
+    "generatedName": "Eigen route ({{count}} punten)",
+    "currentLocationLabel": "Huidige locatie",
+    "routeNameLabel": "Routenaam",
+    "routeNamePlaceholder": "bv. Weekendroute langs de rivier",
+    "saveRoute": "Route opslaan",
+    "saveSuccess": "\"{{name}}\" opgeslagen",
+    "saveFailed": "Route opslaan mislukt. Probeer het later opnieuw.",
+    "savedRoutes": "Opgeslagen routes",
+    "savedRoutesHint": "Op dit apparaat opgeslagen; laad om te bewerken of navigeer direct.",
+    "loadRoute": "Laden",
+    "navigateRoute": "Navigeren",
+    "deleteRoute": "Verwijderen"
   },
   "segments": {
     "title": "Segmenten",

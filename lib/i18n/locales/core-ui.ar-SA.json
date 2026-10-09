@@ -159,7 +159,18 @@
     "duration": "الزمن المتوقع",
     "turns": "إرشادات الانعطاف",
     "saveAndNavigate": "حفظ والملاحة",
-    "generatedName": "مسار مخصص ({{count}} نقاط)"
+    "generatedName": "مسار مخصص ({{count}} نقاط)",
+    "currentLocationLabel": "الموقع الحالي",
+    "routeNameLabel": "اسم المسار",
+    "routeNamePlaceholder": "مثال: مسار نهاية الأسبوع على النهر",
+    "saveRoute": "حفظ المسار",
+    "saveSuccess": "تم حفظ «{{name}}»",
+    "saveFailed": "تعذّر حفظ المسار. حاول لاحقًا.",
+    "savedRoutes": "المسارات المحفوظة",
+    "savedRoutesHint": "محفوظة على هذا الجهاز؛ حمّلها للتحرير أو انتقل مباشرة.",
+    "loadRoute": "تحميل",
+    "navigateRoute": "الملاحة",
+    "deleteRoute": "حذف"
   },
   "segments": {
     "title": "المقاطع",

@@ -159,7 +159,18 @@
     "duration": "推定時間",
     "turns": "曲がり案内",
     "saveAndNavigate": "保存してナビ開始",
-    "generatedName": "カスタムルート（{{count}} 地点）"
+    "generatedName": "カスタムルート（{{count}} 地点）",
+    "currentLocationLabel": "現在地",
+    "routeNameLabel": "ルート名",
+    "routeNamePlaceholder": "例：週末の河川敷ルート",
+    "saveRoute": "ルートを保存",
+    "saveSuccess": "「{{name}}」を保存しました",
+    "saveFailed": "ルートを保存できませんでした。後でもう一度お試しください。",
+    "savedRoutes": "保存済みルート",
+    "savedRoutesHint": "この端末に保存されます。読み込んで編集、または直接ナビできます。",
+    "loadRoute": "読み込む",
+    "navigateRoute": "ナビ",
+    "deleteRoute": "削除"
   },
   "segments": {
     "title": "セグメント",

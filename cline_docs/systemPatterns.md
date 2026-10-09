@@ -1,5 +1,25 @@
 # 系統架構與專案樣式（bike_assistant）
 
+## 路線建立與已儲存路線契約（R63，1.0.147）
+
+- **途經點名稱**：`RouteWaypoint.label: string`（`lib/route-builder.ts`）。
+  - 由 `createRouteWaypoint({ ..., label })` 經 `normalizeWaypointLabel` 正規化（trim、上限 `ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80`）。
+  - **UI 顯示規則**：`waypoint.label || t("routeBuilder.waypointLabel", { index })` —— 有使用者輸入的地址／地標就顯示它，空字串才退回「第 N 點」。
+  - 地址搜尋加入時 `label = 使用者輸入的查詢字串`；「加入目前位置」時 `label = t("routeBuilder.currentLocationLabel")`。
+- **已儲存路線**：`lib/saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，**本機 AsyncStorage**，不上傳）。
+  - `SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供離線直接導航）。
+  - `createSavedRoute` 對空名稱／不可用幾何（`points.length < 2`）回 `null`；`normalizeSavedRoutes` 略過壞資料並套用 `SAVED_ROUTE_MAX_COUNT = 30`。
+  - `upsertSavedRoute` 依 `id` 比對：新增置頂、更新保留 `createdAtMs`。
+  - `findSavedRouteByName` 忽略大小寫與前後空白 → 同名儲存視為**更新**（沿用既有 `id`）。
+- **`app/route-builder.tsx` 的三個已儲存路線動作**：載入（恢復 waypoints ＋ 名稱，需重新建立）／導航（直接用已存 `gpx`，不需連線）／刪除。
+
+## 地址搜尋覆蓋層契約（R63，1.0.147）
+
+- **`components/pin-address-overlay.tsx` 不再有「最近搜尋」清單**（使用者回報會擋住地圖）。
+  - 保留 `candidates`（按下搜尋後才出現的候選結果），移除 `recentSearches` prop 與其區塊。
+  - `lib/address-search-history.ts` 已移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`；**只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`**（後者仍被 `components/pin-location-card.tsx` 使用）。
+  - ⚠️ 守衛測試 `tests/address-navigation-enhancements.test.ts` 已改為斷言「**不得**出現 `recentSearches`／`loadRecentAddressSearches`／`saveRecentAddressSearches`」。
+
 ## 課表執行契約（R60，1.0.146）
 
 - **課表工作階段持久化在 `lib/workout-session.ts`**（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`）。

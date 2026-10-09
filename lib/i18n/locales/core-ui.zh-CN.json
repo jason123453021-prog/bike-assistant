@@ -159,7 +159,18 @@
     "duration": "预估时间",
     "turns": "转弯提示",
     "saveAndNavigate": "保存并前往导航",
-    "generatedName": "自定义路线（{{count}} 点）"
+    "generatedName": "自定义路线（{{count}} 点）",
+    "currentLocationLabel": "当前位置",
+    "routeNameLabel": "路线名称",
+    "routeNamePlaceholder": "例如：周末河滨路线",
+    "saveRoute": "保存路线",
+    "saveSuccess": "已保存「{{name}}」",
+    "saveFailed": "无法保存路线，请稍后再试。",
+    "savedRoutes": "已保存路线",
+    "savedRoutesHint": "保存在本机；可载入编辑或直接导航。",
+    "loadRoute": "载入",
+    "navigateRoute": "导航",
+    "deleteRoute": "删除"
   },
   "segments": {
     "title": "分段",

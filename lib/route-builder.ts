@@ -16,6 +16,13 @@ export interface RouteWaypoint {
   id: string;
   latitude: number;
   longitude: number;
+  /**
+   * 使用者輸入的地址或地標名稱（R63）。
+   *
+   * 空字串代表未命名（例如以「目前位置」加入但未反查地址），
+   * UI 會退回顯示「第 N 點」。
+   */
+  label: string;
 }
 
 /** 最多可加入的途經點（含起點與終點）。 */
@@ -24,8 +31,16 @@ export const ROUTE_BUILDER_MAX_WAYPOINTS = 10;
 export const ROUTE_BUILDER_MIN_WAYPOINTS = 2;
 /** 兩點距離小於此值視為重複點（m）。 */
 export const ROUTE_BUILDER_MIN_LEG_M = 20;
+/** 途經點名稱長度上限（字元）。 */
+export const ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80;
 
 const EARTH_RADIUS_M = 6_371_000;
+
+/** 正規化途經點名稱：非字串視為空、去除前後空白、截斷過長內容。 */
+export function normalizeWaypointLabel(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, ROUTE_WAYPOINT_LABEL_MAX_LENGTH);
+}
 
 function isFiniteCoordinate(latitude: unknown, longitude: unknown): boolean {
   return (
@@ -61,6 +76,7 @@ export function createRouteWaypoint(input: {
   id: string;
   latitude: unknown;
   longitude: unknown;
+  label?: unknown;
 }): RouteWaypoint | null {
   if (typeof input.id !== "string" || input.id.length === 0) return null;
   if (!isFiniteCoordinate(input.latitude, input.longitude)) return null;
@@ -68,6 +84,7 @@ export function createRouteWaypoint(input: {
     id: input.id,
     latitude: input.latitude as number,
     longitude: input.longitude as number,
+    label: normalizeWaypointLabel(input.label),
   };
 }
 
@@ -82,6 +99,7 @@ export function normalizeRouteWaypoints(value: unknown): RouteWaypoint[] {
       id: typeof raw.id === "string" ? raw.id : "",
       latitude: raw.latitude,
       longitude: raw.longitude,
+      label: raw.label,
     });
     if (waypoint) waypoints.push(waypoint);
   }

@@ -8,7 +8,7 @@
  * 依 `.clinerules` §4.1「畫面與邏輯分離」：途經點管理與 GPX 轉換都在
  * `lib/route-builder.ts` 的純函式，路由在 `lib/route-service.ts`，本頁只負責呈現。
  */
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +42,16 @@ import {
   totalWaypointDistanceM,
   type RouteWaypoint,
 } from "@/lib/route-builder";
+import {
+  createSavedRoute,
+  deleteSavedRoute,
+  findSavedRouteByName,
+  loadSavedRoutes,
+  saveSavedRoutes,
+  SAVED_ROUTE_NAME_MAX_LENGTH,
+  upsertSavedRoute,
+  type SavedRoute,
+} from "@/lib/saved-routes";
 
 function createLocalId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -60,17 +70,33 @@ export default function RouteBuilderScreen() {
   const [locating, setLocating] = useState(false);
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<RouteResult | null>(null);
+  // R63：路線命名與本機儲存
+  const [routeName, setRouteName] = useState("");
+  const [savedRoutes, setSavedRoutes] = useState<SavedRoute[]>([]);
+  const [savingRoute, setSavingRoute] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const routes = await loadSavedRoutes();
+      if (!cancelled) setSavedRoutes(routes);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const straightLineM = useMemo(() => totalWaypointDistanceM(waypoints), [waypoints]);
   const ready = canBuildRoute(waypoints);
   const canAdd = canAddRouteWaypoint(waypoints);
 
   const addWaypoint = useCallback(
-    (latitude: number, longitude: number) => {
+    (latitude: number, longitude: number, label: string) => {
       const waypoint = createRouteWaypoint({
         id: createLocalId(),
         latitude,
         longitude,
+        label,
       });
       setWaypoints((current) => appendRouteWaypoint(current, waypoint));
       setResult(null);
@@ -89,7 +115,8 @@ export default function RouteBuilderScreen() {
         Alert.alert(t("routeBuilder.title"), t("routeBuilder.searchFailed"));
         return;
       }
-      addWaypoint(first.latitude, first.longitude);
+      // R63：以使用者輸入的地址／地標作為途經點名稱，取代「第 N 點」。
+      addWaypoint(first.latitude, first.longitude, query);
       setAddressInput("");
     } catch (error) {
       reportRecoverableIssue("[RouteBuilder] 地址搜尋失敗", error);
@@ -110,7 +137,11 @@ export default function RouteBuilderScreen() {
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      addWaypoint(position.coords.latitude, position.coords.longitude);
+      addWaypoint(
+        position.coords.latitude,
+        position.coords.longitude,
+        t("routeBuilder.currentLocationLabel"),
+      );
     } catch (error) {
       reportRecoverableIssue("[RouteBuilder] 取得目前位置失敗", error);
       Alert.alert(t("routeBuilder.title"), t("routeBuilder.locationFailed"));
@@ -137,12 +168,77 @@ export default function RouteBuilderScreen() {
     }
   }, [ready, t, waypoints]);
 
+  /** R63：路線名稱（使用者輸入優先，否則用預設名稱）。 */
+  const resolveRouteName = useCallback(
+    () =>
+      routeName.trim() ||
+      t("routeBuilder.generatedName", { count: waypoints.length }),
+    [routeName, t, waypoints.length],
+  );
+
   const handleSaveAndNavigate = useCallback(() => {
     if (!result) return;
-    const name = t("routeBuilder.generatedName", { count: waypoints.length });
-    setSharedRoute(buildGpxRouteFromResult(name, result));
+    setSharedRoute(buildGpxRouteFromResult(resolveRouteName(), result));
     router.push("/map");
-  }, [result, setSharedRoute, t, waypoints.length]);
+  }, [resolveRouteName, result, setSharedRoute]);
+
+  /** R63：把目前規劃結果命名並儲存到本機（同名視為更新）。 */
+  const handleSaveRoute = useCallback(async () => {
+    if (!result) return;
+    const name = resolveRouteName();
+    const existing = findSavedRouteByName(savedRoutes, name);
+    const saved = createSavedRoute({
+      id: existing?.id ?? createLocalId(),
+      name,
+      waypoints,
+      distanceM: result.distanceM,
+      durationSec: result.durationSec,
+      gpx: buildGpxRouteFromResult(name, result),
+    });
+    if (!saved) {
+      Alert.alert(t("routeBuilder.title"), t("routeBuilder.saveFailed"));
+      return;
+    }
+    setSavingRoute(true);
+    try {
+      const next = upsertSavedRoute(savedRoutes, saved);
+      setSavedRoutes(next);
+      await saveSavedRoutes(next);
+      setRouteName(name);
+      Alert.alert(
+        t("routeBuilder.title"),
+        t("routeBuilder.saveSuccess", { name }),
+      );
+    } finally {
+      setSavingRoute(false);
+    }
+  }, [resolveRouteName, result, savedRoutes, t, waypoints]);
+
+  /** R63：載入已儲存路線的途經點與名稱，供編輯後重新建立。 */
+  const handleLoadSavedRoute = useCallback((route: SavedRoute) => {
+    setWaypoints(route.waypoints);
+    setRouteName(route.name);
+    setResult(null);
+  }, []);
+
+  /** R63：直接用已儲存的路線幾何前往導航（不需重新連線規劃）。 */
+  const handleNavigateSavedRoute = useCallback(
+    (route: SavedRoute) => {
+      setSharedRoute(route.gpx);
+      router.push("/map");
+    },
+    [setSharedRoute],
+  );
+
+  /** R63：刪除已儲存路線。 */
+  const handleDeleteSavedRoute = useCallback(
+    async (id: string) => {
+      const next = deleteSavedRoute(savedRoutes, id);
+      setSavedRoutes(next);
+      await saveSavedRoutes(next);
+    },
+    [savedRoutes],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -201,10 +297,14 @@ export default function RouteBuilderScreen() {
               ]}
             >
               <View style={styles.cardHeader}>
-                <Text style={[styles.cardTitle, { color: colors.foreground }]}>
-                  {t("routeBuilder.waypointLabel", {
-                    index: formatWaypointIndex(index),
-                  })}
+                <Text
+                  style={[styles.cardTitle, { color: colors.foreground }]}
+                  numberOfLines={2}
+                >
+                  {waypoint.label ||
+                    t("routeBuilder.waypointLabel", {
+                      index: formatWaypointIndex(index),
+                    })}
                 </Text>
                 <Text style={[styles.cardCoords, { color: colors.muted }]}>
                   {waypoint.latitude.toFixed(5)}, {waypoint.longitude.toFixed(5)}
@@ -392,6 +492,46 @@ export default function RouteBuilderScreen() {
                   {result.steps.length}
                 </Text>
               </View>
+              {/* R63：路線命名與本機儲存 */}
+              <Text style={[styles.metricLabel, { color: colors.muted, marginTop: 12 }]}>
+                {t("routeBuilder.routeNameLabel")}
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    color: colors.foreground,
+                    borderColor: colors.border,
+                    backgroundColor: colors.background,
+                    marginTop: 6,
+                  },
+                ]}
+                value={routeName}
+                onChangeText={setRouteName}
+                placeholder={t("routeBuilder.routeNamePlaceholder")}
+                placeholderTextColor={colors.muted}
+                maxLength={SAVED_ROUTE_NAME_MAX_LENGTH}
+                returnKeyType="done"
+              />
+              <Pressable
+                onPress={() => void handleSaveRoute()}
+                disabled={savingRoute}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  {
+                    borderColor: colors.primary,
+                    opacity: savingRoute ? 0.5 : pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                {savingRoute ? (
+                  <ActivityIndicator color={colors.primary} />
+                ) : (
+                  <Text style={[styles.secondaryBtnText, { color: colors.primary }]}>
+                    {t("routeBuilder.saveRoute")}
+                  </Text>
+                )}
+              </Pressable>
               <Pressable
                 onPress={handleSaveAndNavigate}
                 style={({ pressed }) => [
@@ -404,6 +544,78 @@ export default function RouteBuilderScreen() {
                 </Text>
               </Pressable>
             </View>
+          </>
+        )}
+
+        {/* R63：已儲存路線（本機；可載入編輯或直接導航） */}
+        {savedRoutes.length > 0 && (
+          <>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              {t("routeBuilder.savedRoutes")}
+            </Text>
+            <Text style={[styles.sectionHint, { color: colors.muted }]}>
+              {t("routeBuilder.savedRoutesHint")}
+            </Text>
+            {savedRoutes.map((route) => (
+              <View
+                key={route.id}
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.cardHeader}>
+                  <Text
+                    style={[styles.cardTitle, { color: colors.foreground }]}
+                    numberOfLines={2}
+                  >
+                    {route.name}
+                  </Text>
+                  <Text style={[styles.cardCoords, { color: colors.muted }]}>
+                    {formatRouteDistance(route.distanceM)} ·{" "}
+                    {formatRouteDuration(route.durationSec)}
+                  </Text>
+                </View>
+                <View style={styles.actionRow}>
+                  <Pressable
+                    accessibilityLabel={t("routeBuilder.loadRoute")}
+                    onPress={() => handleLoadSavedRoute(route)}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      { borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.actionText, { color: colors.foreground }]}>
+                      {t("routeBuilder.loadRoute")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={t("routeBuilder.navigateRoute")}
+                    onPress={() => handleNavigateSavedRoute(route)}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      { borderColor: colors.primary, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.actionText, { color: colors.primary }]}>
+                      {t("routeBuilder.navigateRoute")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityLabel={t("routeBuilder.deleteRoute")}
+                    onPress={() => void handleDeleteSavedRoute(route.id)}
+                    style={({ pressed }) => [
+                      styles.actionBtn,
+                      { borderColor: colors.error, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.actionText, { color: colors.error }]}>
+                      {t("routeBuilder.deleteRoute")}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
           </>
         )}
       </ScrollView>
@@ -436,7 +648,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 8,
   },
-  cardTitle: { fontSize: 15, fontWeight: "800" },
+  cardTitle: { flex: 1, fontSize: 15, fontWeight: "800" },
   cardCoords: { fontSize: 12, fontWeight: "600" },
   actionRow: { flexDirection: "row", gap: 8 },
   actionBtn: {
