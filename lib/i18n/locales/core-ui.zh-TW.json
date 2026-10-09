@@ -218,6 +218,16 @@
     "complete": "課表完成！",
     "voiceStepChange": "{{kind}}，目標 {{target}}"
   },
+  "incident": {
+      "confirmTitle": "偵測到可能的事故",
+      "confirmBody": "{{seconds}} 秒後將通知緊急聯絡人。若您平安，請按「我還好」。",
+      "alertTitle": "已發出事故警報",
+      "alertBody": "請確認自身狀況；可撥打緊急電話或傳送位置簡訊。",
+      "imFine": "我還好",
+      "callEmergency": "撥打緊急電話",
+      "sendSms": "傳送位置簡訊",
+      "dismiss": "關閉警報"
+  },
   "map": {
     "headingUp": "朝前",
     "freeHeading": "自由",
@@ -339,6 +349,11 @@
     "idlePowerMonitoring": "停止後切換為低耗能監控",
     "idlePowerMonitoringHint": "偵測到移動時會自動回復完整定位。",
     "touchGuard": "騎乘觸控保護",
+    "incidentDetection": "摔車偵測",
+    "incidentDetectionEnabled": "偵測到疑似摔車時提醒",
+    "emergencyContact": "緊急聯絡人電話",
+    "emergencyContactHint": "僅儲存在本機；事故警報時可一鍵傳送位置簡訊。",
+    "emergencyContactPlaceholder": "例如 0912345678",
     "autoLockTouch": "騎乘時自動鎖定觸控",
     "unlockHold": "解鎖長按時長",
     "unlockHoldHint": "預設：400 ms。選擇熟悉的解鎖時長。",

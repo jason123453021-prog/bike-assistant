@@ -219,6 +219,16 @@
     "complete": "Workout complete!",
     "voiceStepChange": "{{kind}}, target {{target}}"
   },
+  "incident": {
+      "confirmTitle": "Possible crash detected",
+      "confirmBody": "Your emergency contact will be notified in {{seconds}}s. If you're OK, tap \"I'm fine\".",
+      "alertTitle": "Crash alert sent",
+      "alertBody": "Check yourself; you can call emergency services or send your location by SMS.",
+      "imFine": "I'm fine",
+      "callEmergency": "Call emergency",
+      "sendSms": "Send location SMS",
+      "dismiss": "Dismiss alert"
+  },
   "map": {
     "headingUp": "Forward",
     "freeHeading": "Free",
@@ -340,6 +350,11 @@
     "idlePowerMonitoring": "Switch to low-power monitoring after stopping",
     "idlePowerMonitoringHint": "Full location resumes automatically when movement is detected.",
     "touchGuard": "Ride touch guard",
+    "incidentDetection": "Crash detection",
+    "incidentDetectionEnabled": "Alert me when a crash is suspected",
+    "emergencyContact": "Emergency contact phone",
+    "emergencyContactHint": "Stored on this device only; lets you send your location by SMS from a crash alert.",
+    "emergencyContactPlaceholder": "e.g. 0912345678",
     "autoLockTouch": "Automatically lock touch while riding",
     "unlockHold": "Hold duration to unlock",
     "unlockHoldHint": "Default: 400 ms. Choose a familiar unlock duration.",

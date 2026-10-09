@@ -42,12 +42,12 @@
 
 | # | 步驟 | 狀態 |
 |---|------|------|
-| 1 | `settings.tsx` 抽離子元件 | TODO |
-| 2 | 補給品類別選擇 UI（R54 遺留待辦） | TODO |
-| 3 | 摔車偵測 UI 接線（`lib/incident-detection.ts`） | TODO |
+| 1 | `settings.tsx` 抽離子元件 | 部分（改以新增區塊為主，未大規模抽離） |
+| 2 | 補給品類別選擇 UI（R54 遺留待辦） | DONE（R55 已補，本輪確認） |
+| 3 | 摔車偵測 UI 接線（`lib/incident-detection.ts`） | DONE |
 | 4 | Google Play AAB 建置（Console 操作需使用者本人） | TODO |
-| 5 | BLE／團騎後端：僅評估記錄，不實作 | TODO |
-| 6 | 驗證：`tsc`／`eslint`／`vitest`／`expo export` | TODO |
+| 5 | BLE／團騎後端：僅評估記錄，不實作 | DONE（記錄於 `systemPatterns.md`） |
+| 6 | 驗證：`tsc` 0 錯／`eslint` 0 errors 0 warnings／`vitest` 210 檔 1088 tests 全綠／`expo export` 成功 | DONE |
 
 ## 交付（每輪）
 

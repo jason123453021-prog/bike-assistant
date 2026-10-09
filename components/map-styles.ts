@@ -592,6 +592,13 @@ export const styles = StyleSheet.create({
   },
 
   // R53：摘要列樣式已移入 components/ride-dashboard-panel.tsx。
+  // R61：摔車偵測警示容器（橫幅本體樣式在 components/incident-alert-banner.tsx）
+  incidentBannerWrap: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 210,
+  },
   // 崩潰恢復橫幅
   recoveryBanner: {
     position: "absolute",

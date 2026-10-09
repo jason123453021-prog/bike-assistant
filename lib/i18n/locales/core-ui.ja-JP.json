@@ -218,6 +218,16 @@
     "complete": "ワークアウト完了！",
     "voiceStepChange": "{{kind}}、目標 {{target}}"
   },
+  "incident": {
+      "confirmTitle": "事故の可能性を検出",
+      "confirmBody": "{{seconds}} 秒後に緊急連絡先へ通知します。問題なければ「大丈夫です」を押してください。",
+      "alertTitle": "事故アラートを送信しました",
+      "alertBody": "状態を確認してください。緊急通報または位置情報のSMS送信ができます。",
+      "imFine": "大丈夫です",
+      "callEmergency": "緊急通報",
+      "sendSms": "位置情報をSMS送信",
+      "dismiss": "アラートを閉じる"
+  },
   "map": {
     "headingUp": "進行方向",
     "freeHeading": "自由",
@@ -400,6 +410,11 @@
     "idlePowerMonitoring": "停止後に低電力モニタへ切替",
     "idlePowerMonitoringHint": "動きを検知するとフル位置情報が自動で復帰します。",
     "touchGuard": "ライド時のタッチガード",
+    "incidentDetection": "転倒検知",
+    "incidentDetectionEnabled": "転倒の疑いを検知したら通知",
+    "emergencyContact": "緊急連絡先の電話番号",
+    "emergencyContactHint": "この端末にのみ保存されます。事故アラートから位置情報をSMSで送信できます。",
+    "emergencyContactPlaceholder": "例：0912345678",
     "autoLockTouch": "ライド中に自動でタッチをロック",
     "unlockHold": "解除のホールド時間",
     "unlockHoldHint": "既定: 400 ms。慣れた解除時間を選んでください。",

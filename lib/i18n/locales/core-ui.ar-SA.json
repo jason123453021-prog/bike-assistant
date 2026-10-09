@@ -218,6 +218,16 @@
     "complete": "اكتمل التمرين!",
     "voiceStepChange": "{{kind}}، الهدف {{target}}"
   },
+  "incident": {
+      "confirmTitle": "تم اكتشاف حادث محتمل",
+      "confirmBody": "سيتم إبلاغ جهة الاتصال الطارئة خلال {{seconds}} ثانية. إذا كنت بخير، اضغط «أنا بخير».",
+      "alertTitle": "تم إرسال تنبيه الحادث",
+      "alertBody": "تحقق من حالتك؛ يمكنك الاتصال بالطوارئ أو إرسال موقعك برسالة نصية.",
+      "imFine": "أنا بخير",
+      "callEmergency": "اتصال بالطوارئ",
+      "sendSms": "إرسال الموقع",
+      "dismiss": "إغلاق التنبيه"
+  },
   "map": {
     "headingUp": "للأمام",
     "freeHeading": "حر",
@@ -400,6 +410,11 @@
     "idlePowerMonitoring": "التحول لمراقبة منخفضة الطاقة بعد التوقف",
     "idlePowerMonitoringHint": "يستأنف الموقع الكامل تلقائيًا عند اكتشاف حركة.",
     "touchGuard": "قفل اللمس أثناء الركوب",
+    "incidentDetection": "كشف السقوط",
+    "incidentDetectionEnabled": "تنبيهي عند الاشتباه بسقوط",
+    "emergencyContact": "هاتف جهة الاتصال الطارئة",
+    "emergencyContactHint": "يُخزَّن على هذا الجهاز فقط؛ يتيح إرسال موقعك برسالة نصية من تنبيه الحادث.",
+    "emergencyContactPlaceholder": "مثال 0912345678",
     "autoLockTouch": "قفل اللمس تلقائيًا أثناء الركوب",
     "unlockHold": "مدة الضغط للإلغاء",
     "unlockHoldHint": "الافتراضي: 400 ms. اختر مدة إلغاء معتادة.",

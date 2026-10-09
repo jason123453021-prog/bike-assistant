@@ -218,6 +218,16 @@
     "complete": "Séance terminée !",
     "voiceStepChange": "{{kind}}, cible {{target}}"
   },
+  "incident": {
+      "confirmTitle": "Chute possible détectée",
+      "confirmBody": "Votre contact d'urgence sera prévenu dans {{seconds}} s. Si tout va bien, appuyez sur « Je vais bien ».",
+      "alertTitle": "Alerte de chute envoyée",
+      "alertBody": "Vérifiez votre état ; vous pouvez appeler les secours ou envoyer votre position par SMS.",
+      "imFine": "Je vais bien",
+      "callEmergency": "Appeler les secours",
+      "sendSms": "Envoyer la position",
+      "dismiss": "Fermer l'alerte"
+  },
   "map": {
     "headingUp": "Avant",
     "freeHeading": "Libre",
@@ -400,6 +410,11 @@
     "idlePowerMonitoring": "Basculer en suivi basse consommation après arrêt",
     "idlePowerMonitoringHint": "La localisation complète reprend automatiquement quand un mouvement est détecté.",
     "touchGuard": "Verrouillage tactile en sortie",
+    "incidentDetection": "Détection de chute",
+    "incidentDetectionEnabled": "M'alerter en cas de chute suspectée",
+    "emergencyContact": "Téléphone du contact d'urgence",
+    "emergencyContactHint": "Stocké uniquement sur cet appareil ; permet d'envoyer la position par SMS depuis l'alerte.",
+    "emergencyContactPlaceholder": "ex. 0912345678",
     "autoLockTouch": "Verrouiller automatiquement le tactile pendant la sortie",
     "unlockHold": "Durée d'appui pour déverrouiller",
     "unlockHoldHint": "Par défaut : 400 ms. Choisissez une durée d'appui familière.",
