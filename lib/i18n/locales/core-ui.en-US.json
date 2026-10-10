@@ -228,7 +228,10 @@
     "cueSlowDown": "Slow down",
     "cueUnknown": "Ride by feel",
     "complete": "Workout complete!",
-    "voiceStepChange": "{{kind}}, target {{target}}"
+    "voiceStepChange": "{{kind}}, target {{target}}",
+    "sportCycling": "Cycling workouts",
+    "sportRunning": "Running workouts",
+    "runningNote": "Running workouts use perceived effort (RPE 1–10); no FTP needed."
   },
   "map": {
     "headingUp": "Forward",

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ALL_WORKOUT_TEMPLATES,
   createStructuredWorkout,
   createWorkoutStep,
   formatWorkoutDuration,
   normalizeStructuredWorkouts,
+  normalizeWorkoutSport,
   normalizeWorkoutStepDurationSec,
   normalizeWorkoutStepKind,
   normalizeWorkoutSteps,
@@ -13,6 +15,7 @@ import {
   normalizeWorkoutTolerance,
   resolveWorkoutStepProgress,
   resolveWorkoutTargetPowerW,
+  RUNNING_WORKOUT_TEMPLATES,
   WORKOUT_MAX_STEPS,
   WORKOUT_MAX_STEP_SEC,
   WORKOUT_MIN_STEP_SEC,
@@ -26,6 +29,7 @@ function makeWorkout(overrides: Partial<StructuredWorkout> = {}): StructuredWork
   return {
     id: "w1",
     name: "測試課表",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [
       {
@@ -169,7 +173,7 @@ describe("結構化課表（workout-builder）", () => {
   it("workoutTotalDurationSec 加總所有步驟", () => {
     expect(workoutTotalDurationSec(makeWorkout())).toBe(1_200);
     expect(
-      workoutTotalDurationSec({ id: "x", name: "x", steps: [], createdAtMs: 0 }),
+      workoutTotalDurationSec({ id: "x", name: "x", sport: "cycling", steps: [], createdAtMs: 0 }),
     ).toBe(0);
   });
 
@@ -215,7 +219,7 @@ describe("結構化課表（workout-builder）", () => {
   it("resolveWorkoutStepProgress 對空課表與非法時間安全", () => {
     expect(
       resolveWorkoutStepProgress(
-        { id: "x", name: "x", steps: [], createdAtMs: 0 },
+        { id: "x", name: "x", sport: "cycling", steps: [], createdAtMs: 0 },
         10,
         200,
       ),
@@ -251,5 +255,72 @@ describe("結構化課表（workout-builder）", () => {
     expect(ids).toContain("template-tempo");
     expect(ids).toContain("template-threshold");
     expect(ids).toContain("template-vo2max");
+  });
+
+  it("R66：跑步課表以 RPE 為目標且不需 FTP", () => {
+    expect(RUNNING_WORKOUT_TEMPLATES.length).toBeGreaterThanOrEqual(5);
+    for (const template of RUNNING_WORKOUT_TEMPLATES) {
+      expect(template.sport).toBe("running");
+      expect(template.steps.length).toBeGreaterThan(0);
+      for (const step of template.steps) {
+        expect(step.targetType).toBe("rpe");
+        expect(step.targetValue).toBeGreaterThanOrEqual(1);
+        expect(step.targetValue).toBeLessThanOrEqual(10);
+        // RPE 是整數主觀強度，容差為 0。
+        expect(step.targetTolerance).toBe(0);
+        // 非功率目標 → 不換算瓦數（畫面改顯示 RPE）。
+        expect(resolveWorkoutTargetPowerW(step, 250)).toBeNull();
+      }
+    }
+    const ids = RUNNING_WORKOUT_TEMPLATES.map((template) => template.id);
+    expect(ids).toContain("template-run-easy");
+    expect(ids).toContain("template-run-long");
+    expect(ids).toContain("template-run-tempo");
+    expect(ids).toContain("template-run-intervals");
+    expect(ids).toContain("template-run-hills");
+  });
+
+  it("R66：自行車課表維持功率目標，ALL 為兩組合併", () => {
+    for (const template of WORKOUT_TEMPLATES) {
+      expect(template.sport).toBe("cycling");
+      for (const step of template.steps) {
+        expect(step.targetType).toBe("power");
+      }
+    }
+    expect(ALL_WORKOUT_TEMPLATES).toHaveLength(
+      WORKOUT_TEMPLATES.length + RUNNING_WORKOUT_TEMPLATES.length,
+    );
+  });
+
+  it("R66：normalizeWorkoutSport 對未知值回 cycling（向後相容舊資料）", () => {
+    expect(normalizeWorkoutSport("running")).toBe("running");
+    expect(normalizeWorkoutSport("cycling")).toBe("cycling");
+    expect(normalizeWorkoutSport("swimming")).toBe("cycling");
+    expect(normalizeWorkoutSport(undefined)).toBe("cycling");
+    expect(normalizeWorkoutSport(null)).toBe("cycling");
+    expect(normalizeWorkoutSport(42)).toBe("cycling");
+  });
+
+  it("R66：createStructuredWorkout 保留 sport，舊資料預設 cycling", () => {
+    const running = createStructuredWorkout({
+      id: "w-run",
+      name: "Easy Run",
+      sport: "running",
+      steps: [{ id: "s1", kind: "steady", durationSec: 1_800, targetType: "rpe", targetValue: 3 }],
+      createdAtMs: 0,
+    });
+    expect(running?.sport).toBe("running");
+
+    const legacy = createStructuredWorkout({
+      id: "w-legacy",
+      name: "Legacy",
+      steps: [{ id: "s1", kind: "steady", durationSec: 1_800, targetType: "power", targetValue: 0.7 }],
+      createdAtMs: 0,
+    });
+    expect(legacy?.sport).toBe("cycling");
+
+    // 儲存內容往返後仍保留 sport。
+    const roundTrip = normalizeStructuredWorkouts([running]);
+    expect(roundTrip[0]?.sport).toBe("running");
   });
 });

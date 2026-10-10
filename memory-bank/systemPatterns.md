@@ -1,5 +1,14 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R66 契約（1.0.150）
+
+- **課表分自行車與跑步兩組**（`lib\workout-builder.ts`）：
+  - `StructuredWorkout.sport: WorkoutSport`（`"cycling" | "running"`）；`normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**）。
+  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "rpe"`）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
+  - **跑步課表一律用 RPE（自覺強度 1–10）**：多數跑者沒有功率計。`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，畫面改顯示「RPE n」與「依體感調整」。
+  - **RPE 步驟的 `targetTolerance` 為 0**（整數主觀強度，±比例沒有意義）。
+  - `app\workouts.tsx` 以 `WORKOUT_TEMPLATES.map(renderTemplate)` ＋ `RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)` 分組顯示（`renderTemplate` 為 `useCallback`）。
+
 ## R65 契約（1.0.149）
 
 - **課表進度浮動在「地圖上方」**（`styles.workoutOverlayWrap`，`components\map-styles.ts`）：

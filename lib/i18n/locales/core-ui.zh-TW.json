@@ -227,7 +227,10 @@
     "cueSlowDown": "請放慢",
     "cueUnknown": "依體感調整",
     "complete": "課表完成！",
-    "voiceStepChange": "{{kind}}，目標 {{target}}"
+    "voiceStepChange": "{{kind}}，目標 {{target}}",
+    "sportCycling": "自行車課表",
+    "sportRunning": "跑步課表",
+    "runningNote": "跑步課表以自覺強度（RPE 1–10）為目標，不需 FTP。"
   },
   "map": {
     "headingUp": "朝前",

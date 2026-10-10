@@ -1,6 +1,21 @@
 # 本機建置路徑與方法（build-and-release.md）
 
-## 最新建置交付（R65：1.0.149／10149，2026-10-10）
+## 最新建置交付（R66：1.0.150／10150，2026-10-10）
+
+- **本輪性質：功能新增**（使用者要求「加入跑步課表清單」）。
+- 設計決策：跑步課表一律用 **RPE（自覺強度 1–10）** 為目標（多數跑者沒有功率計）。
+- 程式面改動：`lib\workout-builder.ts`（`WorkoutSport`／`StructuredWorkout.sport`／`normalizeWorkoutSport`／`RUNNING_WORKOUT_TEMPLATES` 5 個／`ALL_WORKOUT_TEMPLATES`／`templateStep` 支援 `targetType`）；`app\workouts.tsx`（分兩組顯示、`renderTemplate`）；13 個 `core-ui.*.json` 各新增 `workouts` 3 鍵；`tests\workout-builder.test.ts` 19 tests（+4）。
+- `.tmp\build-apk-1.0.150.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會以 `A problem occurred starting process 'command 'node''` 在 6 秒內失敗。**`node_modules\.bin\vitest.cmd` 同樣需要這行**。
+- 建置 log `.tmp\build-1.0.150.log`：`BUILD SUCCESSFUL in 6m 2s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.150-recheck.cmd`／`.tmp\build-1.0.150-recheck.log`：`BUILD SUCCESSFUL in 1m`，`:app:createBundleReleaseJsAndAssets`、`:app:packageRelease`、`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- 產物：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,526,092 bytes、SHA-256[:16] `ed41efe11fa59cd0`、mtime `2026-10-10T05:18:49.401Z`；專案備份 `.tmp\app-release-1.0.150-arm.apk`（`.tmp\r66-promote-apk.cjs` → `PROMOTE OK`）；桌面交付 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.150-10150-arm-release.apk`。
+- 驗證：`aapt2 dump badging` → `versionCode=10150`／`versionName=1.0.150`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 交付腳本 `node scripts\copy-apk-to-worksheet.cjs 1.0.150 10150`：先刪除舊版 `bike_assistant-1.0.149-10149-arm-release.apk`，複製後 bytes／sha256 相同 → `COPY OK ✅`。
+- **必做驗證**：`.tmp\r55-pika-check.cjs` 直接解析 APK 內 ZIP 中央目錄取出 `.dex`，以 latin1 搜尋 → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 全 FOUND、`PIKA_GUARD_OK=1`。
+- 一致性：`.tmp\r66-delivery-check.cjs` → 三份皆 `ed41efe11fa59cd0`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
+## 前次建置交付（R65：1.0.149／10149，2026-10-10）
 
 - **本輪性質：版面調整**（使用者要求「課表載入後請在地圖上方顯示，讓用戶易於使用」）。
 - 問題：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → 只在展開底部面板時才看得到。

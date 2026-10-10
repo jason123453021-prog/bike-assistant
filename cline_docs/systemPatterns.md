@@ -20,11 +20,17 @@
   - `lib/address-search-history.ts` 已移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`；**只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`**（後者仍被 `components/pin-location-card.tsx` 使用）。
   - ⚠️ 守衛測試 `tests/address-navigation-enhancements.test.ts` 已改為斷言「**不得**出現 `recentSearches`／`loadRecentAddressSearches`／`saveRecentAddressSearches`」。
 
-## 課表執行契約（R60 建立、R65 改為地圖上方浮動）
+## 課表執行契約（R60 建立、R65 改為地圖上方浮動、R66 加入跑步課表）
 
 - **課表工作階段持久化在 `lib/workout-session.ts`**（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`）。
   - `loadActiveWorkout()` 對壞資料（非 JSON／缺 `workout`／無有效步驟）一律回 `null`，**不拋錯**。
   - `saveActiveWorkout()` 覆寫既有值（同一時間只有一個課表）；`clearActiveWorkout()` 於騎乘結束呼叫。
+- **R66：課表分自行車與跑步兩組**（`lib/workout-builder.ts`）。
+  - `StructuredWorkout.sport: WorkoutSport`（`"cycling" | "running"`）；`normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**）。
+  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "rpe"`）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
+  - **跑步課表一律用 RPE（自覺強度 1–10）**：多數跑者沒有功率計，且跑步功率普及度仍低。`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，畫面改顯示「RPE n」與「依體感調整」。
+  - **RPE 步驟的 `targetTolerance` 為 0**（整數主觀強度，±比例沒有意義）。
+  - `app/workouts.tsx` 以 `WORKOUT_TEMPLATES.map(renderTemplate)` ＋ `RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)` 分組顯示（`renderTemplate` 為 `useCallback`）。
 - **R65：課表進度浮動在「地圖上方」**（`styles.workoutOverlayWrap`，`components/map-styles.ts`）。
   - 位置：`position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`top: insets.top + 8`、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40）。
   - 顯示條件：`activeWorkout && !pinSelectMode`（**釘選模式時讓位**，避免與 `PinAddressOverlay` 重疊）。

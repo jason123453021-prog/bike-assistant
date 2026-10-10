@@ -227,7 +227,10 @@
     "cueSlowDown": "Reduza",
     "cueUnknown": "Pedale pelo esforço",
     "complete": "Treino concluído!",
-    "voiceStepChange": "{{kind}}, alvo {{target}}"
+    "voiceStepChange": "{{kind}}, alvo {{target}}",
+    "sportCycling": "Treinos de bike",
+    "sportRunning": "Treinos de corrida",
+    "runningNote": "Os treinos de corrida usam esforço percebido (RPE 1–10); não precisa de FTP."
   },
   "map": {
     "headingUp": "À frente",

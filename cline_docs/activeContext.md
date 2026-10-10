@@ -1,8 +1,53 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-10（**R65 → 1.0.149／10149 已建置及交付，待使用者實機驗收；課表進度改為地圖上方浮動顯示**）
+- 更新時間：2026-10-10（**R66 → 1.0.150／10150 已建置及交付，待使用者實機驗收；加入跑步課表清單**）
 
-## R65 最新狀態（課表進度改為地圖上方浮動顯示）
+## R66 最新狀態（加入跑步課表清單）
+
+### 需求：加入跑步課表清單
+
+**設計決策**：跑步課表一律用 **RPE（自覺強度 1–10）** 為目標——多數跑者沒有功率計，且跑步功率普及度仍低。
+
+**型別**（`lib/workout-builder.ts`）：
+- 新增 `WorkoutSport = "cycling" | "running"`。
+- `StructuredWorkout` 新增 `sport: WorkoutSport`。
+- `normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**）。
+- `createStructuredWorkout` 接受 `sport`；`normalizeStructuredWorkouts` 保留 `sport`。
+
+**新增課表（5 個）**：`RUNNING_WORKOUT_TEMPLATES`
+| 課表 | 內容 |
+| --- | --- |
+| **Easy Run** | 30 分 RPE 3 |
+| **Long Run** | 90 分 RPE 4 |
+| **Tempo Run** | 暖身 10 分 RPE 3 → 20 分 RPE 6 → 緩和 10 分 RPE 2 |
+| **Intervals** | 暖身 15 分 RPE 3 → 5×(3 分 RPE 8 + 2 分 RPE 2) → 緩和 10 分 RPE 2 |
+| **Hill Repeats** | 暖身 15 分 RPE 3 → 6×(2 分 RPE 8 + 2 分 RPE 2) → 緩和 10 分 RPE 2 |
+
+**合併清單**：`ALL_WORKOUT_TEMPLATES`（自行車 5 ＋ 跑步 5）。
+
+**RPE 容差**：`templateStep` 對 `targetType === "rpe"` 設 `targetTolerance: 0`（整數主觀強度，±比例沒有意義）。
+
+**UI**（`app/workouts.tsx`）：
+- 分兩組顯示：「自行車課表」／「跑步課表」。
+- 課表卡片抽成 `renderTemplate`（`useCallback`），兩組共用。
+- 跑步組顯示「以自覺強度（RPE 1–10）為目標，不需 FTP」。
+
+**既有行為不變**：自行車課表維持 `targetType: "power"`（%FTP）；`resolveWorkoutTargetPowerW` 對 RPE 步驟回 `null`，畫面改顯示「RPE n」與「依體感調整」。
+
+### 交付（1.0.150／10150）
+
+- 建置：`.tmp/build-apk-1.0.150.cmd` → `BUILD SUCCESSFUL in 6m 2s`／`GRADLE_EXIT=0`。
+- 凍結複核：`.tmp/build-apk-1.0.150-recheck.cmd` → `BUILD SUCCESSFUL in 1m`，三關鍵任務全 `UP-TO-DATE`。
+- APK：**54,526,092 bytes**、SHA-256[:16] `ed41efe11fa59cd0`；桌面交付 `bike_assistant-1.0.150-10150-arm-release.apk`（`COPY OK`）。
+- 交付一致性：`.tmp/r66-delivery-check.cjs` → `DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- BG-4 防護：`.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 驗證：`tsc` 0 錯、`eslint` 0 errors 0 warnings、全量 Vitest **209 檔／1087 tests 全綠**（+4 tests）。
+
+### 待實機驗收（1.0.150）
+
+①「結構化課表」頁出現「自行車課表」與「跑步課表」兩組 ②跑步組有 5 個課表 ③點選跑步課表，步驟顯示「RPE n」而非瓦數 ④按「開始此課表」→ 地圖上方浮動卡片顯示步驟／剩餘／RPE 目標。
+
+## R65 狀態（1.0.149／10149；課表進度改為地圖上方浮動顯示）
 
 ### 需求：課表載入後在地圖上方顯示，讓用戶易於使用
 

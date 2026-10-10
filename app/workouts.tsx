@@ -16,10 +16,13 @@ import { useColors } from "@/hooks/use-colors";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { useSettings } from "@/lib/settings-context";
 import {
+  ALL_WORKOUT_TEMPLATES,
   formatWorkoutDuration,
   resolveWorkoutTargetPowerW,
+  RUNNING_WORKOUT_TEMPLATES,
   WORKOUT_TEMPLATES,
   workoutTotalDurationSec,
+  type StructuredWorkout,
   type WorkoutStepKind,
 } from "@/lib/workout-builder";
 import { saveActiveWorkout } from "@/lib/workout-session";
@@ -43,8 +46,43 @@ export default function WorkoutsScreen() {
   const ftpW = Math.max(1, settings.ftp || 200);
 
   const selected = useMemo(
-    () => WORKOUT_TEMPLATES.find((template) => template.id === selectedId) ?? null,
+    () => ALL_WORKOUT_TEMPLATES.find((template) => template.id === selectedId) ?? null,
     [selectedId],
+  );
+
+  /** R66：課表卡片（自行車與跑步共用同一種呈現）。 */
+  const renderTemplate = useCallback(
+    (template: StructuredWorkout) => {
+      const isSelected = template.id === selectedId;
+      return (
+        <Pressable
+          key={template.id}
+          onPress={() => setSelectedId(template.id)}
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: isSelected ? colors.primary : colors.border,
+            },
+          ]}
+        >
+          <View style={styles.cardHeader}>
+            <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+              {template.name}
+            </Text>
+            <Text style={[styles.cardMeta, { color: colors.muted }]}>
+              {t("workouts.totalDuration", {
+                duration: formatWorkoutDuration(workoutTotalDurationSec(template)),
+              })}
+            </Text>
+          </View>
+          <Text style={[styles.cardBody, { color: colors.muted }]}>
+            {t("workouts.steps", { count: template.steps.length })}
+          </Text>
+        </Pressable>
+      );
+    },
+    [colors.border, colors.foreground, colors.muted, colors.primary, colors.surface, selectedId, t],
   );
 
   // R60：選定課表後寫入工作階段，並導向地圖頁開始騎乘。
@@ -93,40 +131,24 @@ export default function WorkoutsScreen() {
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
           {t("workouts.listTitle")}
         </Text>
+
+        {/* 自行車課表 */}
+        <Text style={[styles.groupTitle, { color: colors.foreground }]}>
+          {t("workouts.sportCycling")}
+        </Text>
         <Text style={[styles.sectionHint, { color: colors.muted }]}>
           {t("workouts.templateNote", { ftp: ftpW })}
         </Text>
+        {WORKOUT_TEMPLATES.map(renderTemplate)}
 
-        {WORKOUT_TEMPLATES.map((template) => {
-          const isSelected = template.id === selectedId;
-          return (
-            <Pressable
-              key={template.id}
-              onPress={() => setSelectedId(template.id)}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <Text style={[styles.cardTitle, { color: colors.foreground }]}>
-                  {template.name}
-                </Text>
-                <Text style={[styles.cardMeta, { color: colors.muted }]}>
-                  {t("workouts.totalDuration", {
-                    duration: formatWorkoutDuration(workoutTotalDurationSec(template)),
-                  })}
-                </Text>
-              </View>
-              <Text style={[styles.cardBody, { color: colors.muted }]}>
-                {t("workouts.steps", { count: template.steps.length })}
-              </Text>
-            </Pressable>
-          );
-        })}
+        {/* 跑步課表（R66）：以 RPE 為目標，不需 FTP */}
+        <Text style={[styles.groupTitle, { color: colors.foreground }]}>
+          {t("workouts.sportRunning")}
+        </Text>
+        <Text style={[styles.sectionHint, { color: colors.muted }]}>
+          {t("workouts.runningNote")}
+        </Text>
+        {RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)}
 
         {selected && (
           <>
@@ -203,6 +225,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 16 },
   sectionTitle: { fontSize: 20, fontWeight: "800", marginTop: 8, marginBottom: 10 },
+  groupTitle: { fontSize: 16, fontWeight: "800", marginTop: 14, marginBottom: 6 },
   sectionHint: { fontSize: 13, lineHeight: 19, fontWeight: "500", marginBottom: 10 },
   card: { borderRadius: 14, borderWidth: 1, padding: 14, marginBottom: 10 },
   cardHeader: {

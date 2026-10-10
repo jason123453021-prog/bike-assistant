@@ -227,7 +227,10 @@
     "cueSlowDown": "Langzamer",
     "cueUnknown": "Rij op gevoel",
     "complete": "Training voltooid!",
-    "voiceStepChange": "{{kind}}, doel {{target}}"
+    "voiceStepChange": "{{kind}}, doel {{target}}",
+    "sportCycling": "Fietsworkouts",
+    "sportRunning": "Loopworkouts",
+    "runningNote": "Loopworkouts gebruiken ervaren inspanning (RPE 1–10); geen FTP nodig."
   },
   "map": {
     "headingUp": "Vooruit",

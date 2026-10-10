@@ -1,6 +1,18 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R65：1.0.149／10149，2026-10-10，待實機驗收）
+## 最新完成輪次（R66：1.0.150／10150，2026-10-10，待實機驗收）
+
+- **需求**：加入跑步課表清單。
+- **設計決策**：跑步課表一律用 **RPE（自覺強度 1–10）** 為目標（多數跑者沒有功率計）。
+- **型別**：`WorkoutSport = "cycling" | "running"`；`StructuredWorkout.sport`；`normalizeWorkoutSport` 未知值回 `"cycling"`。
+- **新增課表（5 個）**：`RUNNING_WORKOUT_TEMPLATES`（Easy Run／Long Run／Tempo Run／Intervals／Hill Repeats）；`ALL_WORKOUT_TEMPLATES` 為兩組合併。
+- **UI**：`app\workouts.tsx` 分兩組顯示；課表卡片抽成 `renderTemplate`（`useCallback`）。
+- **i18n**：13 個 `core-ui.*.json` 各新增 `workouts` 3 鍵。
+- **測試**：`tests\workout-builder.test.ts` 19 tests（+4）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1087 passed (1087)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.150.cmd`（`BUILD SUCCESSFUL in 6m 2s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,526,092 bytes**／`ed41efe11fa59cd0`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+
+## 前次完成輪次（R65：1.0.149／10149，2026-10-10）
 
 - **需求**：課表載入後在**地圖上方**顯示，讓用戶易於使用。
 - **問題**：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → 只在展開底部面板時才看得到。

@@ -227,7 +227,10 @@
     "cueSlowDown": "속도를 줄이세요",
     "cueUnknown": "몸 상태에 맞춰 조절",
     "complete": "운동 완료!",
-    "voiceStepChange": "{{kind}}, 목표 {{target}}"
+    "voiceStepChange": "{{kind}}, 목표 {{target}}",
+    "sportCycling": "사이클 운동",
+    "sportRunning": "러닝 운동",
+    "runningNote": "러닝은 자각 강도(RPE 1–10)를 목표로 하며 FTP가 필요 없습니다."
   },
   "map": {
     "headingUp": "전방",

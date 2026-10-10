@@ -227,7 +227,10 @@
     "cueSlowDown": "Ralentissez",
     "cueUnknown": "Roulez au ressenti",
     "complete": "Séance terminée !",
-    "voiceStepChange": "{{kind}}, cible {{target}}"
+    "voiceStepChange": "{{kind}}, cible {{target}}",
+    "sportCycling": "Séances vélo",
+    "sportRunning": "Séances course",
+    "runningNote": "Les séances de course utilisent l'effort ressenti (RPE 1–10) ; pas besoin de FTP."
   },
   "map": {
     "headingUp": "Avant",

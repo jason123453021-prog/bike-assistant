@@ -228,7 +228,10 @@
     "cueSlowDown": "Замедлитесь",
     "cueUnknown": "По самочувствию",
     "complete": "Тренировка завершена!",
-    "voiceStepChange": "{{kind}}, цель {{target}}"
+    "voiceStepChange": "{{kind}}, цель {{target}}",
+    "sportCycling": "Велотренировки",
+    "sportRunning": "Беговые тренировки",
+    "runningNote": "Беговые тренировки используют субъективную нагрузку (RPE 1–10); FTP не нужен."
   },
   "map": {
     "headingUp": "Вперёд",

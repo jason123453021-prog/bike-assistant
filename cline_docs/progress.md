@@ -1,6 +1,34 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-10（**R65 → 1.0.149／10149 已建置交付，實機驗收待使用者；課表進度改為地圖上方浮動顯示**）
+- 更新時間：2026-10-10（**R66 → 1.0.150／10150 已建置交付，實機驗收待使用者；加入跑步課表清單**）
+
+## DONE（R66：加入跑步課表清單）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求** | 使用者要求「加入跑步課表清單」 |
+| 設計決策 | 跑步課表一律用 **RPE（自覺強度 1–10）** 為目標——多數跑者沒有功率計，且跑步功率普及度仍低 |
+| 型別 | `lib/workout-builder.ts` 新增 `WorkoutSport = "cycling" \| "running"`；`StructuredWorkout` 新增 `sport`；`normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**） |
+| 新增課表（5 個） | `RUNNING_WORKOUT_TEMPLATES`：**Easy Run**（30 分 RPE 3）／**Long Run**（90 分 RPE 4）／**Tempo Run**（暖身 10 分 RPE 3 → 20 分 RPE 6 → 緩和 10 分 RPE 2）／**Intervals**（暖身 15 分 → 5×(3 分 RPE 8 + 2 分 RPE 2) → 緩和 10 分）／**Hill Repeats**（暖身 15 分 → 6×(2 分 RPE 8 + 2 分 RPE 2) → 緩和 10 分） |
+| 合併清單 | `ALL_WORKOUT_TEMPLATES`（自行車 5 ＋ 跑步 5） |
+| RPE 容差 | `templateStep` 對 `targetType === "rpe"` 設 `targetTolerance: 0`（整數主觀強度，±比例沒有意義） |
+| UI | `app/workouts.tsx` 分兩組顯示（「自行車課表」／「跑步課表」），課表卡片抽成 `renderTemplate`（`useCallback`）；跑步組顯示「以自覺強度（RPE 1–10）為目標，不需 FTP」 |
+| 既有行為 | 自行車課表維持 `targetType: "power"`（%FTP）；`resolveWorkoutTargetPowerW` 對 RPE 步驟回 `null`，畫面改顯示「RPE n」與「依體感調整」 |
+| i18n | 13 個 `core-ui.*.json` 各新增 `workouts` 3 鍵（`sportCycling`／`sportRunning`／`runningNote`） |
+| 測試 | `tests/workout-builder.test.ts` 19 tests（+4：跑步課表 RPE 契約／自行車維持功率／`normalizeWorkoutSport` 向後相容／`createStructuredWorkout` 保留 sport） |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 209 passed (209)**、**Tests 1087 passed (1087)** ＝ **0 failed**（R65 為 209／1083；+4 tests 正是新增的跑步課表測試） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.150 / 10150** |
+| 建置 | `.tmp/build-apk-1.0.150.cmd`：`BUILD SUCCESSFUL in 6m 2s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.150.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.150-recheck.cmd` → `BUILD SUCCESSFUL in 1m`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,526,092 bytes**、SHA-256[:16] `ed41efe11fa59cd0`、mtime `2026-10-10T05:18:49.401Z`；備份 `.tmp/app-release-1.0.150-arm.apk`（`.tmp/r66-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10150'`／`versionName='1.0.150'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.150 10150` → 先刪除舊版 `bike_assistant-1.0.149-10149-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r66-delivery-check.cjs` → 三份皆 `ed41efe11fa59cd0`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**（`workouts.sportCycling`／`sportRunning`／`runningNote`／`自行車課表`／`跑步課表` 全 FOUND）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.150：①「結構化課表」頁出現「自行車課表」與「跑步課表」兩組 ②跑步組有 5 個課表（Easy Run／Long Run／Tempo Run／Intervals／Hill Repeats）③點選跑步課表，步驟顯示「RPE n」而非瓦數 ④按「開始此課表」→ 地圖上方浮動卡片顯示步驟／剩餘／RPE 目標 |
 
 ## DONE（R65：課表進度改為地圖上方浮動顯示）
 

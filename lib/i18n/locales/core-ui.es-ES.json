@@ -227,7 +227,10 @@
     "cueSlowDown": "Reduce",
     "cueUnknown": "Rueda por sensaciones",
     "complete": "¡Entrenamiento completado!",
-    "voiceStepChange": "{{kind}}, objetivo {{target}}"
+    "voiceStepChange": "{{kind}}, objetivo {{target}}",
+    "sportCycling": "Entrenamientos de bici",
+    "sportRunning": "Entrenamientos de carrera",
+    "runningNote": "Las sesiones de carrera usan el esfuerzo percibido (RPE 1–10); no hace falta FTP."
   },
   "map": {
     "headingUp": "Avance",

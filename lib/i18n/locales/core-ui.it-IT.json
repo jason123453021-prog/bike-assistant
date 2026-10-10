@@ -227,7 +227,10 @@
     "cueSlowDown": "Rallenta",
     "cueUnknown": "Vai a sensazione",
     "complete": "Allenamento completato!",
-    "voiceStepChange": "{{kind}}, obiettivo {{target}}"
+    "voiceStepChange": "{{kind}}, obiettivo {{target}}",
+    "sportCycling": "Allenamenti in bici",
+    "sportRunning": "Allenamenti di corsa",
+    "runningNote": "Gli allenamenti di corsa usano lo sforzo percepito (RPE 1–10); non serve l'FTP."
   },
   "map": {
     "headingUp": "Avanti",

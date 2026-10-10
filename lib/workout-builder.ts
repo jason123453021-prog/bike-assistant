@@ -15,6 +15,13 @@
 export type WorkoutStepKind = "warmup" | "interval" | "recovery" | "cooldown" | "steady";
 /** 目標類型：功率（%FTP）或主觀強度（RPE 1–10）。 */
 export type WorkoutTargetType = "power" | "rpe";
+/**
+ * 課表適用的運動類型（R66）。
+ *
+ * 自行車課表以功率（%FTP）為目標；跑步課表以 RPE 為目標
+ * （多數跑者沒有功率計，且跑步功率的普及度仍低）。
+ */
+export type WorkoutSport = "cycling" | "running";
 
 export interface WorkoutStep {
   id: string;
@@ -31,6 +38,8 @@ export interface WorkoutStep {
 export interface StructuredWorkout {
   id: string;
   name: string;
+  /** 適用運動類型；舊資料沒有此欄位時視為 `cycling`。 */
+  sport: WorkoutSport;
   steps: WorkoutStep[];
   createdAtMs: number;
 }
@@ -69,6 +78,7 @@ const STEP_KINDS: WorkoutStepKind[] = [
   "steady",
 ];
 const TARGET_TYPES: WorkoutTargetType[] = ["power", "rpe"];
+const WORKOUT_SPORTS: WorkoutSport[] = ["cycling", "running"];
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -84,6 +94,13 @@ export function normalizeWorkoutTargetType(value: unknown): WorkoutTargetType {
   return typeof value === "string" && TARGET_TYPES.includes(value as WorkoutTargetType)
     ? (value as WorkoutTargetType)
     : "power";
+}
+
+/** 運動類型正規化；未知值一律視為自行車（向後相容舊資料）。 */
+export function normalizeWorkoutSport(value: unknown): WorkoutSport {
+  return typeof value === "string" && WORKOUT_SPORTS.includes(value as WorkoutSport)
+    ? (value as WorkoutSport)
+    : "cycling";
 }
 
 /** 步驟時長正規化；非有限值回最小值，並夾在 30 秒–3 小時。 */
@@ -162,6 +179,7 @@ export function createStructuredWorkout(input: {
   name: unknown;
   steps: unknown;
   createdAtMs: number;
+  sport?: unknown;
 }): StructuredWorkout | null {
   if (typeof input.id !== "string" || input.id.length === 0) return null;
   const name =
@@ -174,6 +192,7 @@ export function createStructuredWorkout(input: {
   return {
     id: input.id,
     name,
+    sport: normalizeWorkoutSport(input.sport),
     steps,
     createdAtMs: Number.isFinite(input.createdAtMs) ? input.createdAtMs : 0,
   };
@@ -190,6 +209,7 @@ export function normalizeStructuredWorkouts(value: unknown): StructuredWorkout[]
       id: typeof raw.id === "string" ? raw.id : "",
       name: raw.name,
       steps: raw.steps,
+      sport: raw.sport,
       createdAtMs:
         typeof raw.createdAtMs === "number" && Number.isFinite(raw.createdAtMs)
           ? raw.createdAtMs
@@ -308,19 +328,21 @@ function templateStep(
   kind: WorkoutStepKind,
   durationSec: number,
   targetValue: number,
+  targetType: WorkoutTargetType = "power",
 ): WorkoutStep {
   return {
     id,
     kind,
     durationSec,
-    targetType: "power",
+    targetType,
     targetValue,
-    targetTolerance: 0.05,
+    // RPE 是整數主觀強度，±比例沒有意義，因此容差為 0。
+    targetTolerance: targetType === "rpe" ? 0 : 0.05,
   };
 }
 
 /**
- * 內建課表範本（對應 `lib/training-load.ts` 的 `AdaptiveWorkoutType`）。
+ * 內建自行車課表範本（對應 `lib/training-load.ts` 的 `AdaptiveWorkoutType`）。
  *
  * 目標值為 %FTP；實際瓦數由 `resolveWorkoutTargetPowerW` 依使用者 FTP 換算。
  * 這些是**本機範本**，不是任何第三方課表資料庫的複製品。
@@ -329,18 +351,21 @@ export const WORKOUT_TEMPLATES: StructuredWorkout[] = [
   {
     id: "template-recovery",
     name: "Recovery",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [templateStep("recovery-1", "steady", 45 * 60, 0.55)],
   },
   {
     id: "template-endurance",
     name: "Endurance",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [templateStep("endurance-1", "steady", 90 * 60, 0.7)],
   },
   {
     id: "template-tempo",
     name: "Tempo",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [
       templateStep("tempo-warmup", "warmup", 10 * 60, 0.6),
@@ -355,6 +380,7 @@ export const WORKOUT_TEMPLATES: StructuredWorkout[] = [
   {
     id: "template-threshold",
     name: "Threshold",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [
       templateStep("threshold-warmup", "warmup", 15 * 60, 0.65),
@@ -369,6 +395,7 @@ export const WORKOUT_TEMPLATES: StructuredWorkout[] = [
   {
     id: "template-vo2max",
     name: "VO2max",
+    sport: "cycling",
     createdAtMs: 0,
     steps: [
       templateStep("vo2max-warmup", "warmup", 15 * 60, 0.65),
@@ -384,4 +411,87 @@ export const WORKOUT_TEMPLATES: StructuredWorkout[] = [
       templateStep("vo2max-cooldown", "cooldown", 10 * 60, 0.55),
     ],
   },
+];
+
+/**
+ * 內建跑步課表範本（R66）。
+ *
+ * 目標值為 **RPE（自覺強度 1–10）**：多數跑者沒有功率計，且跑步功率的普及度仍低，
+ * 因此跑步課表一律以 RPE 為目標（`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，
+ * 畫面會顯示「RPE n」與「依體感調整」提示）。
+ *
+ * 這些是**本機範本**，不是任何第三方課表資料庫的複製品。
+ */
+export const RUNNING_WORKOUT_TEMPLATES: StructuredWorkout[] = [
+  {
+    id: "template-run-easy",
+    name: "Easy Run",
+    sport: "running",
+    createdAtMs: 0,
+    steps: [templateStep("run-easy-1", "steady", 30 * 60, 3, "rpe")],
+  },
+  {
+    id: "template-run-long",
+    name: "Long Run",
+    sport: "running",
+    createdAtMs: 0,
+    steps: [templateStep("run-long-1", "steady", 90 * 60, 4, "rpe")],
+  },
+  {
+    id: "template-run-tempo",
+    name: "Tempo Run",
+    sport: "running",
+    createdAtMs: 0,
+    steps: [
+      templateStep("run-tempo-warmup", "warmup", 10 * 60, 3, "rpe"),
+      templateStep("run-tempo-1", "interval", 20 * 60, 6, "rpe"),
+      templateStep("run-tempo-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+    ],
+  },
+  {
+    id: "template-run-intervals",
+    name: "Intervals",
+    sport: "running",
+    createdAtMs: 0,
+    steps: [
+      templateStep("run-int-warmup", "warmup", 15 * 60, 3, "rpe"),
+      templateStep("run-int-1", "interval", 3 * 60, 8, "rpe"),
+      templateStep("run-int-r1", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-int-2", "interval", 3 * 60, 8, "rpe"),
+      templateStep("run-int-r2", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-int-3", "interval", 3 * 60, 8, "rpe"),
+      templateStep("run-int-r3", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-int-4", "interval", 3 * 60, 8, "rpe"),
+      templateStep("run-int-r4", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-int-5", "interval", 3 * 60, 8, "rpe"),
+      templateStep("run-int-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+    ],
+  },
+  {
+    id: "template-run-hills",
+    name: "Hill Repeats",
+    sport: "running",
+    createdAtMs: 0,
+    steps: [
+      templateStep("run-hill-warmup", "warmup", 15 * 60, 3, "rpe"),
+      templateStep("run-hill-1", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-r1", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-hill-2", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-r2", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-hill-3", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-r3", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-hill-4", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-r4", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-hill-5", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-r5", "recovery", 2 * 60, 2, "rpe"),
+      templateStep("run-hill-6", "interval", 2 * 60, 8, "rpe"),
+      templateStep("run-hill-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+    ],
+  },
+];
+
+/** 全部內建課表（自行車 ＋ 跑步），供課表頁分組顯示。 */
+export const ALL_WORKOUT_TEMPLATES: StructuredWorkout[] = [
+  ...WORKOUT_TEMPLATES,
+  ...RUNNING_WORKOUT_TEMPLATES,
 ];

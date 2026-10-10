@@ -227,7 +227,10 @@
     "cueSlowDown": "ペースを落として",
     "cueUnknown": "体感で調整",
     "complete": "ワークアウト完了！",
-    "voiceStepChange": "{{kind}}、目標 {{target}}"
+    "voiceStepChange": "{{kind}}、目標 {{target}}",
+    "sportCycling": "バイクのワークアウト",
+    "sportRunning": "ランニングのワークアウト",
+    "runningNote": "ランニングは自覚的強度（RPE 1–10）を目標とし、FTP は不要です。"
   },
   "map": {
     "headingUp": "進行方向",

@@ -227,7 +227,10 @@
     "cueSlowDown": "أبطئ",
     "cueUnknown": "حسب الإحساس",
     "complete": "اكتمل التمرين!",
-    "voiceStepChange": "{{kind}}، الهدف {{target}}"
+    "voiceStepChange": "{{kind}}، الهدف {{target}}",
+    "sportCycling": "تمارين الدراجة",
+    "sportRunning": "تمارين الجري",
+    "runningNote": "تمارين الجري تعتمد على الجهد المُدرَك (RPE 1–10)؛ لا حاجة إلى FTP."
   },
   "map": {
     "headingUp": "للأمام",

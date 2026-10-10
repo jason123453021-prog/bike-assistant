@@ -1,6 +1,20 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R65：1.0.149／10149 已建置交付，待使用者實機驗收）
+## 最新狀態（R66：1.0.150／10150 已建置交付，待使用者實機驗收）
+
+- **需求**：加入跑步課表清單。
+- **設計決策**：跑步課表一律用 **RPE（自覺強度 1–10）** 為目標（多數跑者沒有功率計）。
+- **型別**：`lib\workout-builder.ts` 新增 `WorkoutSport = "cycling" | "running"`；`StructuredWorkout` 新增 `sport`；`normalizeWorkoutSport` 對未知值回 `"cycling"`（向後相容舊資料）。
+- **新增課表（5 個）**：`RUNNING_WORKOUT_TEMPLATES` —— Easy Run（30 分 RPE 3）／Long Run（90 分 RPE 4）／Tempo Run（10 分 RPE 3 → 20 分 RPE 6 → 10 分 RPE 2）／Intervals（15 分 → 5×(3 分 RPE 8 + 2 分 RPE 2) → 10 分）／Hill Repeats（15 分 → 6×(2 分 RPE 8 + 2 分 RPE 2) → 10 分）。
+- **合併清單**：`ALL_WORKOUT_TEMPLATES`（自行車 5 ＋ 跑步 5）。
+- **RPE 容差**：`templateStep` 對 `targetType === "rpe"` 設 `targetTolerance: 0`。
+- **UI**：`app\workouts.tsx` 分兩組顯示（「自行車課表」／「跑步課表」）；課表卡片抽成 `renderTemplate`（`useCallback`）。
+- **i18n**：13 個 `core-ui.*.json` 各新增 `workouts` 3 鍵（`sportCycling`／`sportRunning`／`runningNote`）。
+- **測試**：`tests\workout-builder.test.ts` 19 tests（+4）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1087 passed (1087)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.150.cmd`（`BUILD SUCCESSFUL in 6m 2s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,526,092 bytes**／`ed41efe11fa59cd0`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`ADDED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+
+## R65 狀態（1.0.149／10149；課表進度改為地圖上方浮動顯示）
 
 - **需求**：課表載入後在**地圖上方**顯示，讓用戶易於使用。
 - **問題**：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → 只在展開底部面板時才看得到。

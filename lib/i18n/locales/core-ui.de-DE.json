@@ -227,7 +227,10 @@
     "cueSlowDown": "Langsamer",
     "cueUnknown": "Nach Gefühl fahren",
     "complete": "Workout abgeschlossen!",
-    "voiceStepChange": "{{kind}}, Ziel {{target}}"
+    "voiceStepChange": "{{kind}}, Ziel {{target}}",
+    "sportCycling": "Rad-Workouts",
+    "sportRunning": "Lauf-Workouts",
+    "runningNote": "Lauf-Workouts nutzen das subjektive Belastungsempfinden (RPE 1–10); kein FTP nötig."
   },
   "map": {
     "headingUp": "Vorwärts",
