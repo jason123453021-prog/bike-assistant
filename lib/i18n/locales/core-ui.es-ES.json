@@ -229,16 +229,6 @@
     "complete": "¡Entrenamiento completado!",
     "voiceStepChange": "{{kind}}, objetivo {{target}}"
   },
-  "incident": {
-      "confirmTitle": "Posible caída detectada",
-      "confirmBody": "Se avisará a tu contacto de emergencia en {{seconds}} s. Si estás bien, pulsa «Estoy bien».",
-      "alertTitle": "Alerta de caída enviada",
-      "alertBody": "Comprueba tu estado; puedes llamar a emergencias o enviar tu ubicación por SMS.",
-      "imFine": "Estoy bien",
-      "callEmergency": "Llamar a emergencias",
-      "sendSms": "Enviar ubicación",
-      "dismiss": "Cerrar alerta"
-  },
   "map": {
     "headingUp": "Avance",
     "freeHeading": "Libre",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "Pasar a monitorización de bajo consumo tras detenerse",
     "idlePowerMonitoringHint": "La ubicación completa se reanuda automáticamente cuando se detecta movimiento.",
     "touchGuard": "Protección táctil en ruta",
-    "incidentDetection": "Detección de caídas",
-    "incidentDetectionEnabled": "Avisarme si se sospecha una caída",
-    "emergencyContact": "Teléfono de contacto de emergencia",
-    "emergencyContactHint": "Solo se guarda en este dispositivo; permite enviar la ubicación por SMS desde la alerta.",
-    "emergencyContactPlaceholder": "p. ej. 0912345678",
     "autoLockTouch": "Bloquear táctil automáticamente mientras ruedas",
     "unlockHold": "Duración de pulsación para desbloquear",
     "unlockHoldHint": "Por defecto: 400 ms. Elige una duración conocida para desbloquear.",

@@ -229,16 +229,6 @@
     "complete": "Workout abgeschlossen!",
     "voiceStepChange": "{{kind}}, Ziel {{target}}"
   },
-  "incident": {
-      "confirmTitle": "Möglicher Sturz erkannt",
-      "confirmBody": "Ihr Notfallkontakt wird in {{seconds}} s benachrichtigt. Wenn alles okay ist, tippen Sie auf „Mir geht es gut“.",
-      "alertTitle": "Sturz-Alarm gesendet",
-      "alertBody": "Prüfen Sie sich; Sie können den Notruf wählen oder den Standort per SMS senden.",
-      "imFine": "Mir geht es gut",
-      "callEmergency": "Notruf wählen",
-      "sendSms": "Standort per SMS",
-      "dismiss": "Alarm schließen"
-  },
   "map": {
     "headingUp": "Vorwärts",
     "freeHeading": "Frei",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "Nach Stillstand auf energiesparende Überwachung wechseln",
     "idlePowerMonitoringHint": "Vollständige Ortung wird bei Bewegung automatisch wieder aktiviert.",
     "touchGuard": "Touch‑Sperre während der Fahrt",
-    "incidentDetection": "Sturzerkennung",
-    "incidentDetectionEnabled": "Bei vermutetem Sturz benachrichtigen",
-    "emergencyContact": "Notfallkontakt-Telefon",
-    "emergencyContactHint": "Nur auf diesem Gerät gespeichert; ermöglicht Standort-SMS aus dem Sturz-Alarm.",
-    "emergencyContactPlaceholder": "z. B. 0912345678",
     "autoLockTouch": "Touch während der Fahrt automatisch sperren",
     "unlockHold": "Haltedauer zum Entsperren",
     "unlockHoldHint": "Standard: 400 ms. Wähle eine vertraute Haltedauer.",

@@ -46,7 +46,6 @@ import { RideInsightPanel } from "@/components/ride-insight-panel";
 import { RideDashboardPanel } from "@/components/ride-dashboard-panel";
 import { SupplyProgressPanel } from "@/components/supply-progress-panel";
 import { WorkoutProgressPanel } from "@/components/workout-progress-panel";
-import { IncidentAlertBanner } from "@/components/incident-alert-banner";
 import * as Location from "expo-location";
 import * as Battery from "expo-battery";
 import { Accelerometer } from "expo-sensors";
@@ -115,15 +114,6 @@ import {
   loadActiveWorkout,
   type ActiveWorkoutSession,
 } from "@/lib/workout-session";
-import {
-  buildIncidentMessage,
-  cancelIncident,
-  createIncidentDetectorState,
-  incidentConfirmRemainingSec,
-  updateIncidentDetector,
-  type IncidentDetectorState,
-  type IncidentPhase,
-} from "@/lib/incident-detection";
 import {
   type RecentAddressSearch,
 } from "@/lib/address-search-history";
@@ -791,15 +781,6 @@ export default function MapScreen() {
   const [activeWorkout, setActiveWorkout] =
     useState<ActiveWorkoutSession | null>(null);
 
-  // R61：摔車偵測（加速度計撞擊 ＋ 靜止判定）
-  const incidentStateRef = useRef<IncidentDetectorState>(
-    createIncidentDetectorState(),
-  );
-  const [incidentPhase, setIncidentPhase] = useState<IncidentPhase>("idle");
-  const [incidentRemainingSec, setIncidentRemainingSec] = useState<
-    number | null
-  >(null);
-
   // 崩潰恢復
   const [showRecoveryAlert, setShowRecoveryAlert] = useState(false);
   const [recoverySnapshot, setRecoverySnapshot] = useState<Partial<
@@ -981,106 +962,6 @@ export default function MapScreen() {
     };
   }, [mapRideActive, sportTrackingPolicy.autoPause.requiresStillness]);
 
-  /**
-   * R61：摔車偵測的加速度計訂閱。
-   *
-   * 與上方自動暫停的訂閱分開：自動暫停只需 500 ms 的「是否靜止」，
-   * 撞擊判定需要更高頻率（100 ms）才抓得到 < 100 ms 的撞擊尖峰。
-   * 只在騎乘中且使用者開啟摔車偵測時才建立，避免平時耗電。
-   */
-  useEffect(() => {
-    if (!mapRideActive || !settings.incidentDetectionEnabled) {
-      incidentStateRef.current = createIncidentDetectorState();
-      setIncidentPhase("idle");
-      setIncidentRemainingSec(null);
-      return;
-    }
-    let subscription: { remove: () => void } | null = null;
-    let active = true;
-    void (async () => {
-      const available = await Accelerometer.isAvailableAsync();
-      if (!active || !available) return;
-      Accelerometer.setUpdateInterval(100);
-      subscription = Accelerometer.addListener(({ x, y, z }) => {
-        const magnitudeG = Math.sqrt(x * x + y * y + z * z);
-        const speedKmh = lastValidSpeedRef.current;
-        const next = updateIncidentDetector(
-          incidentStateRef.current,
-          { magnitudeG, speedKmh },
-          Date.now(),
-        );
-        if (next === incidentStateRef.current) return;
-        incidentStateRef.current = next;
-        setIncidentPhase(next.phase);
-        setIncidentRemainingSec(
-          incidentConfirmRemainingSec(next, Date.now()),
-        );
-      });
-    })();
-    return () => {
-      active = false;
-      subscription?.remove();
-    };
-  }, [mapRideActive, settings.incidentDetectionEnabled]);
-
-  /**
-   * R61：確認視窗的每秒節拍（只在 `confirming` 階段運作）。
-   *
-   * 狀態機本身由加速度計樣本推進；這裡只負責讓倒數秒數與逾時轉換
-   * （`confirming` → `alert`）在沒有新樣本時仍能前進。
-   */
-  useEffect(() => {
-    if (incidentPhase !== "confirming") return;
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const next = updateIncidentDetector(
-        incidentStateRef.current,
-        { magnitudeG: 1, speedKmh: lastValidSpeedRef.current },
-        now,
-      );
-      incidentStateRef.current = next;
-      setIncidentPhase(next.phase);
-      setIncidentRemainingSec(incidentConfirmRemainingSec(next, now));
-    }, 1_000);
-    return () => clearInterval(timer);
-  }, [incidentPhase]);
-
-  /** R61：使用者按下「我還好」或關閉警報。 */
-  const handleIncidentCancel = useCallback(() => {
-    incidentStateRef.current = cancelIncident(incidentStateRef.current);
-    setIncidentPhase("idle");
-    setIncidentRemainingSec(null);
-  }, []);
-
-  /** R61：撥打緊急電話（GSM 通用緊急號碼 112）。 */
-  const handleIncidentCall = useCallback(() => {
-    void Linking.openURL("tel:112").catch((error: unknown) => {
-      reportRecoverableIssue("[Incident] 撥打緊急電話失敗", error);
-    });
-  }, []);
-
-  /** R61：傳送簡訊給緊急聯絡人（含時間與座標）。 */
-  const handleIncidentSendSms = useCallback(() => {
-    const phone = settings.emergencyContactPhone.trim();
-    if (!phone) return;
-    const position = lastLocationRef.current;
-    const body = buildIncidentMessage({
-      latitude: position?.coords.latitude ?? null,
-      longitude: position?.coords.longitude ?? null,
-      occurredAtMs: incidentStateRef.current.impactAtMs ?? Date.now(),
-    });
-    const url = `sms:${phone}${Platform.OS === "ios" ? "&" : "?"}body=${encodeURIComponent(body)}`;
-    void Linking.openURL(url).catch((error: unknown) => {
-      reportRecoverableIssue("[Incident] 傳送事故簡訊失敗", error);
-    });
-  }, [settings.emergencyContactPhone]);
-
-  // 進入 alert 階段時震動提醒（與語音分開，避免打斷導航播報）。
-  useEffect(() => {
-    if (incidentPhase !== "alert") return;
-    if (!settings.vibrationEnabled) return;
-    Vibration.vibrate([0, 400, 200, 400, 200, 400]);
-  }, [incidentPhase, settings.vibrationEnabled]);
   const touchGuardHintOpacity = useRef(new Animated.Value(0)).current;
   const [touchGuardHoldProgress, setTouchGuardHoldProgress] = useState(0);
   const touchGuardHoldStartedAtRef = useRef<number | null>(null);
@@ -6158,25 +6039,6 @@ export default function MapScreen() {
         onResume={handleRecoveryResume}
         onDiscard={handleRecoveryDiscard}
       />
-
-      {/* ── R61 摔車偵測警示（確認倒數／已發出警報） ── */}
-      {incidentPhase !== "idle" && (
-        <View
-          style={[
-            styles.incidentBannerWrap,
-            { top: insets.top + (showRecoveryAlert ? 96 : 8) },
-          ]}
-        >
-          <IncidentAlertBanner
-            phase={incidentPhase}
-            remainingSec={incidentRemainingSec}
-            onCancel={handleIncidentCancel}
-            onCallEmergency={handleIncidentCall}
-            onSendSms={handleIncidentSendSms}
-            hasEmergencyContact={settings.emergencyContactPhone.trim().length > 0}
-          />
-        </View>
-      )}
 
       {/* ── 全螢幕地圖（Leaflet WebView） ── */}
       <LeafletMapView

@@ -229,16 +229,6 @@
     "complete": "Treino concluído!",
     "voiceStepChange": "{{kind}}, alvo {{target}}"
   },
-  "incident": {
-      "confirmTitle": "Possível queda detectada",
-      "confirmBody": "Seu contato de emergência será avisado em {{seconds}} s. Se estiver bem, toque em \"Estou bem\".",
-      "alertTitle": "Alerta de queda enviado",
-      "alertBody": "Verifique seu estado; você pode ligar para a emergência ou enviar sua localização por SMS.",
-      "imFine": "Estou bem",
-      "callEmergency": "Ligar para emergência",
-      "sendSms": "Enviar localização",
-      "dismiss": "Fechar alerta"
-  },
   "map": {
     "headingUp": "À frente",
     "freeHeading": "Livre",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "Trocar para monitoramento de baixo consumo após parada",
     "idlePowerMonitoringHint": "A localização completa retoma automaticamente quando movimento é detectado.",
     "touchGuard": "Bloqueio de toque na pedalada",
-    "incidentDetection": "Detecção de quedas",
-    "incidentDetectionEnabled": "Avisar-me se houver suspeita de queda",
-    "emergencyContact": "Telefone do contato de emergência",
-    "emergencyContactHint": "Salvo apenas neste dispositivo; permite enviar a localização por SMS pelo alerta.",
-    "emergencyContactPlaceholder": "ex. 0912345678",
     "autoLockTouch": "Bloquear toque automaticamente durante a pedalada",
     "unlockHold": "Duração do pressionamento para desbloquear",
     "unlockHoldHint": "Padrão: 400 ms. Escolha uma duração de desbloqueio familiar.",

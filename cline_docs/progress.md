@@ -1,6 +1,34 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-09（**R63 → 1.0.147／10147 已建置交付，實機驗收待使用者；路線建立顯示地址／地標、可命名儲存路線、移除最近搜尋**）
+- 更新時間：2026-10-10（**R64 → 1.0.148／10148 已建置交付，實機驗收待使用者；移除「偵測到可能的事故」功能**）
+
+## DONE（R64：移除摔車偵測功能）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求** | 使用者要求「刪除偵測到可能的事故功能」（R61 加入的摔車偵測） |
+| 刪除檔案（4 個） | `lib/incident-detection.ts`、`components/incident-alert-banner.tsx`、`tests/incident-detection.test.ts`、`tests/incident-detection-ui.test.ts` |
+| 備份位置 | `.tmp/r64-removed-incident-detection/`（不上版控、不進 App；確認無誤後可自行刪除） |
+| 還原 `app/(tabs)/map.tsx` | 移除 `IncidentAlertBanner` import、`lib/incident-detection` 7 個 import、`incidentStateRef`／`incidentPhase`／`incidentRemainingSec` state、加速度計 **100 ms** 訂閱、`confirming` 每秒節拍、`handleIncidentCancel`／`handleIncidentCall`／`handleIncidentSendSms`、`alert` 階段震動、警示橫幅渲染 |
+| 還原 `lib/settings-context.tsx` | 移除 `incidentDetectionEnabled`／`emergencyContactPhone`（interface ＋ `DEFAULT_SETTINGS` ＋ normalize 三處） |
+| 還原 `app/(tabs)/settings.tsx` | 移除「摔車偵測」區塊（開關 ＋ 緊急聯絡人電話輸入） |
+| 還原 `components/map-styles.ts` | 移除 `incidentBannerWrap` |
+| 還原 i18n | 13 個 `lib/i18n/locales/core-ui.*.json` 移除 `incident` 區塊（8 鍵）與 `settingsDetail` 5 鍵（各檔頂層鍵 15 → 14） |
+| 移除工具 | `.tmp/r64-remove-incident-detection.cjs`（備份＋刪除）、`.tmp/r64-strip-incident-i18n.cjs`（文字精準移除 i18n，**不重新序列化整檔**；寫回前驗證 JSON 合法且頂層鍵數 −1） |
+| **保留未動** | 自動暫停的 **500 ms** 加速度計訂閱（`sportTrackingPolicy.autoPause.requiresStillness`）——獨立功能，不受影響 |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 209 passed (209)**、**Tests 1082 passed (1082)** ＝ **0 failed**（R63 為 211／1098；−2 檔／−16 tests 正是移除的 2 個測試檔） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.148 / 10148** |
+| 建置 | `.tmp/build-apk-1.0.148.cmd`：`BUILD SUCCESSFUL in 6m 3s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.148.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.148-recheck.cmd` → `BUILD SUCCESSFUL in 1m 1s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,521,000 bytes**（比 1.0.147 少 17,724 bytes，符合移除程式碼）、SHA-256[:16] `09d2d12d20c17334`、mtime `2026-10-10T03:27:19.379Z`；備份 `.tmp/app-release-1.0.148-arm.apk`（`.tmp/r64-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10148'`／`versionName='1.0.148'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.148 10148` → 先刪除舊版 `bike_assistant-1.0.147-10147-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r64-delivery-check.cjs` → 三份皆 `09d2d12d20c17334`、`DISTINCT_SHA=1`、**`REMOVED_OK=1`**（`incident.*`／`settingsDetail.incidentDetection`／`settingsDetail.emergencyContact` 全 ABSENT）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.148：①設定頁**不再有「摔車偵測」區塊** ②騎乘中**不再出現事故警示橫幅** ③其餘功能（課表、路線建立、補給、導航）行為與 1.0.147 一致 |
 
 ## DONE（R63：路線建立體驗 ＋ 移除最近搜尋）
 

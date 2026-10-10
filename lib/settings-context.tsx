@@ -258,10 +258,6 @@ export interface AppSettings {
   touchGuardUnlockHoldMs: number;
   /** 用來區分早期 1200 ms 預設與使用者後續手動選擇的自訂時間。 */
   touchGuardUnlockHoldMsSchemaVersion: number;
-  /** R61：摔車偵測（加速度計撞擊 ＋ 靜止判定）。 */
-  incidentDetectionEnabled: boolean;
-  /** R61：緊急聯絡人電話（僅存本機；空字串代表未設定）。 */
-  emergencyContactPhone: string;
   /** 解鎖後重新自動鎖定的秒數；只在騎乘進行中生效。 */
   touchGuardAutoRelockSec: number;
   /** 用來區分「自動再次上鎖」與「閒置自動置中」的舊預設（3 秒／12 秒）與使用者手動選擇。 */
@@ -379,8 +375,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   touchGuardEnabled: true,
   touchGuardUnlockHoldMs: DEFAULT_TOUCH_GUARD_UNLOCK_HOLD_MS,
   touchGuardUnlockHoldMsSchemaVersion: 2,
-  incidentDetectionEnabled: true,
-  emergencyContactPhone: "",
   touchGuardAutoRelockSec: 10,
   rideIdleSecondsSchemaVersion: 1,
   energyServingCarbohydrateG: 25,
@@ -705,12 +699,6 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           adaptiveTrainingEnabled: saved.adaptiveTrainingEnabled !== false,
           criticalPowerW: normalizeCriticalPowerW(saved.criticalPowerW),
           wPrimeJ: normalizeWPrimeJ(saved.wPrimeJ),
-          // R61：摔車偵測。舊資料沒有此欄位時預設開啟（只有明確 false 才關閉）。
-          incidentDetectionEnabled: saved.incidentDetectionEnabled !== false,
-          emergencyContactPhone:
-            typeof saved.emergencyContactPhone === "string"
-              ? saved.emergencyContactPhone.trim().slice(0, 32)
-              : "",
         };
         if (nextSettings.supplyEnergyTimeIntervalEnabled && nextSettings.supplyEnergyDistanceIntervalEnabled) {
           nextSettings.supplyEnergyDistanceIntervalEnabled = false;

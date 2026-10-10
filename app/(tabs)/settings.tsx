@@ -1677,63 +1677,6 @@ export default function SettingsScreen() {
             </View>
           )}
 
-          {/* ── R61 摔車偵測與緊急聯絡人 ── */}
-          <SectionHeader
-            title={t("settingsDetail.incidentDetection")}
-            colors={colors}
-            onToggle={() => toggleSection("incident")}
-            collapsed={collapsedSections["incident"]}
-          />
-          {!collapsedSections["incident"] && (
-            <View style={[styles.section, { borderColor: colors.border }]}>
-              <ToggleRow
-                icon="exclamationmark.triangle.fill"
-                label={t("settingsDetail.incidentDetectionEnabled")}
-                value={settings.incidentDetectionEnabled}
-                colors={colors}
-                onToggle={(enabled) =>
-                  updateSettings({ incidentDetectionEnabled: enabled })
-                }
-              />
-              <Divider colors={colors} />
-              <View style={[styles.row, { alignItems: "flex-start" }]}>
-                <IconSymbol name="phone.fill" size={18} color={colors.muted} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={[styles.rowLabel, { color: colors.foreground }]}>
-                    {t("settingsDetail.emergencyContact")}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.rowHint,
-                      { color: colors.muted, marginTop: 4 },
-                    ]}
-                  >
-                    {t("settingsDetail.emergencyContactHint")}
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.textInput,
-                      {
-                        borderColor: colors.border,
-                        color: colors.foreground,
-                        backgroundColor: colors.background,
-                        marginTop: 10,
-                        textAlign: isRtl ? "right" : "left",
-                      },
-                    ]}
-                    placeholder={t("settingsDetail.emergencyContactPlaceholder")}
-                    placeholderTextColor={colors.muted}
-                    keyboardType="phone-pad"
-                    value={settings.emergencyContactPhone}
-                    onChangeText={(text) =>
-                      updateSettings({ emergencyContactPhone: text })
-                    }
-                  />
-                </View>
-              </View>
-            </View>
-          )}
-
           {/* ── 騎乘防誤觸 ── */}
           <SectionHeader
             title={t("settingsDetail.touchGuard")}

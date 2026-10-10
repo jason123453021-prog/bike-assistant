@@ -1,8 +1,46 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-09（**R63 → 1.0.147／10147 已建置及交付，待使用者實機驗收；路線建立顯示地址／地標、可命名儲存路線、移除最近搜尋**）
+- 更新時間：2026-10-10（**R64 → 1.0.148／10148 已建置及交付，待使用者實機驗收；移除「偵測到可能的事故」功能**）
 
-## R63 最新狀態（路線建立體驗 ＋ 移除最近搜尋）
+## R64 最新狀態（移除摔車偵測功能）
+
+### 需求：刪除「偵測到可能的事故」功能
+
+R61 加入的摔車偵測已**完整移除**（UI ＋ 邏輯 ＋ 設定 ＋ i18n ＋ 測試）。
+
+**刪除檔案（4 個）**：
+- `lib/incident-detection.ts`
+- `components/incident-alert-banner.tsx`
+- `tests/incident-detection.test.ts`
+- `tests/incident-detection-ui.test.ts`
+
+**備份**：`.tmp/r64-removed-incident-detection/`（不上版控）。
+
+**還原修改**：
+- `app/(tabs)/map.tsx`：移除 `IncidentAlertBanner` import、`lib/incident-detection` 7 個 import、`incidentStateRef`／`incidentPhase`／`incidentRemainingSec` state、加速度計 **100 ms** 訂閱、`confirming` 每秒節拍、`handleIncidentCancel`／`handleIncidentCall`／`handleIncidentSendSms`、`alert` 階段震動、警示橫幅渲染。
+- `lib/settings-context.tsx`：移除 `incidentDetectionEnabled`／`emergencyContactPhone`（interface ＋ `DEFAULT_SETTINGS` ＋ normalize 三處）。
+- `app/(tabs)/settings.tsx`：移除「摔車偵測」區塊。
+- `components/map-styles.ts`：移除 `incidentBannerWrap`。
+- 13 個 `lib/i18n/locales/core-ui.*.json`：移除 `incident` 區塊（8 鍵）與 `settingsDetail` 5 鍵（頂層鍵 15 → 14）。
+
+**⚠️ 保留未動**：自動暫停的 **500 ms** 加速度計訂閱（`sportTrackingPolicy.autoPause.requiresStillness`）——那是獨立功能。
+
+**移除工具**：`.tmp/r64-remove-incident-detection.cjs`（備份＋刪除）、`.tmp/r64-strip-incident-i18n.cjs`（文字精準移除 i18n，不重新序列化整檔）。
+
+### 交付（1.0.148／10148）
+
+- 建置：`.tmp/build-apk-1.0.148.cmd` → `BUILD SUCCESSFUL in 6m 3s`／`GRADLE_EXIT=0`。
+- 凍結複核：`.tmp/build-apk-1.0.148-recheck.cmd` → `BUILD SUCCESSFUL in 1m 1s`，三關鍵任務全 `UP-TO-DATE`。
+- APK：**54,521,000 bytes**（比 1.0.147 少 17,724 bytes）、SHA-256[:16] `09d2d12d20c17334`；桌面交付 `bike_assistant-1.0.148-10148-arm-release.apk`（`COPY OK`）。
+- 交付一致性：`.tmp/r64-delivery-check.cjs` → `DISTINCT_SHA=1`、`REMOVED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- BG-4 防護：`.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 驗證：`tsc` 0 錯、`eslint` 0 errors 0 warnings、全量 Vitest **209 檔／1082 tests 全綠**（−2 檔／−16 tests 正是移除的測試檔）。
+
+### 待實機驗收（1.0.148）
+
+①設定頁**不再有「摔車偵測」區塊** ②騎乘中**不再出現事故警示橫幅** ③其餘功能（課表、路線建立、補給、導航）行為與 1.0.147 一致。
+
+## R63 狀態（1.0.147／10147）
 
 ### 需求 1：不要顯示「第 N 點」，直接顯示使用者輸入的地址或地標
 

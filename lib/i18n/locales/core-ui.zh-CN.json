@@ -229,16 +229,6 @@
     "complete": "课表完成！",
     "voiceStepChange": "{{kind}}，目标 {{target}}"
   },
-  "incident": {
-      "confirmTitle": "检测到可能的事故",
-      "confirmBody": "{{seconds}} 秒后将通知紧急联系人。若您平安，请按「我没事」。",
-      "alertTitle": "已发出事故警报",
-      "alertBody": "请确认自身状况；可拨打紧急电话或发送位置短信。",
-      "imFine": "我没事",
-      "callEmergency": "拨打紧急电话",
-      "sendSms": "发送位置短信",
-      "dismiss": "关闭警报"
-  },
   "map": {
     "headingUp": "朝前",
     "freeHeading": "自由",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "停止后切换至低功耗监测",
     "idlePowerMonitoringHint": "检测到移动后会自动恢复完整定位。",
     "touchGuard": "骑行触控保护",
-    "incidentDetection": "摔车检测",
-    "incidentDetectionEnabled": "检测到疑似摔车时提醒",
-    "emergencyContact": "紧急联系人电话",
-    "emergencyContactHint": "仅存储在本机；事故警报时可一键发送位置短信。",
-    "emergencyContactPlaceholder": "例如 0912345678",
     "autoLockTouch": "骑行时自动锁定触控",
     "unlockHold": "解锁按住时长",
     "unlockHoldHint": "默认：400 ms。请选择熟悉的解锁持续时间。",

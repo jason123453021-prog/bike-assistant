@@ -1,6 +1,15 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R63：1.0.147／10147，2026-10-09，待實機驗收）
+## 最新完成輪次（R64：1.0.148／10148，2026-10-10，待實機驗收）
+
+- **需求**：刪除「偵測到可能的事故」功能（R61 加入的摔車偵測）——已完整移除。
+- **刪除檔案（4 個）**：`lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection.test.ts`、`tests\incident-detection-ui.test.ts`；備份 `.tmp\r64-removed-incident-detection\`。
+- **還原修改**：`map.tsx`（import／state／加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／`alert` 震動／警示橫幅）；`settings-context.tsx`（2 欄位 × 3 處）；`settings.tsx`（「摔車偵測」區塊）；`map-styles.ts`（`incidentBannerWrap`）；13 個 `core-ui.*.json`（`incident` 8 鍵 ＋ `settingsDetail` 5 鍵）。
+- **保留未動**：自動暫停的 500 ms 加速度計訂閱。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1082 passed (1082)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.148.cmd`（`BUILD SUCCESSFUL in 6m 3s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,521,000 bytes**／`09d2d12d20c17334`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`REMOVED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+
+## 前次完成輪次（R63：1.0.147／10147，2026-10-09）
 
 - **需求 1（顯示地址／地標）**：`RouteWaypoint` 新增 `label`；UI 改 `waypoint.label || t("routeBuilder.waypointLabel", { index })`，不再固定顯示「第 N 點」。
 - **需求 2（命名並儲存路線）**：新增 `lib\saved-routes.ts`（本機 AsyncStorage）；`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）；同名儲存視為更新。

@@ -1,5 +1,12 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R64 契約（1.0.148）
+
+- **摔車偵測已完整移除**（R61 加入、R64 移除）：`lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection*.test.ts` 已刪除；`map.tsx` 的加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／警示橫幅已移除；`settings-context.tsx` 的 `incidentDetectionEnabled`／`emergencyContactPhone` 已移除；`settings.tsx` 的「摔車偵測」區塊已移除；`map-styles.ts` 的 `incidentBannerWrap` 已移除；13 個語系檔的 `incident` 區塊與 `settingsDetail` 5 鍵已移除。
+- **⚠️ 自動暫停的 500 ms 加速度計訂閱仍保留**（`sportTrackingPolicy.autoPause.requiresStillness`）——獨立功能，勿一併移除。
+- **移除輪的 bundle 證據**：i18n key 即使 UI 不再使用**仍會被打包**（語系檔全量 import），不可用中文文案當移除證據；要用**只存在於被移除程式碼中的字串常數**或**已從語系檔移除的 i18n key**（本輪用 `incident.confirmTitle`／`settingsDetail.incidentDetection` 等）。
+- **`node_modules\.bin\vitest.cmd` 也需要 `set "PATH=C:\nvm4w\nodejs;%PATH%"`**（否則報 `'node' 不是內部或外部命令`）。
+
 ## R63 契約（1.0.147）
 
 - **途經點名稱**：`RouteWaypoint.label: string`（`lib\route-builder.ts`）；`normalizeWaypointLabel`（trim、上限 `ROUTE_WAYPOINT_LABEL_MAX_LENGTH = 80`）。UI 顯示規則：`waypoint.label || t("routeBuilder.waypointLabel", { index })`（空字串才退回「第 N 點」）。地址搜尋以查詢字串為 `label`、「加入目前位置」以 `t("routeBuilder.currentLocationLabel")` 為 `label`。

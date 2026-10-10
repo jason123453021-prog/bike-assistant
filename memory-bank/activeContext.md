@@ -1,6 +1,15 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R63：1.0.147／10147 已建置交付，待使用者實機驗收）
+## 最新狀態（R64：1.0.148／10148 已建置交付，待使用者實機驗收）
+
+- **需求**：刪除「偵測到可能的事故」功能（R61 加入的摔車偵測）——已**完整移除**（UI ＋ 邏輯 ＋ 設定 ＋ i18n ＋ 測試）。
+- **刪除檔案（4 個）**：`lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection.test.ts`、`tests\incident-detection-ui.test.ts`；備份於 `.tmp\r64-removed-incident-detection\`。
+- **還原修改**：`app\(tabs)\map.tsx`（import／state／加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／`alert` 震動／警示橫幅）；`lib\settings-context.tsx`（`incidentDetectionEnabled`／`emergencyContactPhone` 三處）；`app\(tabs)\settings.tsx`（「摔車偵測」區塊）；`components\map-styles.ts`（`incidentBannerWrap`）；13 個 `core-ui.*.json`（`incident` 8 鍵 ＋ `settingsDetail` 5 鍵，頂層鍵 15 → 14）。
+- **⚠️ 保留未動**：自動暫停的 **500 ms** 加速度計訂閱（`sportTrackingPolicy.autoPause.requiresStillness`）——獨立功能。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1082 passed (1082)** ＝ **0 failed**（−2 檔／−16 tests 正是移除的測試檔）；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.148.cmd`（`BUILD SUCCESSFUL in 6m 3s`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,521,000 bytes**（比 1.0.147 少 17,724 bytes）／`09d2d12d20c17334`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`REMOVED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+
+## R63 狀態（1.0.147／10147；路線建立顯示地址／地標、可命名儲存路線、移除最近搜尋）
 
 - **需求 1（顯示地址／地標）**：`RouteWaypoint` 新增 `label: string`（`lib\route-builder.ts`）；`normalizeWaypointLabel`（trim、上限 80 字元）；UI 以 `waypoint.label || t("routeBuilder.waypointLabel", { index })` 顯示，**不再固定顯示「第 N 點」**。地址搜尋以查詢字串為 `label`、「加入目前位置」以「目前位置」為 `label`。
 - **需求 2（命名並儲存路線）**：新增 `lib\saved-routes.ts`（`SAVED_ROUTES_STORAGE_KEY = "@bike_saved_routes"`，**本機 AsyncStorage**）；`SavedRoute` 同時保存 `waypoints`（供編輯）與 `gpx`（供離線直接導航）；`SAVED_ROUTE_MAX_COUNT = 30`、`SAVED_ROUTE_NAME_MAX_LENGTH = 60`。`app\route-builder.tsx` 新增路線名稱輸入、「儲存路線」按鈕與「已儲存路線」清單（載入／導航／刪除）；同名儲存視為更新（`findSavedRouteByName` 忽略大小寫與前後空白）。

@@ -229,16 +229,6 @@
     "complete": "Allenamento completato!",
     "voiceStepChange": "{{kind}}, obiettivo {{target}}"
   },
-  "incident": {
-      "confirmTitle": "Possibile caduta rilevata",
-      "confirmBody": "Il contatto di emergenza sarà avvisato tra {{seconds}} s. Se stai bene, tocca «Sto bene».",
-      "alertTitle": "Allarme caduta inviato",
-      "alertBody": "Controlla le tue condizioni; puoi chiamare i soccorsi o inviare la posizione via SMS.",
-      "imFine": "Sto bene",
-      "callEmergency": "Chiama i soccorsi",
-      "sendSms": "Invia posizione",
-      "dismiss": "Chiudi allarme"
-  },
   "map": {
     "headingUp": "Avanti",
     "freeHeading": "Libero",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "Passa al monitoraggio a basso consumo dopo l'arresto",
     "idlePowerMonitoringHint": "La localizzazione completa riprende automaticamente al rilevamento del movimento.",
     "touchGuard": "Protezione touch in uscita",
-    "incidentDetection": "Rilevamento cadute",
-    "incidentDetectionEnabled": "Avvisami se si sospetta una caduta",
-    "emergencyContact": "Telefono del contatto di emergenza",
-    "emergencyContactHint": "Salvato solo su questo dispositivo; consente di inviare la posizione via SMS dall'allarme.",
-    "emergencyContactPlaceholder": "es. 0912345678",
     "autoLockTouch": "Blocca automaticamente il touch durante l'uscita",
     "unlockHold": "Durata pressione per sbloccare",
     "unlockHoldHint": "Predefinito: 400 ms. Scegli una durata di sblocco familiare.",

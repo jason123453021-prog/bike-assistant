@@ -1,6 +1,22 @@
 # 本機建置路徑與方法（build-and-release.md）
 
-## 最新建置交付（R63：1.0.147／10147，2026-10-09）
+## 最新建置交付（R64：1.0.148／10148，2026-10-10）
+
+- **本輪性質：功能移除**（使用者要求刪除「偵測到可能的事故」＝ R61 加入的摔車偵測）。
+- 移除清單：刪除 `lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection.test.ts`、`tests\incident-detection-ui.test.ts`（備份 `.tmp\r64-removed-incident-detection\`）；還原 `map.tsx`（加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／警示橫幅）、`settings-context.tsx`（2 欄位 × 3 處）、`settings.tsx`（「摔車偵測」區塊）、`map-styles.ts`（`incidentBannerWrap`）、13 個 `core-ui.*.json`（`incident` 8 鍵 ＋ `settingsDetail` 5 鍵）。
+- **保留未動**：自動暫停的 500 ms 加速度計訂閱（`sportTrackingPolicy.autoPause.requiresStillness`）。
+- `.tmp\build-apk-1.0.148.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會以 `A problem occurred starting process 'command 'node''` 在 6 秒內失敗。**`node_modules\.bin\vitest.cmd` 同樣需要這行**。
+- 建置 log `.tmp\build-1.0.148.log`：`BUILD SUCCESSFUL in 6m 3s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.148-recheck.cmd`／`.tmp\build-1.0.148-recheck.log`：`BUILD SUCCESSFUL in 1m 1s`，`:app:createBundleReleaseJsAndAssets`、`:app:packageRelease`、`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- 產物：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,521,000 bytes（比 1.0.147 少 17,724 bytes）、SHA-256[:16] `09d2d12d20c17334`、mtime `2026-10-10T03:27:19.379Z`；專案備份 `.tmp\app-release-1.0.148-arm.apk`（`.tmp\r64-promote-apk.cjs` → `PROMOTE OK`）；桌面交付 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.148-10148-arm-release.apk`。
+- 驗證：`aapt2 dump badging` → `versionCode=10148`／`versionName=1.0.148`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 交付腳本 `node scripts\copy-apk-to-worksheet.cjs 1.0.148 10148`：先刪除舊版 `bike_assistant-1.0.147-10147-arm-release.apk`，複製後 bytes／sha256 相同 → `COPY OK ✅`。
+- **必做驗證**：`.tmp\r55-pika-check.cjs` 直接解析 APK 內 ZIP 中央目錄取出 `.dex`，以 latin1 搜尋 → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 全 FOUND、`PIKA_GUARD_OK=1`。
+- 一致性：`.tmp\r64-delivery-check.cjs` → 三份皆 `09d2d12d20c17334`、`DISTINCT_SHA=1`、`REMOVED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`。
+- **本輪踩到的坑**：移除輪的 bundle 證據要用**已從語系檔移除的 i18n key**（`incident.confirmTitle` 等），不可用中文文案（i18n key 即使 UI 不再使用仍會被打包）。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
+## 前次建置交付（R63：1.0.147／10147，2026-10-09）
 
 - **本輪性質：路線建立體驗 ＋ 移除最近搜尋**（①顯示地址／地標 ②命名並儲存路線 ③移除最近搜尋）。
 - `.tmp\build-apk-1.0.147.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。

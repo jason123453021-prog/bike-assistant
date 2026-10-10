@@ -229,16 +229,6 @@
     "complete": "Training voltooid!",
     "voiceStepChange": "{{kind}}, doel {{target}}"
   },
-  "incident": {
-      "confirmTitle": "Mogelijke val gedetecteerd",
-      "confirmBody": "Je noodcontact wordt over {{seconds}} s gewaarschuwd. Als alles goed is, tik op \"Ik ben oké\".",
-      "alertTitle": "Valalarm verzonden",
-      "alertBody": "Controleer jezelf; je kunt het noodnummer bellen of je locatie per sms sturen.",
-      "imFine": "Ik ben oké",
-      "callEmergency": "Noodnummer bellen",
-      "sendSms": "Locatie sms'en",
-      "dismiss": "Alarm sluiten"
-  },
   "map": {
     "headingUp": "Vooruit",
     "freeHeading": "Vrij",
@@ -421,11 +411,6 @@
     "idlePowerMonitoring": "Overschakelen naar laag-vermogen monitoring na stoppen",
     "idlePowerMonitoringHint": "Volledige locatie hervat automatisch wanneer beweging wordt gedetecteerd.",
     "touchGuard": "Aanraakbeveiliging tijdens rit",
-    "incidentDetection": "Valdetectie",
-    "incidentDetectionEnabled": "Waarschuw mij bij vermoedelijke val",
-    "emergencyContact": "Telefoon noodcontact",
-    "emergencyContactHint": "Alleen op dit apparaat opgeslagen; laat je locatie per sms sturen vanuit het valalarm.",
-    "emergencyContactPlaceholder": "bv. 0912345678",
     "autoLockTouch": "Automatisch aanraakvergrendeling tijdens rit",
     "unlockHold": "Houdduur om te ontgrendelen",
     "unlockHoldHint": "Standaard: 400 ms. Kies een vertrouwde ontgrendelduur.",

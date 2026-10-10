@@ -31,18 +31,12 @@
 - **課表語音必須用 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**：`tests/map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音。
 - **`lib/` 內一律用相對路徑 import**（`./release-safe-log`、`./workout-builder`），**不可用 `@/`**：`vitest.config.ts` 沒有 alias 設定，只有 `import type` 會被型別抹除而不報錯。
 
-## 摔車偵測契約（R61，1.0.146）
+## 摔車偵測（R61 加入、R64 移除）
 
-- **純邏輯在 `lib/incident-detection.ts`**（狀態機 `idle → impact → confirming → alert`，零 I/O）。
-- **加速度計訂閱必須與自動暫停分開**：
-  - 自動暫停用 **500 ms**（只需「是否靜止」）。
-  - 摔車偵測用 **100 ms**（撞擊尖峰 < 100 ms，500 ms 取樣會漏掉）。
-  - 兩者都只在 `mapRideActive` 時建立；摔車偵測另需 `settings.incidentDetectionEnabled`。
-- **`confirming` 階段需要每秒節拍**：狀態機由樣本推進，但倒數與逾時轉換（`confirming → alert`）在無新樣本時仍需前進。
-- **救援動作走 `Linking`**：`tel:112`（GSM 通用緊急號碼）與 `sms:<phone>?body=...`（iOS 用 `&`）；失敗一律 `reportRecoverableIssue`。
-- **`components/incident-alert-banner.tsx` 是純呈現**：`React.memo`、**無計時器**、`accessibilityRole="alert"`；倒數秒數由父層傳入。
-- **設定欄位**：`incidentDetectionEnabled`（舊資料預設開啟，只有明確 `false` 才關閉）、`emergencyContactPhone`（僅存本機，trim 上限 32 字元）。
-- **樣式 `styles.incidentBannerWrap` 在 `components/map-styles.ts`**（`zIndex: 210`，高於崩潰恢復橫幅的 200）。
+- **R64 已完整移除**（使用者要求刪除「偵測到可能的事故」功能）。
+- 移除清單：`lib/incident-detection.ts`、`components/incident-alert-banner.tsx`、`tests/incident-detection.test.ts`、`tests/incident-detection-ui.test.ts`；`map.tsx` 的加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／警示橫幅；`settings-context.tsx` 的 `incidentDetectionEnabled`／`emergencyContactPhone`；`settings.tsx` 的「摔車偵測」區塊；`map-styles.ts` 的 `incidentBannerWrap`；13 個語系檔的 `incident` 區塊與 `settingsDetail` 5 鍵。
+- 備份位置：`.tmp/r64-removed-incident-detection/`（不上版控）。
+- ⚠️ **自動暫停的 500 ms 加速度計訂閱仍保留**（`sportTrackingPolicy.autoPause.requiresStillness`），那是獨立功能，不受本次移除影響。
 
 ## 紀錄頁版面契約（R59，1.0.146）
 
