@@ -4,8 +4,11 @@ import {
   ALL_WORKOUT_TEMPLATES,
   createStructuredWorkout,
   createWorkoutStep,
+  DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+  formatPaceSecPerKm,
   formatWorkoutDuration,
   normalizeStructuredWorkouts,
+  normalizeThresholdPaceSecPerKm,
   normalizeWorkoutSport,
   normalizeWorkoutStepDurationSec,
   normalizeWorkoutStepKind,
@@ -14,11 +17,16 @@ import {
   normalizeWorkoutTargetValue,
   normalizeWorkoutTolerance,
   resolveWorkoutStepProgress,
+  resolveWorkoutTargetPaceSecPerKm,
   resolveWorkoutTargetPowerW,
   RUNNING_WORKOUT_TEMPLATES,
+  THRESHOLD_PACE_MAX_SEC_PER_KM,
+  THRESHOLD_PACE_MIN_SEC_PER_KM,
   WORKOUT_MAX_STEPS,
   WORKOUT_MAX_STEP_SEC,
   WORKOUT_MIN_STEP_SEC,
+  WORKOUT_PACE_MAX,
+  WORKOUT_PACE_MIN,
   WORKOUT_TEMPLATES,
   WORKOUT_TOLERANCE_MAX,
   workoutTotalDurationSec,
@@ -257,18 +265,18 @@ describe("結構化課表（workout-builder）", () => {
     expect(ids).toContain("template-vo2max");
   });
 
-  it("R66：跑步課表以 RPE 為目標且不需 FTP", () => {
+  it("R66／R67：跑步課表以閾值配速倍數為目標且不需 FTP", () => {
     expect(RUNNING_WORKOUT_TEMPLATES.length).toBeGreaterThanOrEqual(5);
     for (const template of RUNNING_WORKOUT_TEMPLATES) {
       expect(template.sport).toBe("running");
       expect(template.steps.length).toBeGreaterThan(0);
       for (const step of template.steps) {
-        expect(step.targetType).toBe("rpe");
-        expect(step.targetValue).toBeGreaterThanOrEqual(1);
-        expect(step.targetValue).toBeLessThanOrEqual(10);
-        // RPE 是整數主觀強度，容差為 0。
-        expect(step.targetTolerance).toBe(0);
-        // 非功率目標 → 不換算瓦數（畫面改顯示 RPE）。
+        expect(step.targetType).toBe("pace");
+        expect(step.targetValue).toBeGreaterThanOrEqual(WORKOUT_PACE_MIN);
+        expect(step.targetValue).toBeLessThanOrEqual(WORKOUT_PACE_MAX);
+        // 配速對體感很敏感，容差為 ±3%。
+        expect(step.targetTolerance).toBe(0.03);
+        // 非功率目標 → 不換算瓦數（畫面改顯示配速）。
         expect(resolveWorkoutTargetPowerW(step, 250)).toBeNull();
       }
     }
@@ -278,6 +286,76 @@ describe("結構化課表（workout-builder）", () => {
     expect(ids).toContain("template-run-tempo");
     expect(ids).toContain("template-run-intervals");
     expect(ids).toContain("template-run-hills");
+  });
+
+  it("R67：resolveWorkoutTargetPaceSecPerKm 依閾值配速換算區間", () => {
+    const step = createWorkoutStep({
+      id: "s1",
+      kind: "interval",
+      durationSec: 600,
+      targetType: "pace",
+      targetValue: 1.0,
+      targetTolerance: 0.03,
+    });
+    expect(step).not.toBeNull();
+    // 閾值配速 300 秒（5:00/km）→ 1.0 倍 = 291–309 秒。
+    const range = resolveWorkoutTargetPaceSecPerKm(step!, 300);
+    expect(range).toEqual({ min: 291, max: 309 });
+
+    // 輕鬆跑 1.25 倍 → 較慢（秒數較大）。
+    const easy = createWorkoutStep({
+      id: "s2",
+      kind: "steady",
+      durationSec: 1_800,
+      targetType: "pace",
+      targetValue: 1.25,
+      targetTolerance: 0.03,
+    });
+    const easyRange = resolveWorkoutTargetPaceSecPerKm(easy!, 300);
+    expect(easyRange!.min).toBeGreaterThan(range!.min);
+    expect(easyRange!.max).toBeGreaterThan(range!.max);
+
+    // 非配速目標或閾值非法 → null。
+    const powerStep = createWorkoutStep({
+      id: "s3",
+      kind: "steady",
+      durationSec: 600,
+      targetType: "power",
+      targetValue: 0.7,
+    });
+    expect(resolveWorkoutTargetPaceSecPerKm(powerStep!, 300)).toBeNull();
+    expect(resolveWorkoutTargetPaceSecPerKm(step!, 0)).toBeNull();
+    expect(resolveWorkoutTargetPaceSecPerKm(step!, Number.NaN)).toBeNull();
+  });
+
+  it("R67：formatPaceSecPerKm 格式化與非法值", () => {
+    expect(formatPaceSecPerKm(300)).toBe("5:00");
+    expect(formatPaceSecPerKm(330)).toBe("5:30");
+    expect(formatPaceSecPerKm(65)).toBe("1:05");
+    expect(formatPaceSecPerKm(3_600)).toBe("60:00");
+    expect(formatPaceSecPerKm(0)).toBe("--:--");
+    expect(formatPaceSecPerKm(Number.NaN)).toBe("--:--");
+    expect(formatPaceSecPerKm(-10)).toBe("--:--");
+  });
+
+  it("R67：normalizeThresholdPaceSecPerKm 夾在 2:30–10:00", () => {
+    expect(normalizeThresholdPaceSecPerKm(300)).toBe(300);
+    expect(normalizeThresholdPaceSecPerKm(100)).toBe(THRESHOLD_PACE_MIN_SEC_PER_KM);
+    expect(normalizeThresholdPaceSecPerKm(9_999)).toBe(THRESHOLD_PACE_MAX_SEC_PER_KM);
+    expect(normalizeThresholdPaceSecPerKm(undefined)).toBe(
+      DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+    );
+    expect(normalizeThresholdPaceSecPerKm(0)).toBe(DEFAULT_THRESHOLD_PACE_SEC_PER_KM);
+    expect(normalizeThresholdPaceSecPerKm("abc")).toBe(
+      DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+    );
+  });
+
+  it("R67：normalizeWorkoutTargetValue 對 pace 夾在 0.85–1.4", () => {
+    expect(normalizeWorkoutTargetValue("pace", 1.25)).toBe(1.25);
+    expect(normalizeWorkoutTargetValue("pace", 0.5)).toBe(WORKOUT_PACE_MIN);
+    expect(normalizeWorkoutTargetValue("pace", 2)).toBe(WORKOUT_PACE_MAX);
+    expect(normalizeWorkoutTargetValue("pace", Number.NaN)).toBe(1.2);
   });
 
   it("R66：自行車課表維持功率目標，ALL 為兩組合併", () => {

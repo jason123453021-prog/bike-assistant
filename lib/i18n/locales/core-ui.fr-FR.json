@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}, cible {{target}}",
     "sportCycling": "Séances vélo",
     "sportRunning": "Séances course",
-    "runningNote": "Les séances de course utilisent l'effort ressenti (RPE 1–10) ; pas besoin de FTP."
+    "runningNote": "Calculé d'après votre allure seuil de {{pace}} /km ; modifiable dans les réglages.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "Avant",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "Basculer en suivi basse consommation après arrêt",
     "idlePowerMonitoringHint": "La localisation complète reprend automatiquement quand un mouvement est détecté.",
     "touchGuard": "Verrouillage tactile en sortie",
+    "thresholdPace": "Allure seuil",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km ; plage 2,5–10,0.",
     "autoLockTouch": "Verrouiller automatiquement le tactile pendant la sortie",
     "unlockHold": "Durée d'appui pour déverrouiller",
     "unlockHoldHint": "Par défaut : 400 ms. Choisissez une durée d'appui familière.",

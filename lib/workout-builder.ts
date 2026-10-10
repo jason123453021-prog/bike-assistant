@@ -13,8 +13,15 @@
 
 /** 步驟類型。 */
 export type WorkoutStepKind = "warmup" | "interval" | "recovery" | "cooldown" | "steady";
-/** 目標類型：功率（%FTP）或主觀強度（RPE 1–10）。 */
-export type WorkoutTargetType = "power" | "rpe";
+/**
+ * 目標類型。
+ *
+ * - `power`：%FTP（0.4–1.5），需使用者 FTP。
+ * - `rpe`：主觀強度（1–10），不需任何設定。
+ * - `pace`：**閾值配速的倍數**（0.85–1.4），需使用者閾值配速（R67）。
+ *   1.0 = 閾值配速；1.25 = 比閾值慢 25%（輕鬆跑）；0.92 = 比閾值快 8%（間歇）。
+ */
+export type WorkoutTargetType = "power" | "rpe" | "pace";
 /**
  * 課表適用的運動類型（R66）。
  *
@@ -29,7 +36,12 @@ export interface WorkoutStep {
   /** 持續時間（秒）。 */
   durationSec: number;
   targetType: WorkoutTargetType;
-  /** 目標值：power = %FTP（0.4–1.5）、rpe = 1–10。 */
+  /**
+   * 目標值：
+   * - `power` = %FTP（0.4–1.5）
+   * - `rpe` = 1–10
+   * - `pace` = 閾值配速的倍數（0.85–1.4）
+   */
   targetValue: number;
   /** 目標區間寬度（±比例，0–0.2）。 */
   targetTolerance: number;
@@ -69,6 +81,14 @@ export const WORKOUT_TARGET_MAX = 1.5;
 export const WORKOUT_TOLERANCE_MAX = 0.2;
 export const WORKOUT_RPE_MIN = 1;
 export const WORKOUT_RPE_MAX = 10;
+/** 閾值配速倍數範圍（R67）：0.85 = 比閾值快 15%、1.4 = 比閾值慢 40%。 */
+export const WORKOUT_PACE_MIN = 0.85;
+export const WORKOUT_PACE_MAX = 1.4;
+/** 閾值配速（秒/公里）允許範圍：2:30–10:00。 */
+export const THRESHOLD_PACE_MIN_SEC_PER_KM = 150;
+export const THRESHOLD_PACE_MAX_SEC_PER_KM = 600;
+/** 閾值配速預設值（秒/公里）：5:00/km。 */
+export const DEFAULT_THRESHOLD_PACE_SEC_PER_KM = 300;
 
 const STEP_KINDS: WorkoutStepKind[] = [
   "warmup",
@@ -77,7 +97,7 @@ const STEP_KINDS: WorkoutStepKind[] = [
   "cooldown",
   "steady",
 ];
-const TARGET_TYPES: WorkoutTargetType[] = ["power", "rpe"];
+const TARGET_TYPES: WorkoutTargetType[] = ["power", "rpe", "pace"];
 const WORKOUT_SPORTS: WorkoutSport[] = ["cycling", "running"];
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -110,7 +130,7 @@ export function normalizeWorkoutStepDurationSec(value: unknown): number {
   return Math.round(clamp(numeric, WORKOUT_MIN_STEP_SEC, WORKOUT_MAX_STEP_SEC));
 }
 
-/** 目標值正規化：power 夾在 0.4–1.5、rpe 夾在 1–10。 */
+/** 目標值正規化：power 夾在 0.4–1.5、rpe 夾在 1–10、pace 夾在 0.85–1.4。 */
 export function normalizeWorkoutTargetValue(
   type: WorkoutTargetType,
   value: unknown,
@@ -120,8 +140,23 @@ export function normalizeWorkoutTargetValue(
     if (!Number.isFinite(numeric)) return 5;
     return Math.round(clamp(numeric, WORKOUT_RPE_MIN, WORKOUT_RPE_MAX));
   }
+  if (type === "pace") {
+    if (!Number.isFinite(numeric)) return 1.2;
+    return Math.round(clamp(numeric, WORKOUT_PACE_MIN, WORKOUT_PACE_MAX) * 100) / 100;
+  }
   if (!Number.isFinite(numeric)) return 0.7;
   return Math.round(clamp(numeric, WORKOUT_TARGET_MIN, WORKOUT_TARGET_MAX) * 100) / 100;
+}
+
+/** 正規化閾值配速（秒/公里）；非法值回預設 5:00/km。 */
+export function normalizeThresholdPaceSecPerKm(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return DEFAULT_THRESHOLD_PACE_SEC_PER_KM;
+  }
+  return Math.round(
+    clamp(numeric, THRESHOLD_PACE_MIN_SEC_PER_KM, THRESHOLD_PACE_MAX_SEC_PER_KM),
+  );
 }
 
 /** 目標區間寬度正規化（0–0.2）。 */
@@ -243,6 +278,36 @@ export function resolveWorkoutTargetPowerW(
 }
 
 /**
+ * 依閾值配速換算步驟的目標配速區間（秒/公里）；非配速目標或閾值非法時回 `null`。
+ *
+ * 配速數值越大越慢，因此 `min` 為較快（較小秒數）、`max` 為較慢（較大秒數）。
+ */
+export function resolveWorkoutTargetPaceSecPerKm(
+  step: WorkoutStep,
+  thresholdPaceSecPerKm: number,
+): { min: number; max: number } | null {
+  if (step.targetType !== "pace") return null;
+  if (!Number.isFinite(thresholdPaceSecPerKm) || thresholdPaceSecPerKm <= 0) {
+    return null;
+  }
+  const center = step.targetValue * thresholdPaceSecPerKm;
+  const tolerance = step.targetTolerance;
+  return {
+    min: Math.max(1, Math.round(center * (1 - tolerance))),
+    max: Math.round(center * (1 + tolerance)),
+  };
+}
+
+/** 秒/公里 → `"5:30"`（分:秒）；非法值回 `"--:--"`。 */
+export function formatPaceSecPerKm(secPerKm: number): string {
+  if (!Number.isFinite(secPerKm) || secPerKm <= 0) return "--:--";
+  const total = Math.round(secPerKm);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+/**
  * 依整體經過秒數解析目前步驟與進度。
  *
  * `elapsedSec` 超過課表總時長時，回傳最後一步且 `isComplete = true`。
@@ -336,8 +401,10 @@ function templateStep(
     durationSec,
     targetType,
     targetValue,
-    // RPE 是整數主觀強度，±比例沒有意義，因此容差為 0。
-    targetTolerance: targetType === "rpe" ? 0 : 0.05,
+    // RPE 是整數主觀強度，±比例沒有意義，因此容差為 0；
+    // 配速對體感很敏感，用較窄的 ±3%；功率用 ±5%。
+    targetTolerance:
+      targetType === "rpe" ? 0 : targetType === "pace" ? 0.03 : 0.05,
   };
 }
 
@@ -414,11 +481,11 @@ export const WORKOUT_TEMPLATES: StructuredWorkout[] = [
 ];
 
 /**
- * 內建跑步課表範本（R66）。
+ * 內建跑步課表範本（R66 建立、R67 改用配速目標）。
  *
- * 目標值為 **RPE（自覺強度 1–10）**：多數跑者沒有功率計，且跑步功率的普及度仍低，
- * 因此跑步課表一律以 RPE 為目標（`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，
- * 畫面會顯示「RPE n」與「依體感調整」提示）。
+ * 目標值為 **閾值配速的倍數**（`targetType: "pace"`）：
+ * 1.0 = 閾值配速、1.25 = 比閾值慢 25%（輕鬆跑）、0.92 = 比閾值快 8%（間歇）。
+ * 實際配速由 `resolveWorkoutTargetPaceSecPerKm` 依使用者閾值配速換算。
  *
  * 這些是**本機範本**，不是任何第三方課表資料庫的複製品。
  */
@@ -428,14 +495,14 @@ export const RUNNING_WORKOUT_TEMPLATES: StructuredWorkout[] = [
     name: "Easy Run",
     sport: "running",
     createdAtMs: 0,
-    steps: [templateStep("run-easy-1", "steady", 30 * 60, 3, "rpe")],
+    steps: [templateStep("run-easy-1", "steady", 30 * 60, 1.25, "pace")],
   },
   {
     id: "template-run-long",
     name: "Long Run",
     sport: "running",
     createdAtMs: 0,
-    steps: [templateStep("run-long-1", "steady", 90 * 60, 4, "rpe")],
+    steps: [templateStep("run-long-1", "steady", 90 * 60, 1.2, "pace")],
   },
   {
     id: "template-run-tempo",
@@ -443,9 +510,9 @@ export const RUNNING_WORKOUT_TEMPLATES: StructuredWorkout[] = [
     sport: "running",
     createdAtMs: 0,
     steps: [
-      templateStep("run-tempo-warmup", "warmup", 10 * 60, 3, "rpe"),
-      templateStep("run-tempo-1", "interval", 20 * 60, 6, "rpe"),
-      templateStep("run-tempo-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+      templateStep("run-tempo-warmup", "warmup", 10 * 60, 1.25, "pace"),
+      templateStep("run-tempo-1", "interval", 20 * 60, 1.02, "pace"),
+      templateStep("run-tempo-cooldown", "cooldown", 10 * 60, 1.3, "pace"),
     ],
   },
   {
@@ -454,17 +521,17 @@ export const RUNNING_WORKOUT_TEMPLATES: StructuredWorkout[] = [
     sport: "running",
     createdAtMs: 0,
     steps: [
-      templateStep("run-int-warmup", "warmup", 15 * 60, 3, "rpe"),
-      templateStep("run-int-1", "interval", 3 * 60, 8, "rpe"),
-      templateStep("run-int-r1", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-int-2", "interval", 3 * 60, 8, "rpe"),
-      templateStep("run-int-r2", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-int-3", "interval", 3 * 60, 8, "rpe"),
-      templateStep("run-int-r3", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-int-4", "interval", 3 * 60, 8, "rpe"),
-      templateStep("run-int-r4", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-int-5", "interval", 3 * 60, 8, "rpe"),
-      templateStep("run-int-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+      templateStep("run-int-warmup", "warmup", 15 * 60, 1.25, "pace"),
+      templateStep("run-int-1", "interval", 3 * 60, 0.92, "pace"),
+      templateStep("run-int-r1", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-int-2", "interval", 3 * 60, 0.92, "pace"),
+      templateStep("run-int-r2", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-int-3", "interval", 3 * 60, 0.92, "pace"),
+      templateStep("run-int-r3", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-int-4", "interval", 3 * 60, 0.92, "pace"),
+      templateStep("run-int-r4", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-int-5", "interval", 3 * 60, 0.92, "pace"),
+      templateStep("run-int-cooldown", "cooldown", 10 * 60, 1.3, "pace"),
     ],
   },
   {
@@ -473,19 +540,19 @@ export const RUNNING_WORKOUT_TEMPLATES: StructuredWorkout[] = [
     sport: "running",
     createdAtMs: 0,
     steps: [
-      templateStep("run-hill-warmup", "warmup", 15 * 60, 3, "rpe"),
-      templateStep("run-hill-1", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-r1", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-hill-2", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-r2", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-hill-3", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-r3", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-hill-4", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-r4", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-hill-5", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-r5", "recovery", 2 * 60, 2, "rpe"),
-      templateStep("run-hill-6", "interval", 2 * 60, 8, "rpe"),
-      templateStep("run-hill-cooldown", "cooldown", 10 * 60, 2, "rpe"),
+      templateStep("run-hill-warmup", "warmup", 15 * 60, 1.25, "pace"),
+      templateStep("run-hill-1", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-r1", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-hill-2", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-r2", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-hill-3", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-r3", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-hill-4", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-r4", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-hill-5", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-r5", "recovery", 2 * 60, 1.35, "pace"),
+      templateStep("run-hill-6", "interval", 2 * 60, 0.95, "pace"),
+      templateStep("run-hill-cooldown", "cooldown", 10 * 60, 1.3, "pace"),
     ],
   },
 ];

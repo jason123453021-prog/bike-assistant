@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}, alvo {{target}}",
     "sportCycling": "Treinos de bike",
     "sportRunning": "Treinos de corrida",
-    "runningNote": "Os treinos de corrida usam esforço percebido (RPE 1–10); não precisa de FTP."
+    "runningNote": "Calculado com seu ritmo limiar de {{pace}} /km; ajustável nas Configurações.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "À frente",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "Trocar para monitoramento de baixo consumo após parada",
     "idlePowerMonitoringHint": "A localização completa retoma automaticamente quando movimento é detectado.",
     "touchGuard": "Bloqueio de toque na pedalada",
+    "thresholdPace": "Ritmo limiar",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km; faixa 2,5–10,0.",
     "autoLockTouch": "Bloquear toque automaticamente durante a pedalada",
     "unlockHold": "Duração do pressionamento para desbloquear",
     "unlockHoldHint": "Padrão: 400 ms. Escolha uma duração de desbloqueio familiar.",

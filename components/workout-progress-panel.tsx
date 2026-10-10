@@ -15,9 +15,11 @@ import { useColors } from "@/hooks/use-colors";
 import { speakWorkoutStep } from "@/lib/feedback-service";
 import { useRideLiveReadings } from "@/lib/ride-context";
 import {
+  formatPaceSecPerKm,
   formatWorkoutDuration,
   resolveWorkoutPowerCue,
   resolveWorkoutStepProgress,
+  resolveWorkoutTargetPaceSecPerKm,
   type StructuredWorkout,
   type WorkoutStepKind,
 } from "@/lib/workout-builder";
@@ -42,6 +44,8 @@ export interface WorkoutProgressPanelProps {
   workout: StructuredWorkout;
   /** 使用者 FTP（W），用於換算目標功率。 */
   ftpW: number;
+  /** 使用者閾值配速（秒/公里，R67），用於換算目標配速。 */
+  thresholdPaceSecPerKm: number;
   /** 語音提示開關（`settings.ttsEnabled`）。 */
   ttsEnabled: boolean;
 }
@@ -49,6 +53,7 @@ export interface WorkoutProgressPanelProps {
 function WorkoutProgressPanelInner({
   workout,
   ftpW,
+  thresholdPaceSecPerKm,
   ttsEnabled,
 }: WorkoutProgressPanelProps) {
   const colors = useColors();
@@ -65,6 +70,12 @@ function WorkoutProgressPanelInner({
   const targetMin = progress?.targetPowerW?.min;
   const targetMax = progress?.targetPowerW?.max;
   const targetValue = progress?.step.targetValue;
+  // R67：配速目標（跑步課表）。
+  const paceRange = progress
+    ? resolveWorkoutTargetPaceSecPerKm(progress.step, thresholdPaceSecPerKm)
+    : null;
+  const paceMin = paceRange?.min;
+  const paceMax = paceRange?.max;
 
   useEffect(() => {
     if (stepIndex < 0 || !stepKind) return;
@@ -74,12 +85,24 @@ function WorkoutProgressPanelInner({
     const target =
       targetMin !== undefined && targetMax !== undefined
         ? `${targetMin}–${targetMax} W`
-        : t("workouts.targetRpe", { value: targetValue ?? 0 });
+        : paceMin !== undefined && paceMax !== undefined
+          ? `${formatPaceSecPerKm(paceMin)}–${formatPaceSecPerKm(paceMax)} /km`
+          : t("workouts.targetRpe", { value: targetValue ?? 0 });
     void speakWorkoutStep(
       t("workouts.voiceStepChange", { kind: kindLabel, target }),
       ttsEnabled,
     );
-  }, [stepIndex, stepKind, targetMin, targetMax, targetValue, t, ttsEnabled]);
+  }, [
+    stepIndex,
+    stepKind,
+    targetMin,
+    targetMax,
+    paceMin,
+    paceMax,
+    targetValue,
+    t,
+    ttsEnabled,
+  ]);
 
   if (!progress) return null;
 
@@ -131,7 +154,9 @@ function WorkoutProgressPanelInner({
           <Text style={[styles.metricValue, { color: colors.primary }]}>
             {progress.targetPowerW
               ? `${progress.targetPowerW.min}–${progress.targetPowerW.max} W`
-              : t("workouts.targetRpe", { value: progress.step.targetValue })}
+              : paceRange
+                ? `${formatPaceSecPerKm(paceRange.min)}–${formatPaceSecPerKm(paceRange.max)} /km`
+                : t("workouts.targetRpe", { value: progress.step.targetValue })}
           </Text>
         </View>
       </View>

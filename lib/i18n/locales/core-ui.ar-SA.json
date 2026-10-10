@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}، الهدف {{target}}",
     "sportCycling": "تمارين الدراجة",
     "sportRunning": "تمارين الجري",
-    "runningNote": "تمارين الجري تعتمد على الجهد المُدرَك (RPE 1–10)؛ لا حاجة إلى FTP."
+    "runningNote": "محسوب على أساس وتيرة العتبة {{pace}} /كم؛ يمكن تغييرها في الإعدادات.",
+    "targetPace": "{{min}}–{{max}} /كم"
   },
   "map": {
     "headingUp": "للأمام",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "التحول لمراقبة منخفضة الطاقة بعد التوقف",
     "idlePowerMonitoringHint": "يستأنف الموقع الكامل تلقائيًا عند اكتشاف حركة.",
     "touchGuard": "قفل اللمس أثناء الركوب",
+    "thresholdPace": "وتيرة العتبة",
+    "minutesPerKm": "دقيقة/كم",
+    "thresholdPaceHint": "= {{pace}} /كم؛ النطاق 2.5–10.0.",
     "autoLockTouch": "قفل اللمس تلقائيًا أثناء الركوب",
     "unlockHold": "مدة الضغط للإلغاء",
     "unlockHoldHint": "الافتراضي: 400 ms. اختر مدة إلغاء معتادة.",

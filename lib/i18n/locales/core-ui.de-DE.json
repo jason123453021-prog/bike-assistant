@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}, Ziel {{target}}",
     "sportCycling": "Rad-Workouts",
     "sportRunning": "Lauf-Workouts",
-    "runningNote": "Lauf-Workouts nutzen das subjektive Belastungsempfinden (RPE 1–10); kein FTP nötig."
+    "runningNote": "Basiert auf deinem Schwellentempo von {{pace}} /km; in den Einstellungen änderbar.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "Vorwärts",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "Nach Stillstand auf energiesparende Überwachung wechseln",
     "idlePowerMonitoringHint": "Vollständige Ortung wird bei Bewegung automatisch wieder aktiviert.",
     "touchGuard": "Touch‑Sperre während der Fahrt",
+    "thresholdPace": "Schwellentempo",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km; Bereich 2,5–10,0.",
     "autoLockTouch": "Touch während der Fahrt automatisch sperren",
     "unlockHold": "Haltedauer zum Entsperren",
     "unlockHoldHint": "Standard: 400 ms. Wähle eine vertraute Haltedauer.",

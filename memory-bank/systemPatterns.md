@@ -1,12 +1,25 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R67 契約（1.0.151）
+
+- **三種目標類型**（`WorkoutTargetType`）：
+  | 類型 | `targetValue` 語意 | 範圍 | 容差 | 需要設定 |
+  | --- | --- | --- | --- | --- |
+  | `power` | %FTP | 0.4–1.5 | ±5% | FTP |
+  | `rpe` | 自覺強度 | 1–10 | 0 | 無 |
+  | `pace` | **閾值配速倍數** | 0.85–1.4 | ±3% | 閾值配速 |
+- **配速倍數方向**：1.0 = 閾值配速；**1.25 = 比閾值慢 25%**（輕鬆跑）；**0.92 = 比閾值快 8%**（間歇）。數字越大越慢。
+- `resolveWorkoutTargetPaceSecPerKm(step, thresholdPaceSecPerKm)` → `{ min, max }`（秒/公里；`min` 較快、`max` 較慢）；非配速目標或閾值非法回 `null`。
+- `formatPaceSecPerKm(secPerKm)` → `"5:30"`；非法值回 `"--:--"`。
+- `normalizeThresholdPaceSecPerKm` 夾在 150（2:30）–600（10:00）；預設 300（5:00）。
+- **設定欄位**：`settings.thresholdPaceSecPerKm`；設定頁以「**分/公里**」輸入（`openEdit` 的 `thresholdPaceSecPerKm` 分支會 `× 60` 換算為秒並夾制）。
+- **配速／RPE 目標沒有即時提示**（`targetPowerW` 為 `null` → `unknown` → 顯示「依體感調整」）。
+
 ## R66 契約（1.0.150）
 
 - **課表分自行車與跑步兩組**（`lib\workout-builder.ts`）：
   - `StructuredWorkout.sport: WorkoutSport`（`"cycling" | "running"`）；`normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**）。
-  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "rpe"`）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
-  - **跑步課表一律用 RPE（自覺強度 1–10）**：多數跑者沒有功率計。`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，畫面改顯示「RPE n」與「依體感調整」。
-  - **RPE 步驟的 `targetTolerance` 為 0**（整數主觀強度，±比例沒有意義）。
+  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "pace"`，R67 起）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
   - `app\workouts.tsx` 以 `WORKOUT_TEMPLATES.map(renderTemplate)` ＋ `RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)` 分組顯示（`renderTemplate` 為 `useCallback`）。
 
 ## R65 契約（1.0.149）

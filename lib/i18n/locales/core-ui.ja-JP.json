@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}、目標 {{target}}",
     "sportCycling": "バイクのワークアウト",
     "sportRunning": "ランニングのワークアウト",
-    "runningNote": "ランニングは自覚的強度（RPE 1–10）を目標とし、FTP は不要です。"
+    "runningNote": "閾値ペース {{pace}} /km で換算します。設定で変更できます。",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "進行方向",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "停止後に低電力モニタへ切替",
     "idlePowerMonitoringHint": "動きを検知するとフル位置情報が自動で復帰します。",
     "touchGuard": "ライド時のタッチガード",
+    "thresholdPace": "閾値ペース",
+    "minutesPerKm": "分/km",
+    "thresholdPaceHint": "= {{pace}} /km；範囲 2.5–10.0。",
     "autoLockTouch": "ライド中に自動でタッチをロック",
     "unlockHold": "解除のホールド時間",
     "unlockHoldHint": "既定: 400 ms。慣れた解除時間を選んでください。",

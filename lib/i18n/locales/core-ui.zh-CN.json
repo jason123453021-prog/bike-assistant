@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}，目标 {{target}}",
     "sportCycling": "自行车课表",
     "sportRunning": "跑步课表",
-    "runningNote": "跑步课表以自觉强度（RPE 1–10）为目标，不需 FTP。"
+    "runningNote": "依阈值配速 {{pace}} /km 换算；可在设置调整。",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "朝前",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "停止后切换至低功耗监测",
     "idlePowerMonitoringHint": "检测到移动后会自动恢复完整定位。",
     "touchGuard": "骑行触控保护",
+    "thresholdPace": "阈值配速",
+    "minutesPerKm": "分/km",
+    "thresholdPaceHint": "= {{pace}} /km；范围 2.5–10.0。",
     "autoLockTouch": "骑行时自动锁定触控",
     "unlockHold": "解锁按住时长",
     "unlockHoldHint": "默认：400 ms。请选择熟悉的解锁持续时间。",

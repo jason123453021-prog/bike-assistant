@@ -45,6 +45,7 @@ import {
 import { RidePermissionReadiness } from "@/components/ride-permission-readiness";
 import { TOUCH_GUARD_UNLOCK_HOLD_PRESETS } from "@/lib/live-ride-readings";
 import { resolveCarbohydrateHourlyLimit } from "@/lib/smart-supply-plan";
+import { formatPaceSecPerKm } from "@/lib/workout-builder";
 import { useTranslation } from "react-i18next";
 import { LANGUAGE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@/lib/i18n/i18n";
 import { useLanguage } from "@/lib/i18n/language-provider";
@@ -630,7 +631,10 @@ export default function SettingsScreen() {
             ? Math.min(90, Math.max(20, Math.round(num)))
             : editModal.key === "bikeWeight"
               ? Math.min(35, Math.max(3, Math.round(num * 10) / 10))
-              : num;
+              : editModal.key === "thresholdPaceSecPerKm"
+                ? // R67：輸入單位為「分/公里」，換算為秒並夾在 2:30–10:00。
+                  Math.min(600, Math.max(150, Math.round(num * 60)))
+                : num;
     await updateSettings({ [editModal.key]: boundedNum });
     setEditModal({ ...editModal, visible: false });
   };
@@ -808,6 +812,26 @@ export default function SettingsScreen() {
                     t("settingsDetail.height"),
                     settings.height,
                     "cm",
+                  )
+                }
+              />
+              <Divider colors={colors} />
+              {/* R67：跑步課表的配速目標依此換算 */}
+              <NumberRow
+                icon="figure.run"
+                label={t("settingsDetail.thresholdPace")}
+                value={Math.round((settings.thresholdPaceSecPerKm / 60) * 10) / 10}
+                unit={t("settingsDetail.minutesPerKm")}
+                colors={colors}
+                hint={t("settingsDetail.thresholdPaceHint", {
+                  pace: formatPaceSecPerKm(settings.thresholdPaceSecPerKm),
+                })}
+                onPress={() =>
+                  openEdit(
+                    "thresholdPaceSecPerKm",
+                    t("settingsDetail.thresholdPace"),
+                    Math.round((settings.thresholdPaceSecPerKm / 60) * 10) / 10,
+                    t("settingsDetail.minutesPerKm"),
                   )
                 }
               />

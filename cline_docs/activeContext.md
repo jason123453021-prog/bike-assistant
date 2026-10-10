@@ -1,8 +1,60 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-10（**R66 → 1.0.150／10150 已建置及交付，待使用者實機驗收；加入跑步課表清單**）
+- 更新時間：2026-10-10（**R67 → 1.0.151／10151 已建置及交付，待使用者實機驗收；跑步課表改用配速目標（min/km）＋閾值配速設定**）
 
-## R66 最新狀態（加入跑步課表清單）
+## R67 最新狀態（跑步課表改用配速目標（min/km）＋閾值配速設定）
+
+### 需求：配速目標（min/km）＋閾值配速設定
+
+**設計決策**：`targetValue` 為 **閾值配速的倍數**——1.0 = 閾值配速、1.25 = 比閾值慢 25%（輕鬆跑）、0.92 = 比閾值快 8%（間歇）。**數字越大越慢**（與功率相反，但符合跑者直覺）。
+
+**型別**（`lib/workout-builder.ts`）：
+- `WorkoutTargetType` 新增 `"pace"`（`"power" | "rpe" | "pace"`）。
+- `TARGET_TYPES` 加入 `"pace"`。
+
+**常數**：
+| 常數 | 值 | 說明 |
+| --- | --- | --- |
+| `WORKOUT_PACE_MIN` | 0.85 | 比閾值快 15% |
+| `WORKOUT_PACE_MAX` | 1.4 | 比閾值慢 40% |
+| `THRESHOLD_PACE_MIN_SEC_PER_KM` | 150 | 2:30/km |
+| `THRESHOLD_PACE_MAX_SEC_PER_KM` | 600 | 10:00/km |
+| `DEFAULT_THRESHOLD_PACE_SEC_PER_KM` | 300 | 5:00/km |
+
+**新增函式**：
+- `resolveWorkoutTargetPaceSecPerKm(step, thresholdPaceSecPerKm)` → `{ min, max }`（秒/公里；`min` 較快、`max` 較慢）；非配速目標或閾值非法回 `null`。
+- `formatPaceSecPerKm(secPerKm)` → `"5:30"`；非法值回 `"--:--"`。
+- `normalizeThresholdPaceSecPerKm(value)` → 夾 150–600；非法回 300。
+- `normalizeWorkoutTargetValue` 新增 `pace` 分支（夾 0.85–1.4，非法回 1.2）。
+
+**跑步課表（5 個，全部改用 `targetType: "pace"`）**：
+| 課表 | 內容（倍數） |
+| --- | --- |
+| **Easy Run** | 30 分 × 1.25 |
+| **Long Run** | 90 分 × 1.2 |
+| **Tempo Run** | 暖身 10 分 × 1.25 → 20 分 × 1.02 → 緩和 10 分 × 1.3 |
+| **Intervals** | 暖身 15 分 × 1.25 → 5×(3 分 × 0.92 + 2 分 × 1.35) → 緩和 10 分 × 1.3 |
+| **Hill Repeats** | 暖身 15 分 × 1.25 → 6×(2 分 × 0.95 + 2 分 × 1.35) → 緩和 10 分 × 1.3 |
+
+**容差**：`templateStep` 對 `pace` 設 `targetTolerance: 0.03`（±3%）；`rpe` 維持 0、`power` 維持 0.05。
+
+**設定**（`lib/settings-context.tsx`）：新增 `thresholdPaceSecPerKm: number`（interface ＋ `DEFAULT_SETTINGS` ＋ normalize ＋ `updateSettings` 四處）。
+
+**設定頁**（`app/(tabs)/settings.tsx`）：新增「閾值配速」列（`NumberRow`，以**分/公里**輸入，hint 顯示「= 5:00 /km；範圍 2.5–10.0」）；`saveEdit` 新增 `thresholdPaceSecPerKm` 分支（`× 60` 換算為秒並夾 150–600）。
+
+**課表頁**（`app/workouts.tsx`）：步驟目標改三段判斷（功率 → 配速 → RPE）；跑步組提示改「依閾值配速 {{pace}} /km 換算；可在設定調整。」
+
+**進度面板**（`components/workout-progress-panel.tsx`）：新增 `thresholdPaceSecPerKm` prop；目標顯示與語音播報皆支援配速（`5:00–5:18 /km`）。
+
+**i18n**：13 個 `core-ui.*.json` 改寫 `workouts.runningNote` 值（帶 `{{pace}}`）＋新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`。
+
+**驗證**：`tsc --noEmit` 0 錯；`eslint .` 0 errors 0 warnings；全量 Vitest **209 檔／1091 tests 全通過**；`expo export --platform web` → `Exported: dist`。
+
+**交付**：1.0.151／10151，APK 54,533,176 bytes、SHA-256[:16] `668d5282ae8a2f0f`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
+
+**待實機驗收**：①設定 → 個人資料 → 「閾值配速」顯示 5 分/km ②改為 4.5 → 顯示「= 4:30 /km」③「結構化課表」→ 跑步組提示「依閾值配速 4:30 /km 換算」④Easy Run 步驟顯示「5:38–5:58 /km」⑤按「開始此課表」→ 地圖上方浮動卡片目標顯示配速區間 ⑥自行車課表仍顯示瓦數。
+
+## R66 狀態（加入跑步課表清單）
 
 ### 需求：加入跑步課表清單
 

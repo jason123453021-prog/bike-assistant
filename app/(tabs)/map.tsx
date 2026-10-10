@@ -6090,6 +6090,7 @@ export default function MapScreen() {
           <WorkoutProgressPanel
             workout={activeWorkout.workout}
             ftpW={settings.ftp}
+            thresholdPaceSecPerKm={settings.thresholdPaceSecPerKm}
             ttsEnabled={settings.ttsEnabled}
           />
         </View>

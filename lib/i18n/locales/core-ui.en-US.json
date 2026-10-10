@@ -231,7 +231,8 @@
     "voiceStepChange": "{{kind}}, target {{target}}",
     "sportCycling": "Cycling workouts",
     "sportRunning": "Running workouts",
-    "runningNote": "Running workouts use perceived effort (RPE 1–10); no FTP needed."
+    "runningNote": "Based on your threshold pace of {{pace}} /km; change it in Settings.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "Forward",
@@ -354,6 +355,9 @@
     "idlePowerMonitoring": "Switch to low-power monitoring after stopping",
     "idlePowerMonitoringHint": "Full location resumes automatically when movement is detected.",
     "touchGuard": "Ride touch guard",
+    "thresholdPace": "Threshold pace",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km; range 2.5–10.0.",
     "autoLockTouch": "Automatically lock touch while riding",
     "unlockHold": "Hold duration to unlock",
     "unlockHoldHint": "Default: 400 ms. Choose a familiar unlock duration.",

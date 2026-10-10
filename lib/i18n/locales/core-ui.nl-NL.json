@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}, doel {{target}}",
     "sportCycling": "Fietsworkouts",
     "sportRunning": "Loopworkouts",
-    "runningNote": "Loopworkouts gebruiken ervaren inspanning (RPE 1–10); geen FTP nodig."
+    "runningNote": "Berekend met je drempeltempo van {{pace}} /km; aanpasbaar in Instellingen.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "Vooruit",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "Overschakelen naar laag-vermogen monitoring na stoppen",
     "idlePowerMonitoringHint": "Volledige locatie hervat automatisch wanneer beweging wordt gedetecteerd.",
     "touchGuard": "Aanraakbeveiliging tijdens rit",
+    "thresholdPace": "Drempeltempo",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km; bereik 2,5–10,0.",
     "autoLockTouch": "Automatisch aanraakvergrendeling tijdens rit",
     "unlockHold": "Houdduur om te ontgrendelen",
     "unlockHoldHint": "Standaard: 400 ms. Kies een vertrouwde ontgrendelduur.",

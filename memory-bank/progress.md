@@ -1,6 +1,21 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R66：1.0.150／10150，2026-10-10，待實機驗收）
+## 最新完成輪次（R67：1.0.151／10151，2026-10-10，待實機驗收）
+
+- **需求**：配速目標（min/km）＋閾值配速設定。
+- **設計決策**：`targetValue` 為 **閾值配速的倍數**（1.0 = 閾值配速、1.25 = 比閾值慢 25%、0.92 = 比閾值快 8%）。**數字越大越慢**。
+- **型別**：`WorkoutTargetType` 新增 `"pace"`；`TARGET_TYPES` 加入 `"pace"`。
+- **常數**：`WORKOUT_PACE_MIN = 0.85`／`WORKOUT_PACE_MAX = 1.4`；`THRESHOLD_PACE_MIN_SEC_PER_KM = 150`／`THRESHOLD_PACE_MAX_SEC_PER_KM = 600`／`DEFAULT_THRESHOLD_PACE_SEC_PER_KM = 300`。
+- **新增函式**：`resolveWorkoutTargetPaceSecPerKm`／`formatPaceSecPerKm`／`normalizeThresholdPaceSecPerKm`；`normalizeWorkoutTargetValue` 新增 pace 分支。
+- **跑步課表**：`RUNNING_WORKOUT_TEMPLATES` 5 個全部改用 `targetType: "pace"`；`templateStep` 對 pace 設 `targetTolerance: 0.03`。
+- **設定**：`lib\settings-context.tsx` 新增 `thresholdPaceSecPerKm: number`（四處）；設定頁新增「閾值配速」列（以分/公里輸入）。
+- **UI**：`app\workouts.tsx` 步驟目標三段判斷（功率 → 配速 → RPE）；`components\workout-progress-panel.tsx` 新增 `thresholdPaceSecPerKm` prop。
+- **i18n**：13 個 `core-ui.*.json` 改寫 `workouts.runningNote` 值 ＋ 新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`。
+- **測試**：`tests\workout-builder.test.ts` 23 tests（+4）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1091 passed (1091)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **交付**：1.0.151／10151，APK 54,533,176 bytes、SHA-256[:16] `668d5282ae8a2f0f`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
+
+## R66 完成輪次（1.0.150／10150，2026-10-10，待實機驗收）
 
 - **需求**：加入跑步課表清單。
 - **設計決策**：跑步課表一律用 **RPE（自覺強度 1–10）** 為目標（多數跑者沒有功率計）。

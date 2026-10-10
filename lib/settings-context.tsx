@@ -18,6 +18,10 @@ import {
   DEFAULT_TOUCH_GUARD_UNLOCK_HOLD_MS,
   TOUCH_GUARD_UNLOCK_HOLD_PRESETS,
 } from "./live-ride-readings";
+import {
+  DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+  normalizeThresholdPaceSecPerKm,
+} from "./workout-builder";
 import { DEFAULT_ROAD_BIKE_MASS_KG } from "./power-calc";
 import type { SportType } from "./sport-metrics";
 import { isLanguagePreference, type LanguagePreference } from "./i18n/types";
@@ -285,6 +289,11 @@ export interface AppSettings {
   criticalPowerW?: number;
   /** 無氧工作容量（J）；未設定時由 FTP 估算（`estimateWPrimeJ`）。 */
   wPrimeJ?: number;
+  /**
+   * 閾值配速（秒/公里，R67）；跑步課表的配速目標依此換算。
+   * 預設 300（5:00/km），範圍 150–600（2:30–10:00/km）。
+   */
+  thresholdPaceSecPerKm: number;
   /** 即時體力洞察（W′bal）開關。 */
   staminaEnabled: boolean;
   /** 功率指導（建議目標功率）開關。 */
@@ -392,6 +401,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   powerGuideEnabled: true,
   climbProEnabled: true,
   adaptiveTrainingEnabled: true,
+  // R67：跑步課表的配速目標依此換算（預設 5:00/km）。
+  thresholdPaceSecPerKm: DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
 };
 
 function createDefaultSettings(): AppSettings {
@@ -699,6 +710,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           adaptiveTrainingEnabled: saved.adaptiveTrainingEnabled !== false,
           criticalPowerW: normalizeCriticalPowerW(saved.criticalPowerW),
           wPrimeJ: normalizeWPrimeJ(saved.wPrimeJ),
+          // R67：閾值配速（舊資料沒有此欄位時用預設 5:00/km）。
+          thresholdPaceSecPerKm: normalizeThresholdPaceSecPerKm(
+            saved.thresholdPaceSecPerKm,
+          ),
         };
         if (nextSettings.supplyEnergyTimeIntervalEnabled && nextSettings.supplyEnergyDistanceIntervalEnabled) {
           nextSettings.supplyEnergyDistanceIntervalEnabled = false;
@@ -738,6 +753,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         partial.wPrimeJ !== undefined
           ? normalizeWPrimeJ(partial.wPrimeJ)
           : current.wPrimeJ,
+      thresholdPaceSecPerKm:
+        partial.thresholdPaceSecPerKm !== undefined
+          ? normalizeThresholdPaceSecPerKm(partial.thresholdPaceSecPerKm)
+          : current.thresholdPaceSecPerKm,
       // R1：自動計圈已停用，不接受任何啟用請求。
       lapEnabled: false,
       // R2／R5／R6：已移除介面的功能同樣不接受任何啟用請求。

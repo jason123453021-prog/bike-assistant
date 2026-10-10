@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}, obiettivo {{target}}",
     "sportCycling": "Allenamenti in bici",
     "sportRunning": "Allenamenti di corsa",
-    "runningNote": "Gli allenamenti di corsa usano lo sforzo percepito (RPE 1–10); non serve l'FTP."
+    "runningNote": "Calcolato sul tuo passo soglia di {{pace}} /km; modificabile nelle Impostazioni.",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "Avanti",
@@ -414,6 +415,9 @@
     "idlePowerMonitoring": "Passa al monitoraggio a basso consumo dopo l'arresto",
     "idlePowerMonitoringHint": "La localizzazione completa riprende automaticamente al rilevamento del movimento.",
     "touchGuard": "Protezione touch in uscita",
+    "thresholdPace": "Passo soglia",
+    "minutesPerKm": "min/km",
+    "thresholdPaceHint": "= {{pace}} /km; intervallo 2,5–10,0.",
     "autoLockTouch": "Blocca automaticamente il touch durante l'uscita",
     "unlockHold": "Durata pressione per sbloccare",
     "unlockHoldHint": "Predefinito: 400 ms. Scegli una durata di sblocco familiare.",

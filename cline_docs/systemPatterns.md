@@ -20,25 +20,35 @@
   - `lib/address-search-history.ts` 已移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`；**只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`**（後者仍被 `components/pin-location-card.tsx` 使用）。
   - ⚠️ 守衛測試 `tests/address-navigation-enhancements.test.ts` 已改為斷言「**不得**出現 `recentSearches`／`loadRecentAddressSearches`／`saveRecentAddressSearches`」。
 
-## 課表執行契約（R60 建立、R65 改為地圖上方浮動、R66 加入跑步課表）
+## 課表執行契約（R60 建立、R65 地圖上方浮動、R66 跑步課表、R67 配速目標）
 
 - **課表工作階段持久化在 `lib/workout-session.ts`**（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`）。
   - `loadActiveWorkout()` 對壞資料（非 JSON／缺 `workout`／無有效步驟）一律回 `null`，**不拋錯**。
   - `saveActiveWorkout()` 覆寫既有值（同一時間只有一個課表）；`clearActiveWorkout()` 於騎乘結束呼叫。
-- **R66：課表分自行車與跑步兩組**（`lib/workout-builder.ts`）。
+- **課表分自行車與跑步兩組**（`lib/workout-builder.ts`）。
   - `StructuredWorkout.sport: WorkoutSport`（`"cycling" | "running"`）；`normalizeWorkoutSport` 對未知值回 `"cycling"`（**向後相容舊資料**）。
-  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "rpe"`）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
-  - **跑步課表一律用 RPE（自覺強度 1–10）**：多數跑者沒有功率計，且跑步功率普及度仍低。`resolveWorkoutTargetPowerW` 對非功率目標回 `null`，畫面改顯示「RPE n」與「依體感調整」。
-  - **RPE 步驟的 `targetTolerance` 為 0**（整數主觀強度，±比例沒有意義）。
+  - `WORKOUT_TEMPLATES`（自行車 5 個，`targetType: "power"`，%FTP）／`RUNNING_WORKOUT_TEMPLATES`（跑步 5 個，`targetType: "pace"`）／`ALL_WORKOUT_TEMPLATES`（兩組合併）。
   - `app/workouts.tsx` 以 `WORKOUT_TEMPLATES.map(renderTemplate)` ＋ `RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)` 分組顯示（`renderTemplate` 為 `useCallback`）。
+- **R67：三種目標類型**（`WorkoutTargetType`）。
+  | 類型 | `targetValue` 語意 | 範圍 | 容差 | 需要設定 |
+  | --- | --- | --- | --- | --- |
+  | `power` | %FTP | 0.4–1.5 | ±5% | FTP |
+  | `rpe` | 自覺強度 | 1–10 | 0 | 無 |
+  | `pace` | **閾值配速倍數** | 0.85–1.4 | ±3% | 閾值配速 |
+  - **配速倍數方向**：1.0 = 閾值配速；**1.25 = 比閾值慢 25%**（輕鬆跑）；**0.92 = 比閾值快 8%**（間歇）。數字越大越慢。
+  - `resolveWorkoutTargetPaceSecPerKm(step, thresholdPaceSecPerKm)` → `{ min, max }`（秒/公里）；`min` 為較快、`max` 為較慢。非配速目標或閾值非法回 `null`。
+  - `formatPaceSecPerKm(secPerKm)` → `"5:30"`；非法值回 `"--:--"`。
+  - `normalizeThresholdPaceSecPerKm` 夾在 `THRESHOLD_PACE_MIN_SEC_PER_KM = 150`（2:30）～`THRESHOLD_PACE_MAX_SEC_PER_KM = 600`（10:00）；預設 `DEFAULT_THRESHOLD_PACE_SEC_PER_KM = 300`（5:00）。
+  - **設定欄位**：`settings.thresholdPaceSecPerKm`（`lib/settings-context.tsx`）；設定頁以「**分/公里**」輸入（`openEdit` 的 `thresholdPaceSecPerKm` 分支會 `× 60` 換算為秒並夾制）。
 - **R65：課表進度浮動在「地圖上方」**（`styles.workoutOverlayWrap`，`components/map-styles.ts`）。
   - 位置：`position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`top: insets.top + 8`、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40）。
   - 顯示條件：`activeWorkout && !pinSelectMode`（**釘選模式時讓位**，避免與 `PinAddressOverlay` 重疊）。
   - ⚠️ **不要再把它放回 `RideDashboardPanel` 的 children**：那會讓它只在展開底部面板時才看得到（使用者回報不易使用）。
   - 浮動卡片需要陰影（`elevation: 6` ＋ iOS `shadow*`），否則會與地圖底圖混淆。
-- **`components/workout-progress-panel.tsx` 是葉節點**：`React.memo`、**自行訂閱 `useRideLiveReadings()`**、**無 `setInterval`**。主畫面只傳 `workout`／`ftpW`／`ttsEnabled`。
+- **`components/workout-progress-panel.tsx` 是葉節點**：`React.memo`、**自行訂閱 `useRideLiveReadings()`**、**無 `setInterval`**。主畫面只傳 `workout`／`ftpW`／`thresholdPaceSecPerKm`／`ttsEnabled`。
 - **功率提示純函式在 `lib/workout-builder.ts`**：`resolveWorkoutPowerCue(currentPowerW, targetPowerW)` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`。
   - 低於下限 − 10 W → `speed-up`；高於上限 ＋ 10 W → `slow-down`；區間內 → `on-target`（畫面靜默、不播報）；無目標／無效功率 → `unknown`。
+  - **配速／RPE 目標沒有即時提示**（`targetPowerW` 為 `null` → `unknown` → 顯示「依體感調整」）。
 - **課表語音必須用 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**：`tests/map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音。
 - **`lib/` 內一律用相對路徑 import**（`./release-safe-log`、`./workout-builder`），**不可用 `@/`**：`vitest.config.ts` 沒有 alias 設定，只有 `import type` 會被型別抹除而不報錯。
 

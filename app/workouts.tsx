@@ -17,7 +17,9 @@ import { useLanguage } from "@/lib/i18n/language-provider";
 import { useSettings } from "@/lib/settings-context";
 import {
   ALL_WORKOUT_TEMPLATES,
+  formatPaceSecPerKm,
   formatWorkoutDuration,
+  resolveWorkoutTargetPaceSecPerKm,
   resolveWorkoutTargetPowerW,
   RUNNING_WORKOUT_TEMPLATES,
   WORKOUT_TEMPLATES,
@@ -44,6 +46,8 @@ export default function WorkoutsScreen() {
 
   const [selectedId, setSelectedId] = useState<string>(WORKOUT_TEMPLATES[0]?.id ?? "");
   const ftpW = Math.max(1, settings.ftp || 200);
+  // R67：跑步課表的配速目標依閾值配速換算。
+  const thresholdPaceSecPerKm = settings.thresholdPaceSecPerKm;
 
   const selected = useMemo(
     () => ALL_WORKOUT_TEMPLATES.find((template) => template.id === selectedId) ?? null,
@@ -141,12 +145,14 @@ export default function WorkoutsScreen() {
         </Text>
         {WORKOUT_TEMPLATES.map(renderTemplate)}
 
-        {/* 跑步課表（R66）：以 RPE 為目標，不需 FTP */}
+        {/* 跑步課表（R66）：以閾值配速換算（R67） */}
         <Text style={[styles.groupTitle, { color: colors.foreground }]}>
           {t("workouts.sportRunning")}
         </Text>
         <Text style={[styles.sectionHint, { color: colors.muted }]}>
-          {t("workouts.runningNote")}
+          {t("workouts.runningNote", {
+            pace: formatPaceSecPerKm(thresholdPaceSecPerKm),
+          })}
         </Text>
         {RUNNING_WORKOUT_TEMPLATES.map(renderTemplate)}
 
@@ -156,7 +162,11 @@ export default function WorkoutsScreen() {
               {t("workouts.detailTitle", { name: selected.name })}
             </Text>
             {selected.steps.map((step, index) => {
-              const range = resolveWorkoutTargetPowerW(step, ftpW);
+              const powerRange = resolveWorkoutTargetPowerW(step, ftpW);
+              const paceRange = resolveWorkoutTargetPaceSecPerKm(
+                step,
+                thresholdPaceSecPerKm,
+              );
               return (
                 <View
                   key={step.id}
@@ -177,9 +187,17 @@ export default function WorkoutsScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.stepTarget, { color: colors.primary }]}>
-                    {range
-                      ? t("workouts.targetPower", { min: range.min, max: range.max })
-                      : t("workouts.targetRpe", { value: step.targetValue })}
+                    {powerRange
+                      ? t("workouts.targetPower", {
+                          min: powerRange.min,
+                          max: powerRange.max,
+                        })
+                      : paceRange
+                        ? t("workouts.targetPace", {
+                            min: formatPaceSecPerKm(paceRange.min),
+                            max: formatPaceSecPerKm(paceRange.max),
+                          })
+                        : t("workouts.targetRpe", { value: step.targetValue })}
                   </Text>
                 </View>
               );

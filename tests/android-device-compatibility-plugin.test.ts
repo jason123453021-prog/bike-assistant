@@ -83,8 +83,8 @@ describe("Android 裝置相容性（R14-1）", () => {
     expect(configSource).toContain(
       '"./plugins/with-android-device-compatibility.cjs"',
     );
-    // 相容性修正自 1.0.109（10109）導入；目前交付版本已提升至 1.0.150（10150），
+    // 相容性修正自 1.0.109（10109）導入；目前交付版本已提升至 1.0.151（10151），
     // 與 tests/expo-go-runtime-compat.test.ts 的版本斷言保持一致。
-    expect(configSource).toContain("versionCode: 10150");
+    expect(configSource).toContain("versionCode: 10151");
   });
 });

@@ -230,7 +230,8 @@
     "voiceStepChange": "{{kind}}，目標 {{target}}",
     "sportCycling": "自行車課表",
     "sportRunning": "跑步課表",
-    "runningNote": "跑步課表以自覺強度（RPE 1–10）為目標，不需 FTP。"
+    "runningNote": "依閾值配速 {{pace}} /km 換算；可在設定調整。",
+    "targetPace": "{{min}}–{{max}} /km"
   },
   "map": {
     "headingUp": "朝前",
@@ -353,6 +354,9 @@
     "idlePowerMonitoring": "停止後切換為低耗能監控",
     "idlePowerMonitoringHint": "偵測到移動時會自動回復完整定位。",
     "touchGuard": "騎乘觸控保護",
+    "thresholdPace": "閾值配速",
+    "minutesPerKm": "分/km",
+    "thresholdPaceHint": "= {{pace}} /km；範圍 2.5–10.0。",
     "autoLockTouch": "騎乘時自動鎖定觸控",
     "unlockHold": "解鎖長按時長",
     "unlockHoldHint": "預設：400 ms。選擇熟悉的解鎖時長。",
