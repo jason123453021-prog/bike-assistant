@@ -1,6 +1,18 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R68：1.0.152／10152，2026-10-10，待實機驗收）
+## 最新完成輪次（R69：1.0.153／10153，2026-10-10，待實機驗收）
+
+- **需求**：跑步的課表語音指導。
+- **現況**：R68 的語音指南是**通用**的（跑步課表已會播報 5 種事件），但**配速目標的語音唸法有缺陷**。
+- **問題**：`formatPaceSecPerKm` 產生 `"5:38–5:58 /km"`，**TTS 會唸成「五點三八」**。
+- **修正**：`lib\workout-builder.ts` 新增 `splitPaceSecPerKm`；語音改以 i18n 組「每公里 5 分 38 秒 到 5 分 58 秒」。
+- **新增 i18n（4 鍵）**：`workouts.voicePaceValue`／`voicePaceTarget`／`voicePaceSpeedUp`／`voicePaceSlowDown`。
+- **畫面**：`components\workout-progress-panel.tsx` 新增 `describePaceForSpeech`；`step` 與 `cue` 事件分別改走語音格式。
+- **測試**：`tests\workout-builder.test.ts` 24 tests（+1）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1107 passed (1107)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **交付**：1.0.153／10153，APK 54,537,032 bytes、SHA-256[:16] `b5b2f82b83ad4509`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.153-10153-arm-release.apk`（`COPY OK`）。
+
+## R68 完成輪次（1.0.152／10152，2026-10-10，待實機驗收）
 
 - **需求**：訓練課表語音指南。
 - **現況**：R60 已有基本語音（僅步驟切換播報一次），本輪擴充為完整語音指南。

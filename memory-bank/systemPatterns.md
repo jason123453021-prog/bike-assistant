@@ -1,5 +1,13 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R69 契約（1.0.153）
+
+- **跑步（配速）語音專用文字**：**TTS 對 `"5:38"` 會唸成「五點三八」**，因此語音**不可**直接用 `formatPaceSecPerKm`。
+- 必須用 `splitPaceSecPerKm(secPerKm)` → `{ minutes, seconds } | null`，再以 i18n 組「5 分 38 秒」。
+- `workouts.voicePaceValue`（`{{minutes}} 分 {{seconds}} 秒`）＋ `workouts.voicePaceTarget`（`每公里 {{min}} 到 {{max}}`）。
+- 配速目標的偏離提示用 `workouts.voicePaceSpeedUp`／`voicePaceSlowDown`；功率目標仍用 `workouts.cueSpeedUp`／`cueSlowDown`。
+- **畫面顯示仍用 `formatPaceSecPerKm`**（視覺上「5:38」很清楚），只有語音走 `splitPaceSecPerKm`。
+
 ## R68 契約（1.0.152）
 
 - **課表語音指南純邏輯在 `lib\workout-voice-guide.ts`**；畫面只負責把事件轉成語音。

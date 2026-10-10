@@ -1,14 +1,14 @@
 ## 本機建置路徑與方法（權威版：`.clinerules` §8；展開版：`memory-bank/build-and-release.md`）
 
-### 最新實際產物（R68：1.0.152／10152，2026-10-10）
+### 最新實際產物（R69：1.0.153／10153，2026-10-10）
 
-- 腳本 `.tmp\build-apk-1.0.152.cmd`，log `.tmp\build-1.0.152.log`（`BUILD SUCCESSFUL in 7m 9s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.152-recheck.cmd`，log `.tmp\build-1.0.152-recheck.log`（`BUILD SUCCESSFUL in 1m 21s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- 腳本 `.tmp\build-apk-1.0.153.cmd`，log `.tmp\build-1.0.153.log`（`BUILD SUCCESSFUL in 5m 46s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.153-recheck.cmd`，log `.tmp\build-1.0.153-recheck.log`（`BUILD SUCCESSFUL in 1m`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
 - **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗；**`node_modules\.bin\vitest.cmd` 同樣需要**）。
-- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.152-arm.apk`（`.tmp\r68-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.152-10152-arm-release.apk`（`COPY OK`，舊 1.0.151 已由腳本刪除）。
-- APK 54,534,200 bytes、SHA-256[:16] `6797be733159f91b`、mtime `2026-10-10T10:48:28.651Z`；版號 `versionName=1.0.152`／`versionCode=10152`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.153-arm.apk`（`.tmp\r69-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.153-10153-arm-release.apk`（`COPY OK`，舊 1.0.152 已由腳本刪除）。
+- APK 54,537,032 bytes、SHA-256[:16] `b5b2f82b83ad4509`、mtime `2026-10-10T11:56:37.135Z`；版號 `versionName=1.0.153`／`versionCode=10153`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
 - **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` 直接解析 dex → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 必須全 FOUND；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
-- 一致性工具：`.tmp\r68-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；`ADDED_OK=1` 代表本輪新增的語音指南 i18n key 全 FOUND、`KEPT_OK=1` 代表既有功能 key 全 FOUND、`STILL_REMOVED_OK=1` 代表先前移除的功能仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
-- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors 0 warnings、全量 Vitest 0 failed（209 檔／1106 tests）**。
+- 一致性工具：`.tmp\r69-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；`ADDED_OK=1` 代表本輪新增的跑步配速語音 i18n key 全 FOUND、`KEPT_OK=1` 代表既有功能 key 全 FOUND、`STILL_REMOVED_OK=1` 代表先前移除的功能仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors 0 warnings、全量 Vitest 0 failed（209 檔／1107 tests）**。
 - 注意：本輪**未**使用 relocate（原位輸出成功）。
 
 ### 前次實際產物（R65：1.0.149／10149，2026-10-10）

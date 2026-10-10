@@ -8,7 +8,7 @@
  * 依 §4.2 葉節點契約：`React.memo`、**不得自帶 `setInterval`**（節拍由父層傳入的
  * `elapsedSec` 驅動，避免與主畫面的計時器重複）。
  */
-import React, { memo, useEffect, useRef } from "react";
+import React, { memo, useCallback, useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/use-colors";
@@ -21,6 +21,7 @@ import {
   resolveWorkoutStepProgress,
   resolveWorkoutTargetPaceSecPerKm,
   resolveWorkoutTargetPowerW,
+  splitPaceSecPerKm,
   type StructuredWorkout,
   type WorkoutPowerCue,
   type WorkoutStepKind,
@@ -91,6 +92,27 @@ function WorkoutProgressPanelInner({
         )
     : "unknown";
 
+  // R69：配速目標（跑步課表）的語音文字。
+  // TTS 對 `"5:38"` 會唸成「五點三八」，因此語音改唸「5 分 38 秒」。
+  const describePaceForSpeech = useCallback(
+    (range: { min: number; max: number }): string => {
+      const min = splitPaceSecPerKm(range.min);
+      const max = splitPaceSecPerKm(range.max);
+      if (!min || !max) return "";
+      return t("workouts.voicePaceTarget", {
+        min: t("workouts.voicePaceValue", {
+          minutes: min.minutes,
+          seconds: min.seconds,
+        }),
+        max: t("workouts.voicePaceValue", {
+          minutes: max.minutes,
+          seconds: max.seconds,
+        }),
+      });
+    },
+    [t],
+  );
+
   // R68：語音指南。每秒（`live.elapsed` 變化）檢查一次，事件由純函式決定；
   // 事件種類：start／step／countdown／cue／complete。
   useEffect(() => {
@@ -121,7 +143,8 @@ function WorkoutProgressPanelInner({
         const target = powerRange
           ? `${powerRange.min}–${powerRange.max} W`
           : stepPaceRange
-            ? `${formatPaceSecPerKm(stepPaceRange.min)}–${formatPaceSecPerKm(stepPaceRange.max)} /km`
+            ? // R69：語音用「5 分 38 秒」而非「5:38」。
+              describePaceForSpeech(stepPaceRange)
             : t("workouts.targetRpe", { value: step?.targetValue ?? 0 });
         void speakWorkoutStep(
           t("workouts.voiceStepChange", {
@@ -139,14 +162,17 @@ function WorkoutProgressPanelInner({
           ttsEnabled,
         );
       } else if (event.type === "cue") {
-        void speakWorkoutStep(
-          t(
-            event.cue === "speed-up"
-              ? "workouts.cueSpeedUp"
-              : "workouts.cueSlowDown",
-          ),
-          ttsEnabled,
-        );
+        // R69：配速目標（跑步課表）用配速專屬文字。
+        const isPaceTarget = paceRange !== null;
+        const cueKey =
+          event.cue === "speed-up"
+            ? isPaceTarget
+              ? "workouts.voicePaceSpeedUp"
+              : "workouts.cueSpeedUp"
+            : isPaceTarget
+              ? "workouts.voicePaceSlowDown"
+              : "workouts.cueSlowDown";
+        void speakWorkoutStep(t(cueKey), ttsEnabled);
       } else if (event.type === "complete") {
         void speakWorkoutStep(t("workouts.voiceComplete"), ttsEnabled);
       }
@@ -162,6 +188,8 @@ function WorkoutProgressPanelInner({
     thresholdPaceSecPerKm,
     ttsEnabled,
     t,
+    paceRange,
+    describePaceForSpeech,
   ]);
 
   if (!progress) return null;

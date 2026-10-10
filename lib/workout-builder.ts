@@ -308,6 +308,21 @@ export function formatPaceSecPerKm(secPerKm: number): string {
 }
 
 /**
+ * 秒/公里 → `{ minutes, seconds }`（R69）。
+ *
+ * 供**語音**使用：TTS 對 `"5:38"` 會唸成「五點三八」，
+ * 因此語音必須改唸「5 分 38 秒」（由畫面用 i18n 組合）。
+ * 非法值回 `null`。
+ */
+export function splitPaceSecPerKm(
+  secPerKm: number,
+): { minutes: number; seconds: number } | null {
+  if (!Number.isFinite(secPerKm) || secPerKm <= 0) return null;
+  const total = Math.round(secPerKm);
+  return { minutes: Math.floor(total / 60), seconds: total % 60 };
+}
+
+/**
  * 依整體經過秒數解析目前步驟與進度。
  *
  * `elapsedSec` 超過課表總時長時，回傳最後一步且 `isComplete = true`。

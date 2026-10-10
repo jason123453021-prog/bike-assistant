@@ -71,6 +71,11 @@
 - **語音一律走 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**（`tests/map-heading-stability-ui.test.ts` 守衛）。
 - **`ttsEnabled` 為 false 時仍會推進狀態**（避免開啟語音後補播舊事件），只是不呼叫 `speakWorkoutStep`。
 - i18n：`workouts.voiceStart`／`voiceStepChange`／`voiceCountdown`／`voiceComplete`；提示文字重用 `workouts.cueSpeedUp`／`cueSlowDown`。
+- **R69：跑步（配速）語音專用文字**。
+  - **TTS 對 `"5:38"` 會唸成「五點三八」**，因此語音**不可**直接用 `formatPaceSecPerKm`；必須用 `splitPaceSecPerKm(secPerKm)` → `{ minutes, seconds }`，再以 i18n 組「5 分 38 秒」。
+  - `workouts.voicePaceValue`（`{{minutes}} 分 {{seconds}} 秒`）＋ `workouts.voicePaceTarget`（`每公里 {{min}} 到 {{max}}`）。
+  - 配速目標的偏離提示用 `workouts.voicePaceSpeedUp`（「配速太慢，請加速」）／`voicePaceSlowDown`（「配速太快，請放慢」）；功率目標仍用 `workouts.cueSpeedUp`／`cueSlowDown`。
+  - **畫面顯示仍用 `formatPaceSecPerKm`**（視覺上「5:38」很清楚），只有語音走 `splitPaceSecPerKm`。
 
 ## 摔車偵測（R61 加入、R64 移除）
 

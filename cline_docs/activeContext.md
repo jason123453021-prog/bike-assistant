@@ -1,8 +1,40 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-10（**R68 → 1.0.152／10152 已建置及交付，待使用者實機驗收；訓練課表完整語音指南**）
+- 更新時間：2026-10-10（**R69 → 1.0.153／10153 已建置及交付，待使用者實機驗收；跑步課表配速語音指導**）
 
-## R68 最新狀態（訓練課表完整語音指南）
+## R69 最新狀態（跑步課表配速語音指導）
+
+### 需求：跑步的課表語音指導
+
+**現況**：R68 的語音指南是**通用**的（跑步課表已會播報 `start`／`step`／`countdown`／`cue`／`complete`），但**配速目標的語音唸法有缺陷**。
+
+**問題**：`formatPaceSecPerKm` 產生 `"5:38–5:58 /km"`，**TTS 會唸成「五點三八」**而非「五分三十八秒」。
+
+**修正**：
+- `lib/workout-builder.ts` 新增 `splitPaceSecPerKm(secPerKm)` → `{ minutes, seconds } | null`（非法值回 `null`）。
+- 語音改以 i18n 組「每公里 5 分 38 秒 到 5 分 58 秒」。
+- **畫面顯示仍用 `formatPaceSecPerKm`**（視覺上「5:38」很清楚）；只有語音走 `splitPaceSecPerKm`。
+
+**新增 i18n（4 鍵）**：
+
+| 鍵 | zh-TW |
+| --- | --- |
+| `workouts.voicePaceValue` | `{{minutes}} 分 {{seconds}} 秒` |
+| `workouts.voicePaceTarget` | `每公里 {{min}} 到 {{max}}` |
+| `workouts.voicePaceSpeedUp` | `配速太慢，請加速` |
+| `workouts.voicePaceSlowDown` | `配速太快，請放慢` |
+
+**畫面**（`components/workout-progress-panel.tsx`）：新增 `describePaceForSpeech`（`useCallback`）；`step` 事件的配速目標改走語音格式；`cue` 事件對配速目標改用 `voicePaceSpeedUp`／`voicePaceSlowDown`（功率目標仍用 `cueSpeedUp`／`cueSlowDown`）。
+
+**測試**：`tests/workout-builder.test.ts` 24 tests（+1）。
+
+**驗證**：`tsc --noEmit` 0 錯；`eslint .` 0 errors 0 warnings；全量 Vitest **209 檔／1107 tests 全通過**；`expo export --platform web` → `Exported: dist`。
+
+**交付**：1.0.153／10153，APK 54,537,032 bytes、SHA-256[:16] `b5b2f82b83ad4509`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.153-10153-arm-release.apk`（`COPY OK`）。
+
+**待實機驗收**：①設定閾值配速 5:00/km ②跑步課表 → Easy Run → 「開始此課表」③開始跑步後聽到「開始課表 Easy Run，共 1 個步驟」④步驟播報應為「穩定，目標 **每公里 6 分 15 秒 到 6 分 38 秒**」（不是「六點一五」）⑤跑太慢 20 秒以上 → 聽到「**配速太慢，請加速**」⑥自行車課表仍聽到「暖身，目標 120–132 W」與「請加速」。
+
+## R68 狀態（訓練課表完整語音指南）
 
 ### 需求：訓練課表語音指南
 

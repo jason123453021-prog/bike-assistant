@@ -20,6 +20,7 @@ import {
   resolveWorkoutTargetPaceSecPerKm,
   resolveWorkoutTargetPowerW,
   RUNNING_WORKOUT_TEMPLATES,
+  splitPaceSecPerKm,
   THRESHOLD_PACE_MAX_SEC_PER_KM,
   THRESHOLD_PACE_MIN_SEC_PER_KM,
   WORKOUT_MAX_STEPS,
@@ -336,6 +337,16 @@ describe("結構化課表（workout-builder）", () => {
     expect(formatPaceSecPerKm(0)).toBe("--:--");
     expect(formatPaceSecPerKm(Number.NaN)).toBe("--:--");
     expect(formatPaceSecPerKm(-10)).toBe("--:--");
+  });
+
+  it("R69：splitPaceSecPerKm 拆解為分與秒（供語音使用）", () => {
+    expect(splitPaceSecPerKm(300)).toEqual({ minutes: 5, seconds: 0 });
+    expect(splitPaceSecPerKm(338)).toEqual({ minutes: 5, seconds: 38 });
+    expect(splitPaceSecPerKm(65)).toEqual({ minutes: 1, seconds: 5 });
+    expect(splitPaceSecPerKm(3_600)).toEqual({ minutes: 60, seconds: 0 });
+    expect(splitPaceSecPerKm(0)).toBeNull();
+    expect(splitPaceSecPerKm(-10)).toBeNull();
+    expect(splitPaceSecPerKm(Number.NaN)).toBeNull();
   });
 
   it("R67：normalizeThresholdPaceSecPerKm 夾在 2:30–10:00", () => {

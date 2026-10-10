@@ -1,6 +1,34 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-10（**R68 → 1.0.152／10152 已建置交付，實機驗收待使用者；訓練課表完整語音指南**）
+- 更新時間：2026-10-10（**R69 → 1.0.153／10153 已建置交付，實機驗收待使用者；跑步課表配速語音指導**）
+
+## DONE（R69：跑步課表配速語音指導）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求** | 使用者問「跑步的課表語音指導也有嗎？請幫我做」 |
+| 現況 | R68 的語音指南是**通用**的（跑步課表已會播報 5 種事件），但**配速目標的語音唸法有缺陷** |
+| 問題 | `formatPaceSecPerKm` 產生 `"5:38–5:58 /km"`，**TTS 會唸成「五點三八」**而非「五分三十八秒」 |
+| 修正 | 新增 `splitPaceSecPerKm(secPerKm)` → `{ minutes, seconds } | null`（`lib/workout-builder.ts`）；語音改以 i18n 組「每公里 5 分 38 秒 到 5 分 58 秒」 |
+| 畫面 vs 語音 | **畫面顯示仍用 `formatPaceSecPerKm`**（視覺上「5:38」很清楚）；只有語音走 `splitPaceSecPerKm` |
+| 語音文字 | `workouts.voicePaceValue`（`{{minutes}} 分 {{seconds}} 秒`）＋ `workouts.voicePaceTarget`（`每公里 {{min}} 到 {{max}}`） |
+| 偏離提示 | 配速目標改用 `workouts.voicePaceSpeedUp`（「配速太慢，請加速」）／`voicePaceSlowDown`（「配速太快，請放慢」）；功率目標仍用 `workouts.cueSpeedUp`／`cueSlowDown` |
+| 畫面 | `components/workout-progress-panel.tsx` 新增 `describePaceForSpeech`（`useCallback`）；`step` 事件與 `cue` 事件分別改走語音格式 |
+| i18n | 13 個 `core-ui.*.json` 新增 4 鍵（工具 `.tmp/r69-add-pace-voice-i18n.cjs`，13/13 OK） |
+| 測試 | `tests/workout-builder.test.ts` 24 tests（+1：`splitPaceSecPerKm` 拆解與非法值） |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 209 passed (209)**、**Tests 1107 passed (1107)** ＝ **0 failed**（R68 為 209／1106；+1 tests 正是新增的 `splitPaceSecPerKm` 測試） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.153 / 10153** |
+| 建置 | `.tmp/build-apk-1.0.153.cmd`：`BUILD SUCCESSFUL in 5m 46s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.153.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.153-recheck.cmd` → `BUILD SUCCESSFUL in 1m`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,537,032 bytes**、SHA-256[:16] `b5b2f82b83ad4509`、mtime `2026-10-10T11:56:37.135Z`；備份 `.tmp/app-release-1.0.153-arm.apk`（`.tmp/r69-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10153'`／`versionName='1.0.153'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.153 10153` → 先刪除舊版 `bike_assistant-1.0.152-10152-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r69-delivery-check.cjs` → 三份皆 `b5b2f82b83ad4509`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**（`workouts.voicePaceTarget`／`voicePaceValue`／`voicePaceSpeedUp`／`voicePaceSlowDown`／`配速太慢，請加速`／`配速太快，請放慢` 全 FOUND）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.153：①設定閾值配速 5:00/km ②「結構化課表」→ 跑步組 → Easy Run → 「開始此課表」③開始跑步後聽到「開始課表 Easy Run，共 1 個步驟」④步驟播報應為「**穩定，目標 每公里 6 分 15 秒 到 6 分 38 秒**」（**不是**「六點一五」）⑤刻意跑太慢 20 秒以上 → 聽到「**配速太慢，請加速**」⑥自行車課表仍聽到「暖身，目標 120–132 W」與「請加速」 |
 
 ## DONE（R68：訓練課表完整語音指南）
 
