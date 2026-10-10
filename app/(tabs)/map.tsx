@@ -6084,6 +6084,17 @@ export default function MapScreen() {
         onSelectCandidate={selectPinAddressDestination}
       />
 
+      {/* ── R65 課表進度浮動卡片（地圖上方，隨時可見；釘選模式時讓位） ── */}
+      {activeWorkout && !pinSelectMode && (
+        <View style={[styles.workoutOverlayWrap, { top: insets.top + 8 }]}>
+          <WorkoutProgressPanel
+            workout={activeWorkout.workout}
+            ftpW={settings.ftp}
+            ttsEnabled={settings.ttsEnabled}
+          />
+        </View>
+      )}
+
       {/* ── 右側工具列（R55 抽離至 components/map-toolbar.tsx） ── */}
       <MapToolbar
         insets={insets}
@@ -6168,15 +6179,6 @@ export default function MapScreen() {
               headwindMs={headwindMsRef.current}
               airDensityKgM3={airDensityRef.current}
             />
-
-            {/* ── R60 結構化課表進度（ZWIFT 式提示）── */}
-            {activeWorkout && (
-              <WorkoutProgressPanel
-                workout={activeWorkout.workout}
-                ftpW={settings.ftp}
-                ttsEnabled={settings.ttsEnabled}
-              />
-            )}
         </RideDashboardPanel>
 
         {/* ── 控制按鈕（R57 抽離至 components/ride-control-buttons.tsx） ── */}

@@ -1,5 +1,14 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R65 契約（1.0.149）
+
+- **課表進度浮動在「地圖上方」**（`styles.workoutOverlayWrap`，`components\map-styles.ts`）：
+  - `position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`top: insets.top + 8`、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40）。
+  - 顯示條件：`activeWorkout && !pinSelectMode`（**釘選模式時讓位**）。
+  - ⚠️ **不要再把它放回 `RideDashboardPanel` 的 children**：那會讓它只在展開底部面板時才看得到（使用者回報不易使用）。
+  - 浮動卡片需要陰影（`elevation: 6` ＋ iOS `shadow*`），否則會與地圖底圖混淆。
+- **版面調整輪的 bundle 證據**：沒有新增使用者可見字串時，**不可用元件名／樣式名／檔名當標記**（都會被 Metro／Hermes 壓縮掉）；應以「既有功能 i18n key 必須存在」＋「已移除字串必須消失」作為落地證據。
+
 ## R64 契約（1.0.148）
 
 - **摔車偵測已完整移除**（R61 加入、R64 移除）：`lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection*.test.ts` 已刪除；`map.tsx` 的加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／警示橫幅已移除；`settings-context.tsx` 的 `incidentDetectionEnabled`／`emergencyContactPhone` 已移除；`settings.tsx` 的「摔車偵測」區塊已移除；`map-styles.ts` 的 `incidentBannerWrap` 已移除；13 個語系檔的 `incident` 區塊與 `settingsDetail` 5 鍵已移除。

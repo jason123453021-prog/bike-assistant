@@ -41,6 +41,13 @@ export const styles = StyleSheet.create({
   },
 
   toolBar: { position: "absolute", gap: 10, zIndex: 30 },
+  // R65：課表進度浮動卡片（地圖上方，避開右側工具列；與 pinAddressOverlay 同寬）
+  workoutOverlayWrap: {
+    position: "absolute",
+    left: 16,
+    right: 76,
+    zIndex: 35,
+  },
   pinAddressOverlay: {
     position: "absolute",
     left: 16,

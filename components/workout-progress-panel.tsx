@@ -160,7 +160,18 @@ function WorkoutProgressPanelInner({
 export const WorkoutProgressPanel = memo(WorkoutProgressPanelInner);
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 12, borderWidth: 1, padding: 12, gap: 8 },
+  card: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+    // R65：浮動在地圖上方時需要陰影，否則會與地圖底圖混淆。
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",

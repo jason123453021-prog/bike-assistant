@@ -16,6 +16,10 @@ const mapSource = readFileSync(
   resolve(projectRoot, "app/(tabs)/map.tsx"),
   "utf8",
 );
+const mapStylesSource = readFileSync(
+  resolve(projectRoot, "components/map-styles.ts"),
+  "utf8",
+);
 
 describe("課表功率提示（ZWIFT 式，R60）", () => {
   const target = { min: 180, max: 200 };
@@ -76,5 +80,15 @@ describe("WorkoutProgressPanel 葉節點契約（R60）", () => {
     expect(mapSource).toContain("activeWorkout &&");
     expect(mapSource).toContain("loadActiveWorkout()");
     expect(mapSource).toContain("clearActiveWorkout()");
+  });
+
+  it("課表進度浮動在地圖上方（R65），不在底部展開面板內", () => {
+    // 浮動容器樣式（避開右側工具列，與 pinAddressOverlay 同寬）。
+    expect(mapStylesSource).toContain("workoutOverlayWrap");
+    expect(mapSource).toContain("styles.workoutOverlayWrap");
+    // 釘選模式時讓位，避免與 PinAddressOverlay 重疊。
+    expect(mapSource).toContain("activeWorkout && !pinSelectMode");
+    // 浮動卡片需要陰影才不會與地圖底圖混淆。
+    expect(panelSource).toContain("elevation: 6");
   });
 });

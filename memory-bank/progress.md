@@ -1,6 +1,14 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R64：1.0.148／10148，2026-10-10，待實機驗收）
+## 最新完成輪次（R65：1.0.149／10149，2026-10-10，待實機驗收）
+
+- **需求**：課表載入後在**地圖上方**顯示，讓用戶易於使用。
+- **問題**：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → 只在展開底部面板時才看得到。
+- **修正**：`components\map-styles.ts` 新增 `workoutOverlayWrap`（`left: 16`、`right: 76` 避開右側工具列、`zIndex: 35`）；`map.tsx` 從 `RideDashboardPanel` children 移除並改放到 `PinAddressOverlay` 之後的浮動容器（`activeWorkout && !pinSelectMode`）；`workout-progress-panel.tsx` 的 `card` 加陰影（`elevation: 6`）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1083 passed (1083)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **建置交付**：`.tmp\build-apk-1.0.149.cmd`（`BUILD SUCCESSFUL in 6m`／`GRADLE_EXIT=0`）；凍結複核三任務全 `UP-TO-DATE`；APK **54,521,272 bytes**／`d54001c431845997`；`COPY OK`；`PIKA_GUARD_OK=1`；`DISTINCT_SHA=1`／`KEPT_OK=1`／`STILL_REMOVED_OK=1`。
+
+## 前次完成輪次（R64：1.0.148／10148，2026-10-10）
 
 - **需求**：刪除「偵測到可能的事故」功能（R61 加入的摔車偵測）——已完整移除。
 - **刪除檔案（4 個）**：`lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection.test.ts`、`tests\incident-detection-ui.test.ts`；備份 `.tmp\r64-removed-incident-detection\`。

@@ -1,6 +1,31 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-10（**R64 → 1.0.148／10148 已建置交付，實機驗收待使用者；移除「偵測到可能的事故」功能**）
+- 更新時間：2026-10-10（**R65 → 1.0.149／10149 已建置交付，實機驗收待使用者；課表進度改為地圖上方浮動顯示**）
+
+## DONE（R65：課表進度改為地圖上方浮動顯示）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求** | 使用者要求「課表載入後請在地圖上方顯示，讓用戶易於使用」 |
+| 問題 | R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → **只在展開底部面板時才看得到**，騎乘中不易使用 |
+| 修正 | 移到**地圖上方的浮動容器**：`styles.workoutOverlayWrap`（`components/map-styles.ts`） |
+| 位置 | `position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`top: insets.top + 8`、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40） |
+| 顯示條件 | `activeWorkout && !pinSelectMode`（**釘選模式時讓位**，避免與 `PinAddressOverlay` 重疊） |
+| 視覺 | `WorkoutProgressPanel` 的 `card` 加陰影（`elevation: 6` ＋ iOS `shadow*`），避免與地圖底圖混淆 |
+| 測試 | `tests/workout-progress-panel.test.ts` 新增 1 test（11 tests）：斷言 `workoutOverlayWrap`／`styles.workoutOverlayWrap`／`activeWorkout && !pinSelectMode`／`elevation: 6` |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 209 passed (209)**、**Tests 1083 passed (1083)** ＝ **0 failed**（R64 為 209／1082；+1 test 正是新增的斷言） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.149 / 10149** |
+| 建置 | `.tmp/build-apk-1.0.149.cmd`：`BUILD SUCCESSFUL in 6m`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.149.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.149-recheck.cmd` → `BUILD SUCCESSFUL in 1m 7s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,521,272 bytes**、SHA-256[:16] `d54001c431845997`、mtime `2026-10-10T04:27:46.778Z`；備份 `.tmp/app-release-1.0.149-arm.apk`（`.tmp/r65-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10149'`／`versionName='1.0.149'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.149 10149` → 先刪除舊版 `bike_assistant-1.0.148-10148-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r65-delivery-check.cjs` → 三份皆 `d54001c431845997`、`DISTINCT_SHA=1`、**`KEPT_OK=1`**（課表與既有功能 i18n key 全 FOUND）、**`STILL_REMOVED_OK=1`** |
+| 待實機驗收 | 安裝 1.0.149：①從「結構化課表」按「開始此課表」→ 地圖頁**上方立即出現課表進度卡片**（步驟／剩餘／目標功率／提示）②不需展開底部面板即可看到 ③進入釘選模式時卡片讓位 ④騎乘結束後卡片消失 |
 
 ## DONE（R64：移除摔車偵測功能）
 

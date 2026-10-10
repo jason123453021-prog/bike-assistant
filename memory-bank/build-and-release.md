@@ -1,6 +1,22 @@
 # 本機建置路徑與方法（build-and-release.md）
 
-## 最新建置交付（R64：1.0.148／10148，2026-10-10）
+## 最新建置交付（R65：1.0.149／10149，2026-10-10）
+
+- **本輪性質：版面調整**（使用者要求「課表載入後請在地圖上方顯示，讓用戶易於使用」）。
+- 問題：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → 只在展開底部面板時才看得到。
+- 修正：`components\map-styles.ts` 新增 `workoutOverlayWrap`（`left: 16`、`right: 76` 避開右側工具列、`zIndex: 35`）；`map.tsx` 從 `RideDashboardPanel` children 移除並改放到 `PinAddressOverlay` 之後的浮動容器（`activeWorkout && !pinSelectMode`，`top: insets.top + 8`）；`workout-progress-panel.tsx` 的 `card` 加陰影（`elevation: 6` ＋ iOS `shadow*`）。
+- `.tmp\build-apk-1.0.149.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會以 `A problem occurred starting process 'command 'node''` 在 6 秒內失敗。**`node_modules\.bin\vitest.cmd` 同樣需要這行**。
+- 建置 log `.tmp\build-1.0.149.log`：`BUILD SUCCESSFUL in 6m`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.149-recheck.cmd`／`.tmp\build-1.0.149-recheck.log`：`BUILD SUCCESSFUL in 1m 7s`，`:app:createBundleReleaseJsAndAssets`、`:app:packageRelease`、`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- 產物：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,521,272 bytes、SHA-256[:16] `d54001c431845997`、mtime `2026-10-10T04:27:46.778Z`；專案備份 `.tmp\app-release-1.0.149-arm.apk`（`.tmp\r65-promote-apk.cjs` → `PROMOTE OK`）；桌面交付 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.149-10149-arm-release.apk`。
+- 驗證：`aapt2 dump badging` → `versionCode=10149`／`versionName=1.0.149`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- 交付腳本 `node scripts\copy-apk-to-worksheet.cjs 1.0.149 10149`：先刪除舊版 `bike_assistant-1.0.148-10148-arm-release.apk`，複製後 bytes／sha256 相同 → `COPY OK ✅`。
+- **必做驗證**：`.tmp\r55-pika-check.cjs` 直接解析 APK 內 ZIP 中央目錄取出 `.dex`，以 latin1 搜尋 → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 全 FOUND、`PIKA_GUARD_OK=1`。
+- 一致性：`.tmp\r65-delivery-check.cjs` → 三份皆 `d54001c431845997`、`DISTINCT_SHA=1`、`KEPT_OK=1`、`STILL_REMOVED_OK=1`。
+- **本輪踩到的坑**：版面調整輪沒有新增使用者可見字串時，**不可用元件名／樣式名／檔名當標記**（都會被 Metro／Hermes 壓縮掉）；要用「既有功能 i18n key 必須存在」＋「已移除字串必須消失」。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
+## 前次建置交付（R64：1.0.148／10148，2026-10-10）
 
 - **本輪性質：功能移除**（使用者要求刪除「偵測到可能的事故」＝ R61 加入的摔車偵測）。
 - 移除清單：刪除 `lib\incident-detection.ts`、`components\incident-alert-banner.tsx`、`tests\incident-detection.test.ts`、`tests\incident-detection-ui.test.ts`（備份 `.tmp\r64-removed-incident-detection\`）；還原 `map.tsx`（加速度計 100 ms 訂閱／`confirming` 節拍／`handleIncident*`／警示橫幅）、`settings-context.tsx`（2 欄位 × 3 處）、`settings.tsx`（「摔車偵測」區塊）、`map-styles.ts`（`incidentBannerWrap`）、13 個 `core-ui.*.json`（`incident` 8 鍵 ＋ `settingsDetail` 5 鍵）。

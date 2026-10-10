@@ -20,11 +20,16 @@
   - `lib/address-search-history.ts` 已移除 `loadRecentAddressSearches`／`saveRecentAddressSearches`／`mergeRecentAddressSearches`／`MAX_RECENT_ADDRESS_SEARCHES`／`RECENT_ADDRESS_SEARCHES_KEY`；**只保留 `RecentAddressSearch` 型別與 `formatNavigationDataFreshness`**（後者仍被 `components/pin-location-card.tsx` 使用）。
   - ⚠️ 守衛測試 `tests/address-navigation-enhancements.test.ts` 已改為斷言「**不得**出現 `recentSearches`／`loadRecentAddressSearches`／`saveRecentAddressSearches`」。
 
-## 課表執行契約（R60，1.0.146）
+## 課表執行契約（R60 建立、R65 改為地圖上方浮動）
 
 - **課表工作階段持久化在 `lib/workout-session.ts`**（`WORKOUT_SESSION_STORAGE_KEY = "@bike_active_workout"`）。
   - `loadActiveWorkout()` 對壞資料（非 JSON／缺 `workout`／無有效步驟）一律回 `null`，**不拋錯**。
   - `saveActiveWorkout()` 覆寫既有值（同一時間只有一個課表）；`clearActiveWorkout()` 於騎乘結束呼叫。
+- **R65：課表進度浮動在「地圖上方」**（`styles.workoutOverlayWrap`，`components/map-styles.ts`）。
+  - 位置：`position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`top: insets.top + 8`、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40）。
+  - 顯示條件：`activeWorkout && !pinSelectMode`（**釘選模式時讓位**，避免與 `PinAddressOverlay` 重疊）。
+  - ⚠️ **不要再把它放回 `RideDashboardPanel` 的 children**：那會讓它只在展開底部面板時才看得到（使用者回報不易使用）。
+  - 浮動卡片需要陰影（`elevation: 6` ＋ iOS `shadow*`），否則會與地圖底圖混淆。
 - **`components/workout-progress-panel.tsx` 是葉節點**：`React.memo`、**自行訂閱 `useRideLiveReadings()`**、**無 `setInterval`**。主畫面只傳 `workout`／`ftpW`／`ttsEnabled`。
 - **功率提示純函式在 `lib/workout-builder.ts`**：`resolveWorkoutPowerCue(currentPowerW, targetPowerW)` ＋ `WORKOUT_POWER_TOLERANCE_W = 10`。
   - 低於下限 − 10 W → `speed-up`；高於上限 ＋ 10 W → `slow-down`；區間內 → `on-target`（畫面靜默、不播報）；無目標／無效功率 → `unknown`。

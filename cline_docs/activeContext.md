@@ -1,8 +1,39 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-10（**R64 → 1.0.148／10148 已建置及交付，待使用者實機驗收；移除「偵測到可能的事故」功能**）
+- 更新時間：2026-10-10（**R65 → 1.0.149／10149 已建置及交付，待使用者實機驗收；課表進度改為地圖上方浮動顯示**）
 
-## R64 最新狀態（移除摔車偵測功能）
+## R65 最新狀態（課表進度改為地圖上方浮動顯示）
+
+### 需求：課表載入後在地圖上方顯示，讓用戶易於使用
+
+**問題**：R60 把 `WorkoutProgressPanel` 放在 `RideDashboardPanel` 的 `children` 內 → **只在展開底部面板時才看得到**，騎乘中不易使用。
+
+**修正**：移到**地圖上方的浮動容器**。
+
+- `components/map-styles.ts` 新增 `workoutOverlayWrap`：
+  - `position: absolute`、`left: 16`、`right: 76`（**避開右側工具列**，與 `pinAddressOverlay` 同寬）、`zIndex: 35`（高於 `toolBar` 的 30、低於 `pinAddressOverlay` 的 40）。
+- `app/(tabs)/map.tsx`：
+  - 從 `RideDashboardPanel` 的 `children` **移除** `WorkoutProgressPanel`。
+  - 在 `PinAddressOverlay` 之後加入浮動容器：`{activeWorkout && !pinSelectMode && (<View style={[styles.workoutOverlayWrap, { top: insets.top + 8 }]}>…</View>)}`。
+  - **釘選模式時讓位**（避免與 `PinAddressOverlay` 重疊）。
+- `components/workout-progress-panel.tsx`：`card` 加陰影（`elevation: 6` ＋ iOS `shadow*`），避免與地圖底圖混淆。
+
+**⚠️ 不要再把它放回 `RideDashboardPanel` 的 children**（會重現「不易使用」的問題）。
+
+### 交付（1.0.149／10149）
+
+- 建置：`.tmp/build-apk-1.0.149.cmd` → `BUILD SUCCESSFUL in 6m`／`GRADLE_EXIT=0`。
+- 凍結複核：`.tmp/build-apk-1.0.149-recheck.cmd` → `BUILD SUCCESSFUL in 1m 7s`，三關鍵任務全 `UP-TO-DATE`。
+- APK：**54,521,272 bytes**、SHA-256[:16] `d54001c431845997`；桌面交付 `bike_assistant-1.0.149-10149-arm-release.apk`（`COPY OK`）。
+- 交付一致性：`.tmp/r65-delivery-check.cjs` → `DISTINCT_SHA=1`、`KEPT_OK=1`、`STILL_REMOVED_OK=1`。
+- BG-4 防護：`.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 驗證：`tsc` 0 錯、`eslint` 0 errors 0 warnings、全量 Vitest **209 檔／1083 tests 全綠**（+1 test）。
+
+### 待實機驗收（1.0.149）
+
+①從「結構化課表」按「開始此課表」→ 地圖頁**上方立即出現課表進度卡片**（步驟／剩餘／目標功率／提示）②不需展開底部面板即可看到 ③進入釘選模式時卡片讓位 ④騎乘結束後卡片消失。
+
+## R64 狀態（1.0.148／10148；移除摔車偵測功能）
 
 ### 需求：刪除「偵測到可能的事故」功能
 

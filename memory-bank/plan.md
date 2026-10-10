@@ -1,6 +1,17 @@
 ## 本機建置路徑與方法（權威版：`.clinerules` §8；展開版：`memory-bank/build-and-release.md`）
 
-### 最新實際產物（R64：1.0.148／10148，2026-10-10）
+### 最新實際產物（R65：1.0.149／10149，2026-10-10）
+
+- 腳本 `.tmp\build-apk-1.0.149.cmd`，log `.tmp\build-1.0.149.log`（`BUILD SUCCESSFUL in 6m`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.149-recheck.cmd`，log `.tmp\build-1.0.149-recheck.log`（`BUILD SUCCESSFUL in 1m 7s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗；**`node_modules\.bin\vitest.cmd` 同樣需要**）。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.149-arm.apk`（`.tmp\r65-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.149-10149-arm-release.apk`（`COPY OK`，舊 1.0.148 已由腳本刪除）。
+- APK 54,521,272 bytes、SHA-256[:16] `d54001c431845997`、mtime `2026-10-10T04:27:46.778Z`；版號 `versionName=1.0.149`／`versionCode=10149`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` 直接解析 dex → `LocationTaskServiceOptions$__Pika`／`__pika$IntrospectionData`／`INSTANCE` 必須全 FOUND；若 `INSTANCE` 消失即代表 R8 又移除了 pika 內省資料（BG-4 會復發）。
+- 一致性工具：`.tmp\r65-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`；`KEPT_OK=1` 代表課表與既有功能 i18n key 全 FOUND、`STILL_REMOVED_OK=1` 代表先前移除的功能仍 ABSENT；**Hermes 非 ASCII 字串為 UTF-16，比對需同時試 UTF-8 與 UTF-16LE**）。
+- **本輪 `tsc --noEmit` 為 0 錯、`npx eslint .` 為 0 errors 0 warnings、全量 Vitest 0 failed（209 檔／1083 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R64：1.0.148／10148，2026-10-10）
 
 - 腳本 `.tmp\build-apk-1.0.148.cmd`，log `.tmp\build-1.0.148.log`（`BUILD SUCCESSFUL in 6m 3s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.148-recheck.cmd`，log `.tmp\build-1.0.148-recheck.log`（`BUILD SUCCESSFUL in 1m 1s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
 - **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗；**`node_modules\.bin\vitest.cmd` 同樣需要**）。
