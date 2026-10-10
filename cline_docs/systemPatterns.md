@@ -52,6 +52,26 @@
 - **課表語音必須用 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**：`tests/map-heading-stability-ui.test.ts` 守衛 `map.tsx` 不得出現導航轉向語音。
 - **`lib/` 內一律用相對路徑 import**（`./release-safe-log`、`./workout-builder`），**不可用 `@/`**：`vitest.config.ts` 沒有 alias 設定，只有 `import type` 會被型別抹除而不報錯。
 
+## 課表語音指南契約（R68）
+
+- **純邏輯在 `lib/workout-voice-guide.ts`**（依 §4.1 畫面與邏輯分離）；畫面只負責把事件轉成語音。
+- **五種語音事件**：
+  | 事件 | 時機 | 頻率 |
+  | --- | --- | --- |
+  | `start` | 課表開始 | 一次 |
+  | `step` | 步驟切換 | 每步驟一次 |
+  | `countdown` | 步驟剩 `WORKOUT_COUNTDOWN_SEC`（10）秒 | 每步驟一次 |
+  | `cue` | 偏離目標持續 `WORKOUT_CUE_MIN_DURATION_SEC`（20）秒 | 同方向冷卻 `WORKOUT_CUE_COOLDOWN_SEC`（60）秒 |
+  | `complete` | 課表完成 | 一次 |
+- **`resolveWorkoutVoiceEvents(input)` 是純函式**：回傳 `{ events, state }`，**不修改傳入的 `state`**（測試有斷言）。
+- **狀態 `WorkoutVoiceGuideState`**：`announcedStart`／`announcedStepIndex`／`announcedCountdownStepIndex`／`cueDirection`／`cueSinceSec`／`lastCueAnnouncedAtSec`／`announcedComplete`。
+- **配速提示**：`speedKmhToPaceSecPerKm(speedKmh)`（< 1 km/h 回 `null`）＋ `resolveWorkoutPaceCue(currentPace, targetPace)`；容差 `WORKOUT_PACE_CUE_TOLERANCE_SEC_PER_KM`（15 秒/公里）。**配速數值越大越慢**，因此「超過上限 + 容差」＝太慢（`speed-up`）。
+- **提示優先序**：功率目標優先（`progress.targetPowerW` 存在時用 `resolveWorkoutPowerCue`），其次配速目標。
+- **畫面提示與語音共用同一個 `cue`**（`WorkoutProgressPanel` 內計算一次）。
+- **語音一律走 `speakWorkoutStep`**（`lib/feedback-service.ts`），**不可用 `speakNavigationGuidance`**（`tests/map-heading-stability-ui.test.ts` 守衛）。
+- **`ttsEnabled` 為 false 時仍會推進狀態**（避免開啟語音後補播舊事件），只是不呼叫 `speakWorkoutStep`。
+- i18n：`workouts.voiceStart`／`voiceStepChange`／`voiceCountdown`／`voiceComplete`；提示文字重用 `workouts.cueSpeedUp`／`cueSlowDown`。
+
 ## 摔車偵測（R61 加入、R64 移除）
 
 - **R64 已完整移除**（使用者要求刪除「偵測到可能的事故」功能）。

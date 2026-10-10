@@ -1,6 +1,19 @@
 # progress（memory-bank 鏡像）
 
-## 最新完成輪次（R67：1.0.151／10151，2026-10-10，待實機驗收）
+## 最新完成輪次（R68：1.0.152／10152，2026-10-10，待實機驗收）
+
+- **需求**：訓練課表語音指南。
+- **現況**：R60 已有基本語音（僅步驟切換播報一次），本輪擴充為完整語音指南。
+- **新增模組**：`lib\workout-voice-guide.ts`（純邏輯）。
+- **五種事件**：`start`／`step`／`countdown`（剩 10 秒）／`cue`（偏離持續 20 秒，冷卻 60 秒）／`complete`。
+- **純函式**：`resolveWorkoutVoiceEvents`（不修改傳入 state）；`speedKmhToPaceSecPerKm`；`resolveWorkoutPaceCue`。
+- **畫面**：`components\workout-progress-panel.tsx` 改用 `voiceStateRef`；`cue` 計算一次，畫面與語音共用。
+- **i18n**：13 個 `core-ui.*.json` 新增 `workouts.voiceStart`／`voiceCountdown`／`voiceComplete`。
+- **測試**：`tests\workout-voice-guide.test.ts`（15 tests）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1106 passed (1106)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **交付**：1.0.152／10152，APK 54,534,200 bytes、SHA-256[:16] `6797be733159f91b`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.152-10152-arm-release.apk`（`COPY OK`）。
+
+## R67 完成輪次（1.0.151／10151，2026-10-10，待實機驗收）
 
 - **需求**：配速目標（min/km）＋閾值配速設定。
 - **設計決策**：`targetValue` 為 **閾值配速的倍數**（1.0 = 閾值配速、1.25 = 比閾值慢 25%、0.92 = 比閾值快 8%）。**數字越大越慢**。

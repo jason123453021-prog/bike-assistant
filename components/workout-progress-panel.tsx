@@ -20,9 +20,18 @@ import {
   resolveWorkoutPowerCue,
   resolveWorkoutStepProgress,
   resolveWorkoutTargetPaceSecPerKm,
+  resolveWorkoutTargetPowerW,
   type StructuredWorkout,
+  type WorkoutPowerCue,
   type WorkoutStepKind,
 } from "@/lib/workout-builder";
+import {
+  INITIAL_WORKOUT_VOICE_GUIDE_STATE,
+  resolveWorkoutPaceCue,
+  resolveWorkoutVoiceEvents,
+  speedKmhToPaceSecPerKm,
+  type WorkoutVoiceGuideState,
+} from "@/lib/workout-voice-guide";
 
 const STEP_KIND_I18N_KEY: Record<WorkoutStepKind, string> = {
   warmup: "workouts.stepKindWarmup",
@@ -60,53 +69,103 @@ function WorkoutProgressPanelInner({
   const { t } = useTranslation();
   // 自行訂閱高頻讀數（R53 契約）：主畫面不需傳 elapsed／power，也不會每秒重繪。
   const live = useRideLiveReadings();
-  const lastStepIndexRef = useRef(-1);
+  // R68：語音指南狀態（純資料，事件由 `lib/workout-voice-guide.ts` 的純函式決定）。
+  const voiceStateRef = useRef<WorkoutVoiceGuideState>(
+    INITIAL_WORKOUT_VOICE_GUIDE_STATE,
+  );
 
   const progress = resolveWorkoutStepProgress(workout, live.elapsed, ftpW);
 
-  // 步驟切換時播報（ZWIFT 式）。deps 只放基本型別，避免每次 render 重跑。
-  const stepIndex = progress?.stepIndex ?? -1;
-  const stepKind = progress?.step.kind;
-  const targetMin = progress?.targetPowerW?.min;
-  const targetMax = progress?.targetPowerW?.max;
-  const targetValue = progress?.step.targetValue;
   // R67：配速目標（跑步課表）。
   const paceRange = progress
     ? resolveWorkoutTargetPaceSecPerKm(progress.step, thresholdPaceSecPerKm)
     : null;
-  const paceMin = paceRange?.min;
-  const paceMax = paceRange?.max;
 
+  // R68：目前提示（功率目標優先，其次配速目標）。
+  const cue: WorkoutPowerCue = progress
+    ? progress.targetPowerW
+      ? resolveWorkoutPowerCue(live.currentPower, progress.targetPowerW)
+      : resolveWorkoutPaceCue(
+          speedKmhToPaceSecPerKm(live.currentSpeed),
+          paceRange,
+        )
+    : "unknown";
+
+  // R68：語音指南。每秒（`live.elapsed` 變化）檢查一次，事件由純函式決定；
+  // 事件種類：start／step／countdown／cue／complete。
   useEffect(() => {
-    if (stepIndex < 0 || !stepKind) return;
-    if (lastStepIndexRef.current === stepIndex) return;
-    lastStepIndexRef.current = stepIndex;
-    const kindLabel = t(STEP_KIND_I18N_KEY[stepKind]);
-    const target =
-      targetMin !== undefined && targetMax !== undefined
-        ? `${targetMin}–${targetMax} W`
-        : paceMin !== undefined && paceMax !== undefined
-          ? `${formatPaceSecPerKm(paceMin)}–${formatPaceSecPerKm(paceMax)} /km`
-          : t("workouts.targetRpe", { value: targetValue ?? 0 });
-    void speakWorkoutStep(
-      t("workouts.voiceStepChange", { kind: kindLabel, target }),
-      ttsEnabled,
-    );
+    const result = resolveWorkoutVoiceEvents({
+      state: voiceStateRef.current,
+      progress,
+      elapsedSec: live.elapsed,
+      cue,
+      stepCount: workout.steps.length,
+    });
+    voiceStateRef.current = result.state;
+    if (!ttsEnabled || result.events.length === 0) return;
+    for (const event of result.events) {
+      if (event.type === "start") {
+        void speakWorkoutStep(
+          t("workouts.voiceStart", {
+            name: workout.name,
+            count: event.stepCount,
+          }),
+          ttsEnabled,
+        );
+      } else if (event.type === "step") {
+        const step = workout.steps[event.stepIndex];
+        const powerRange = step ? resolveWorkoutTargetPowerW(step, ftpW) : null;
+        const stepPaceRange = step
+          ? resolveWorkoutTargetPaceSecPerKm(step, thresholdPaceSecPerKm)
+          : null;
+        const target = powerRange
+          ? `${powerRange.min}–${powerRange.max} W`
+          : stepPaceRange
+            ? `${formatPaceSecPerKm(stepPaceRange.min)}–${formatPaceSecPerKm(stepPaceRange.max)} /km`
+            : t("workouts.targetRpe", { value: step?.targetValue ?? 0 });
+        void speakWorkoutStep(
+          t("workouts.voiceStepChange", {
+            kind: t(STEP_KIND_I18N_KEY[event.stepKind]),
+            target,
+          }),
+          ttsEnabled,
+        );
+      } else if (event.type === "countdown") {
+        void speakWorkoutStep(
+          t("workouts.voiceCountdown", {
+            kind: t(STEP_KIND_I18N_KEY[progress?.step.kind ?? "steady"]),
+            seconds: event.secondsLeft,
+          }),
+          ttsEnabled,
+        );
+      } else if (event.type === "cue") {
+        void speakWorkoutStep(
+          t(
+            event.cue === "speed-up"
+              ? "workouts.cueSpeedUp"
+              : "workouts.cueSlowDown",
+          ),
+          ttsEnabled,
+        );
+      } else if (event.type === "complete") {
+        void speakWorkoutStep(t("workouts.voiceComplete"), ttsEnabled);
+      }
+    }
   }, [
-    stepIndex,
-    stepKind,
-    targetMin,
-    targetMax,
-    paceMin,
-    paceMax,
-    targetValue,
-    t,
+    live.elapsed,
+    live.currentSpeed,
+    live.currentPower,
+    cue,
+    progress,
+    workout,
+    ftpW,
+    thresholdPaceSecPerKm,
     ttsEnabled,
+    t,
   ]);
 
   if (!progress) return null;
 
-  const cue = resolveWorkoutPowerCue(live.currentPower, progress.targetPowerW);
   const cueColor =
     cue === "on-target"
       ? colors.success

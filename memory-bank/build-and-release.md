@@ -1,6 +1,20 @@
 # 本機建置路徑與方法（build-and-release.md）
 
-## 最新建置交付（R67：1.0.151／10151，2026-10-10）
+## 最新建置交付（R68：1.0.152／10152，2026-10-10）
+
+- **本輪性質：功能新增**（使用者要求「訓練課表有語音指南嗎？幫我加入」）。
+- 現況：R60 已有基本語音（僅步驟切換播報一次），本輪擴充為**完整語音指南**（5 種事件）。
+- 程式面改動：新增 `lib\workout-voice-guide.ts`（`WORKOUT_COUNTDOWN_SEC`／`WORKOUT_CUE_MIN_DURATION_SEC`／`WORKOUT_CUE_COOLDOWN_SEC`／`WORKOUT_PACE_CUE_TOLERANCE_SEC_PER_KM`／`WORKOUT_PACE_MIN_SPEED_KMH`／`WorkoutVoiceGuideState`／`INITIAL_WORKOUT_VOICE_GUIDE_STATE`／`WorkoutVoiceEvent`／`resolveWorkoutVoiceEvents`／`speedKmhToPaceSecPerKm`／`resolveWorkoutPaceCue`）；`components\workout-progress-panel.tsx`（`voiceStateRef` ＋ 5 種事件組字）；13 個 `core-ui.*.json`（新增 `workouts.voiceStart`／`voiceCountdown`／`voiceComplete`）；`tests\workout-voice-guide.test.ts`（15 tests）。
+- `.tmp\build-apk-1.0.152.cmd` 於 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*` 簽章環境變數，不執行 `expo prebuild`；**本輪原位輸出成功，未使用 relocate**。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會以 `A problem occurred starting process 'command 'node''` 在 6 秒內失敗。**`node_modules\.bin\vitest.cmd` 同樣需要這行**。
+- 建置 log `.tmp\build-1.0.152.log`：`BUILD SUCCESSFUL in 7m 9s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.152-recheck.cmd`／`.tmp\build-1.0.152-recheck.log`：`BUILD SUCCESSFUL in 1m 21s`，`:app:createBundleReleaseJsAndAssets`、`:app:packageRelease`、`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- 產物：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,534,200 bytes、SHA-256[:16] `6797be733159f91b`、mtime `2026-10-10T10:48:28.651Z`；專案備份 `.tmp\app-release-1.0.152-arm.apk`（`.tmp\r68-promote-apk.cjs` → `PROMOTE OK`）；桌面交付 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.152-10152-arm-release.apk`。
+- 驗證：`aapt2 dump badging` → `versionCode=10152`／`versionName=1.0.152`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`；`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`；`.tmp\r68-delivery-check.cjs` → `DISTINCT_SHA=1`／`ADDED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`。
+- 驗證鏈：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1106 passed (1106)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- 交付：`node scripts\copy-apk-to-worksheet.cjs 1.0.152 10152` → 先刪除舊版 1.0.151 APK，再複製 → `COPY OK`。
+- 實機驗收仍由使用者安裝 APK 完成（§6.1：不得啟動模擬器）。
+
+## 建置交付（R67：1.0.151／10151，2026-10-10）
 
 - **本輪性質：功能新增**（使用者要求「配速目標（min/km）：需新增 `targetType: "pace"` 與閾值配速設定」）。
 - 設計決策：`targetValue` 為 **閾值配速的倍數**（1.0 = 閾值配速、1.25 = 比閾值慢 25%、0.92 = 比閾值快 8%）。**數字越大越慢**（與功率相反，但符合跑者直覺）。

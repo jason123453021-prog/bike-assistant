@@ -1,8 +1,60 @@
 # 當前上下文（activeContext.md）
 
-- 更新時間：2026-10-10（**R67 → 1.0.151／10151 已建置及交付，待使用者實機驗收；跑步課表改用配速目標（min/km）＋閾值配速設定**）
+- 更新時間：2026-10-10（**R68 → 1.0.152／10152 已建置及交付，待使用者實機驗收；訓練課表完整語音指南**）
 
-## R67 最新狀態（跑步課表改用配速目標（min/km）＋閾值配速設定）
+## R68 最新狀態（訓練課表完整語音指南）
+
+### 需求：訓練課表語音指南
+
+**現況**：R60 已有基本語音（僅步驟切換播報一次 `voiceStepChange`），本輪擴充為**完整語音指南**。
+
+**設計決策**：語音判定抽成**純函式**（依 §4.1 畫面與邏輯分離）；畫面只負責把事件轉成語音。
+
+**新增模組**（`lib/workout-voice-guide.ts`）：
+
+| 常數 | 值 | 說明 |
+| --- | --- | --- |
+| `WORKOUT_COUNTDOWN_SEC` | 10 | 步驟結束前倒數門檻 |
+| `WORKOUT_CUE_MIN_DURATION_SEC` | 20 | 偏離需持續多久才播報 |
+| `WORKOUT_CUE_COOLDOWN_SEC` | 60 | 同方向提示冷卻 |
+| `WORKOUT_PACE_CUE_TOLERANCE_SEC_PER_KM` | 15 | 配速提示容差 |
+| `WORKOUT_PACE_MIN_SPEED_KMH` | 1 | 低於此速度視為靜止 |
+
+**五種語音事件**：
+
+| 事件 | 時機 | 頻率 |
+| --- | --- | --- |
+| `start` | 課表開始 | 一次 |
+| `step` | 步驟切換 | 每步驟一次 |
+| `countdown` | 步驟剩 10 秒 | 每步驟一次 |
+| `cue` | 偏離目標持續 20 秒 | 同方向冷卻 60 秒 |
+| `complete` | 課表完成 | 一次 |
+
+**狀態**（`WorkoutVoiceGuideState`）：`announcedStart`／`announcedStepIndex`／`announcedCountdownStepIndex`／`cueDirection`／`cueSinceSec`／`lastCueAnnouncedAtSec`／`announcedComplete`。
+
+**純函式**：`resolveWorkoutVoiceEvents(input)` → `{ events, state }`；**不修改傳入的 `state`**（測試有斷言）。
+
+**配速提示**：`speedKmhToPaceSecPerKm(speedKmh)`（< 1 km/h 回 `null`）＋ `resolveWorkoutPaceCue(currentPace, targetPace)`。**配速數值越大越慢**，因此「超過上限 + 容差」＝太慢（`speed-up`）。
+
+**提示優先序**：功率目標優先（`progress.targetPowerW` 存在時用 `resolveWorkoutPowerCue`），其次配速目標。
+
+**畫面**（`components/workout-progress-panel.tsx`）：改用 `voiceStateRef` ＋ `resolveWorkoutVoiceEvents`；`cue` 計算一次，畫面提示與語音共用。
+
+**語音函式**：一律走 `speakWorkoutStep`（**不可用 `speakNavigationGuidance`**，`tests/map-heading-stability-ui.test.ts` 守衛）。
+
+**靜音行為**：`ttsEnabled` 為 false 時**仍會推進狀態**（避免開啟語音後補播舊事件），只是不呼叫 `speakWorkoutStep`。
+
+**i18n**：13 個 `core-ui.*.json` 新增 `workouts.voiceStart`／`voiceCountdown`／`voiceComplete`；提示文字重用 `workouts.cueSpeedUp`／`cueSlowDown`。
+
+**測試**：新增 `tests/workout-voice-guide.test.ts`（15 tests）。
+
+**驗證**：`tsc --noEmit` 0 錯；`eslint .` 0 errors 0 warnings；全量 Vitest **209 檔／1106 tests 全通過**；`expo export --platform web` → `Exported: dist`。
+
+**交付**：1.0.152／10152，APK 54,534,200 bytes、SHA-256[:16] `6797be733159f91b`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.152-10152-arm-release.apk`（`COPY OK`）。
+
+**待實機驗收**：①開始課表後立即聽到「開始課表 …，共 N 個步驟」②步驟切換聽到「暖身，目標 …」③步驟剩 10 秒聽到「暖身 剩 10 秒」④低於目標功率 20 秒以上聽到「請加速」（60 秒內不重複）⑤課表跑完聽到「課表完成，辛苦了」⑥關閉語音 → 全部靜音但畫面提示仍正常。
+
+## R67 狀態（跑步課表改用配速目標（min/km）＋閾值配速設定）
 
 ### 需求：配速目標（min/km）＋閾值配速設定
 

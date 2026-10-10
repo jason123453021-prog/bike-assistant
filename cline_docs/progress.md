@@ -1,6 +1,39 @@
 # 進度紀錄（progress.md）
 
-- 更新時間：2026-10-10（**R67 → 1.0.151／10151 已建置交付，實機驗收待使用者；跑步課表改用配速目標（min/km）＋閾值配速設定**）
+- 更新時間：2026-10-10（**R68 → 1.0.152／10152 已建置交付，實機驗收待使用者；訓練課表完整語音指南**）
+
+## DONE（R68：訓練課表完整語音指南）
+
+| 項目 | 證據 |
+| --- | --- |
+| **需求** | 使用者問「訓練課表有語音指南嗎？幫我加入」 |
+| 現況 | R60 已有基本語音（僅步驟切換播報一次 `voiceStepChange`），本輪擴充為**完整語音指南** |
+| 設計決策 | 語音判定抽成**純函式**（依 §4.1 畫面與邏輯分離）；畫面只負責把事件轉成語音 |
+| 新增模組 | `lib/workout-voice-guide.ts` |
+| 五種事件 | `start`（課表開始，一次）／`step`（步驟切換，每步驟一次）／`countdown`（步驟剩 10 秒，每步驟一次）／`cue`（偏離目標持續 20 秒，同方向冷卻 60 秒）／`complete`（課表完成，一次） |
+| 常數 | `WORKOUT_COUNTDOWN_SEC = 10`／`WORKOUT_CUE_MIN_DURATION_SEC = 20`／`WORKOUT_CUE_COOLDOWN_SEC = 60`／`WORKOUT_PACE_CUE_TOLERANCE_SEC_PER_KM = 15`／`WORKOUT_PACE_MIN_SPEED_KMH = 1` |
+| 狀態 | `WorkoutVoiceGuideState`：`announcedStart`／`announcedStepIndex`／`announcedCountdownStepIndex`／`cueDirection`／`cueSinceSec`／`lastCueAnnouncedAtSec`／`announcedComplete` |
+| 純函式 | `resolveWorkoutVoiceEvents(input)` → `{ events, state }`；**不修改傳入的 `state`**（測試有斷言） |
+| 配速提示 | `speedKmhToPaceSecPerKm(speedKmh)`（< 1 km/h 回 `null`）＋ `resolveWorkoutPaceCue(currentPace, targetPace)`；**配速數值越大越慢**，超過上限 + 容差 = 太慢（`speed-up`） |
+| 提示優先序 | 功率目標優先（`progress.targetPowerW` 存在時用 `resolveWorkoutPowerCue`），其次配速目標 |
+| 畫面 | `components/workout-progress-panel.tsx` 改用 `voiceStateRef` ＋ `resolveWorkoutVoiceEvents`；`cue` 計算一次，畫面提示與語音共用 |
+| 語音函式 | 一律走 `speakWorkoutStep`（**不可用 `speakNavigationGuidance`**，`tests/map-heading-stability-ui.test.ts` 守衛） |
+| 靜音行為 | `ttsEnabled` 為 false 時**仍會推進狀態**（避免開啟語音後補播舊事件），只是不呼叫 `speakWorkoutStep` |
+| i18n | 13 個 `core-ui.*.json` 新增 `workouts.voiceStart`／`voiceCountdown`／`voiceComplete`（工具 `.tmp/r68-add-voice-guide-i18n.cjs`，13/13 OK）；提示文字重用 `workouts.cueSpeedUp`／`cueSlowDown` |
+| 測試 | 新增 `tests/workout-voice-guide.test.ts`（15 tests：5 種事件、20 秒門檻、60 秒冷卻、回到目標重置、純函式、配速換算與提示） |
+| 型別檢查 | `npx tsc --noEmit` → **0 錯** |
+| Lint | `npx eslint .` → **0 errors 0 warnings** |
+| 全量測試 | **Test Files 209 passed (209)**、**Tests 1106 passed (1106)** ＝ **0 failed**（R67 為 209／1091；+15 tests 正是新增的語音指南測試） |
+| Web 建置 | `npx expo export --platform web` → `Exported: dist` |
+| 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.152 / 10152** |
+| 建置 | `.tmp/build-apk-1.0.152.cmd`：`BUILD SUCCESSFUL in 7m 9s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.152.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.152-recheck.cmd` → `BUILD SUCCESSFUL in 1m 21s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,534,200 bytes**、SHA-256[:16] `6797be733159f91b`、mtime `2026-10-10T10:48:28.651Z`；備份 `.tmp/app-release-1.0.152-arm.apk`（`.tmp/r68-promote-apk.cjs` → `PROMOTE OK`） |
+| ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10152'`／`versionName='1.0.152'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
+| BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
+| 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.152 10152` → 先刪除舊版 `bike_assistant-1.0.151-10151-arm-release.apk`，再複製 → `COPY OK ✅` |
+| 交付一致性 | `.tmp/r68-delivery-check.cjs` → 三份皆 `6797be733159f91b`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**（`workouts.voiceStart`／`voiceCountdown`／`voiceComplete`／`開始課表`／`課表完成，辛苦了` 全 FOUND）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`** |
+| 待實機驗收 | 安裝 1.0.152：①「結構化課表」→ 選課表 → 「開始此課表」→ 開始騎乘後**立即聽到**「開始課表 …，共 N 個步驟」②步驟切換時聽到「暖身，目標 …」③步驟剩 10 秒時聽到「暖身 剩 10 秒」④刻意低於目標功率 20 秒以上 → 聽到「請加速」（60 秒內不重複）⑤課表跑完 → 聽到「課表完成，辛苦了」⑥設定關閉語音 → 全部靜音但畫面提示仍正常 |
 
 ## DONE（R67：跑步課表改用配速目標（min/km）＋閾值配速設定）
 

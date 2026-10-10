@@ -1,5 +1,15 @@
 # systemPatterns（memory-bank 鏡像）
 
+## R68 契約（1.0.152）
+
+- **課表語音指南純邏輯在 `lib\workout-voice-guide.ts`**；畫面只負責把事件轉成語音。
+- **五種事件**：`start`（一次）／`step`（每步驟一次）／`countdown`（剩 `WORKOUT_COUNTDOWN_SEC` = 10 秒，每步驟一次）／`cue`（偏離持續 `WORKOUT_CUE_MIN_DURATION_SEC` = 20 秒，同方向冷卻 `WORKOUT_CUE_COOLDOWN_SEC` = 60 秒）／`complete`（一次）。
+- **`resolveWorkoutVoiceEvents(input)` 是純函式**：回傳 `{ events, state }`，**不修改傳入的 `state`**。
+- **配速提示**：`speedKmhToPaceSecPerKm`（< 1 km/h 回 `null`）＋ `resolveWorkoutPaceCue`；容差 15 秒/公里；**配速數值越大越慢**。
+- **提示優先序**：功率優先，其次配速。
+- **語音一律走 `speakWorkoutStep`**（不可用 `speakNavigationGuidance`）。
+- **`ttsEnabled` false 時仍推進狀態**（避免開啟語音後補播舊事件）。
+
 ## R67 契約（1.0.151）
 
 - **三種目標類型**（`WorkoutTargetType`）：

@@ -1,6 +1,22 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R67：1.0.151／10151 已建置交付，待使用者實機驗收）
+## 最新狀態（R68：1.0.152／10152 已建置交付，待使用者實機驗收）
+
+- **需求**：訓練課表語音指南。
+- **現況**：R60 已有基本語音（僅步驟切換播報一次），本輪擴充為完整語音指南。
+- **新增模組**：`lib\workout-voice-guide.ts`（純邏輯）。
+- **五種事件**：`start`（一次）／`step`（每步驟一次）／`countdown`（剩 10 秒，每步驟一次）／`cue`（偏離持續 20 秒，冷卻 60 秒）／`complete`（一次）。
+- **常數**：`WORKOUT_COUNTDOWN_SEC = 10`／`WORKOUT_CUE_MIN_DURATION_SEC = 20`／`WORKOUT_CUE_COOLDOWN_SEC = 60`／`WORKOUT_PACE_CUE_TOLERANCE_SEC_PER_KM = 15`／`WORKOUT_PACE_MIN_SPEED_KMH = 1`。
+- **純函式**：`resolveWorkoutVoiceEvents(input)` → `{ events, state }`（不修改傳入 state）；`speedKmhToPaceSecPerKm`；`resolveWorkoutPaceCue`。
+- **提示優先序**：功率優先，其次配速。
+- **畫面**：`components\workout-progress-panel.tsx` 改用 `voiceStateRef`；`cue` 計算一次，畫面與語音共用。
+- **靜音行為**：`ttsEnabled` false 時仍推進狀態，只是不播報。
+- **i18n**：13 個 `core-ui.*.json` 新增 `workouts.voiceStart`／`voiceCountdown`／`voiceComplete`。
+- **測試**：`tests\workout-voice-guide.test.ts`（15 tests）。
+- **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1106 passed (1106)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
+- **交付**：1.0.152／10152，APK 54,534,200 bytes、SHA-256[:16] `6797be733159f91b`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.152-10152-arm-release.apk`（`COPY OK`）。
+
+## R67 狀態（1.0.151／10151 已建置交付，待使用者實機驗收）
 
 - **需求**：配速目標（min/km）＋閾值配速設定。
 - **設計決策**：`targetValue` 為 **閾值配速的倍數**（1.0 = 閾值配速、1.25 = 比閾值慢 25%、0.92 = 比閾值快 8%）。**數字越大越慢**（與功率相反，但符合跑者直覺）。
