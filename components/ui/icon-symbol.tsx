@@ -100,6 +100,8 @@ const MAPPING = {
   // Segments & workouts (R51)
   "flag.checkered": "flag",
   "list.bullet.rectangle": "list-alt",
+  // Running (R67)
+  "figure.run": "directions-run",
 } as IconMapping;
 
 export function IconSymbol({

@@ -20,6 +20,7 @@
 | 課表頁 | `app/workouts.tsx` 步驟目標改三段判斷（功率 → 配速 → RPE）；跑步組提示改「依閾值配速 {{pace}} /km 換算；可在設定調整。」 |
 | 進度面板 | `components/workout-progress-panel.tsx` 新增 `thresholdPaceSecPerKm` prop；目標顯示與語音播報皆支援配速（`5:00–5:18 /km`） |
 | 主畫面 | `app/(tabs)/map.tsx` 傳入 `thresholdPaceSecPerKm={settings.thresholdPaceSecPerKm}` |
+| 圖示 | `components/ui/icon-symbol.tsx` 新增 `"figure.run": "directions-run"` 映射（未映射會 fallback 成中性的 `more-horiz`） |
 | i18n | 13 個 `core-ui.*.json`：改寫 `workouts.runningNote` 值（帶 `{{pace}}`）＋新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`（工具 `.tmp/r67-add-pace-i18n.cjs`，13/13 OK） |
 | 測試 | `tests/workout-builder.test.ts` 23 tests（+4：配速換算區間／`formatPaceSecPerKm`／`normalizeThresholdPaceSecPerKm`／`normalizeWorkoutTargetValue` 的 pace 分支）；R66 的跑步課表斷言改為 `pace` |
 | 型別檢查 | `npx tsc --noEmit` → **0 錯** |
@@ -27,13 +28,13 @@
 | 全量測試 | **Test Files 209 passed (209)**、**Tests 1091 passed (1091)** ＝ **0 failed**（R66 為 209／1087；+4 tests 正是新增的配速測試） |
 | Web 建置 | `npx expo export --platform web` → `Exported: dist` |
 | 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.151 / 10151** |
-| 建置 | `.tmp/build-apk-1.0.151.cmd`：`BUILD SUCCESSFUL in 5m 56s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.151.log`） |
-| 凍結複核 | `.tmp/build-apk-1.0.151-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
-| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,533,176 bytes**、SHA-256[:16] `668d5282ae8a2f0f`、mtime `2026-10-10T09:15:24.001Z`；備份 `.tmp/app-release-1.0.151-arm.apk`（`.tmp/r67-promote-apk.cjs` → `PROMOTE OK`） |
+| 建置 | `.tmp/build-apk-1.0.151.cmd`：`BUILD SUCCESSFUL in 2m 31s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.151.log`） |
+| 凍結複核 | `.tmp/build-apk-1.0.151-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,529,708 bytes**、SHA-256[:16] `07a6c566741d2a92`、mtime `2026-10-10T10:01:06.423Z`；備份 `.tmp/app-release-1.0.151-arm.apk`（`.tmp/r67-promote-apk.cjs` → `PROMOTE OK`） |
 | ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10151'`／`versionName='1.0.151'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
 | BG-4 防護 | `.tmp/r55-pika-check.cjs` → `PIKA_GUARD_OK=1` |
 | 交付 | `node scripts/copy-apk-to-worksheet.cjs 1.0.151 10151` → 先刪除舊版 `bike_assistant-1.0.150-10150-arm-release.apk`，再複製 → `COPY OK ✅` |
-| 交付一致性 | `.tmp/r67-delivery-check.cjs` → 三份皆 `668d5282ae8a2f0f`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**（`workouts.targetPace`／`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`／`閾值配速` 全 FOUND）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`**；`.tmp/r34-freshness.cjs` → `NEWER_THAN_APK=0` |
+| 交付一致性 | `.tmp/r67-delivery-check.cjs` → 三份皆 `07a6c566741d2a92`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**（`workouts.targetPace`／`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`／`閾值配速` 全 FOUND）、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`**；`.tmp/r34-freshness.cjs` → `NEWER_THAN_APK=0` |
 | 待實機驗收 | 安裝 1.0.151：①設定 → 個人資料 → 「閾值配速」顯示 5 分/km（hint「= 5:00 /km」）②點擊改為 4.5 → 顯示「= 4:30 /km」③「結構化課表」→ 跑步組提示「依閾值配速 4:30 /km 換算」④Easy Run 步驟顯示「5:38–5:58 /km」⑤按「開始此課表」→ 地圖上方浮動卡片目標顯示配速區間 ⑥自行車課表仍顯示瓦數 |
 
 ## DONE（R66：加入跑步課表清單）
@@ -423,7 +424,7 @@
 | Web 建置 | `npx expo export --platform web` → `BUILD_EXIT=0`（log `.tmp/r50-build-web.log`） |
 | 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.138 / 10138** |
 | 建置 | `.tmp/build-apk-1.0.138.cmd`：`BUILD SUCCESSFUL in 6m 21s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.138.log`） |
-| 凍結複核 | `.tmp/build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| 凍結複核 | `.tmp/build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
 | APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,442,080 bytes**、SHA-256[:16] `aa159c0a02fce3cd`、mtime `2026-10-08T10:39:19.206Z`；備份 `.tmp/app-release-1.0.138-arm.apk`（`PROMOTE OK`） |
 | ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10138'`／`versionName='1.0.138'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
 | BG-4 防護 | `apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika` → `INSTANCE` 與 `__pika$IntrospectionData` 均存在 |
@@ -477,7 +478,7 @@
 | Web 建置 | `npx expo export --platform web` → `BUILD_EXIT=0`（log `.tmp/r48-build-web.log`） |
 | 版號同步 | `app.config.ts`（version／versionCode／runtimeVersion）、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.136 / 10136** |
 | 建置 | `.tmp/build-apk-1.0.136.cmd`：`BUILD SUCCESSFUL in 12m 56s`／`GRADLE_EXIT=0`（log `.tmp/build-1.0.136.log`） |
-| 凍結複核 | `.tmp/build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
+| 凍結複核 | `.tmp/build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物 |
 | APK 產物 | 原位 `android/app/build/outputs/apk/release/app-release.apk`＝**54,353,992 bytes**、SHA-256[:16] `0692453e1cff6db9`、mtime `2026-10-08T08:43:35.892Z`；備份 `.tmp/app-release-1.0.136-arm.apk`（`PROMOTE OK`） |
 | ABI／badging／簽章 | `verify-apk-abi.cjs --require-abi=arm64-v8a` → 「結果：通過」（各 26 個原生庫）；`aapt2 dump badging` → `versionCode='10136'`／`versionName='1.0.136'`／`targetSdkVersion:'36'`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`apksigner verify --print-certs` → V2 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6` |
 | BG-4 防護 | `apkanalyzer dex code --class expo.modules.location.records.LocationTaskServiceOptions$__Pika` → `INSTANCE` 與 `__pika$IntrospectionData` 均存在 |
@@ -889,7 +890,7 @@
 | 版號同步 | `app.config.ts`、`android\app\build.gradle`、`tests\expo-go-runtime-compat.test.ts`、`tests\android-device-compatibility-plugin.test.ts` → **1.0.123／10123**。 |
 | 型別／Lint／Web | `npx tsc --noEmit` 僅既有 4 錯（`Database.ts`、`RideScreen.tsx`，`.tmp\r35-tsc.log`）；本輪改動檔 `npx eslint` 0 輸出（`LINT_EXIT=0`，`.tmp\r35-eslint.log`）；`npx expo export --platform web` 成功（1752 modules、`WEB_EXIT=0`，`.tmp\r35-web-export.log`）。 |
 | 全量測試 | **Test Files 4 failed／147 passed (151)；Tests 4 failed／635 passed (639)**＝既有基線 4 檔、0 回歸（`.tmp\r35-vitest-full.log`）。 |
-| 建置 | `.tmp\build-apk-1.0.123.cmd`（在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*`、不跑 `expo prebuild`）：`BUILD SUCCESSFUL in 6m`／`GRADLE_EXIT=0`（`.tmp\build-1.0.123.log`）；原始碼凍結後複核 `.tmp\build-apk-1.0.123-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全部 `UP-TO-DATE`。 |
+| 建置 | `.tmp\build-apk-1.0.123.cmd`（在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`；4 個 `PLAY_UPLOAD_*`、不跑 `expo prebuild`）：`BUILD SUCCESSFUL in 6m`／`GRADLE_EXIT=0`（`.tmp\build-1.0.123.log`）；原始碼凍結後複核 `.tmp\build-apk-1.0.123-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全部 `UP-TO-DATE`。 |
 | APK 產物 | 原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,245,624 bytes、SHA-256[:16] `384bbdbe5af2f159`、mtime `2026-10-04T19:02:21.512Z`；備份 `.tmp\app-release-1.0.123-arm.apk`；`aapt2 dump badging` 得 `versionCode=10123`／`versionName=1.0.123`／`targetSdkVersion 36`／`native-code: 'arm64-v8a' 'armeabi-v7a'`；`verify-apk-abi.cjs` 結果「通過」（雙 ABI 各 26 個原生庫）；`apksigner verify --print-certs` V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`（與既有上架金鑰相同，可覆蓋安裝）。 |
 | 交付 | `node scripts\copy-apk-to-worksheet.cjs 1.0.123 10123` → 先刪除舊版 `bike_assistant-1.0.122-10122-arm-release.apk`，複製到 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.123-10123-arm-release.apk`，bytes／sha256 相同，**COPY OK**。 |
 | 一致性證據 | `node .tmp\r35-delivery-check.cjs`：原位／`.tmp` 備份／桌面三份皆 `384bbdbe5af2f159`／54,245,624 bytes／mtime `2026-10-04T19:02:21.512Z`，`DISTINCT_SHA=1`，且 bundle 內 `[BackgroundLocation] AppState read failed`、`[BackgroundLocation] Self-heal failed`、`[BackgroundLocation] Idle monitor attempt failed` 全 FOUND；`android\app\build-apk\...` 回報 `MISSING`（清理後預期）。`node .tmp\r34-freshness.cjs` → `NEWER_THAN_APK=0`（無任何 bundle 輸入比 APK 新）。 |

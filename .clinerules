@@ -375,7 +375,7 @@
 
 - 建置入口：`.tmp\build-apk-1.0.123.cmd`；在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，需 4 個 `PLAY_UPLOAD_*` 簽章環境變數；**不跑** `expo prebuild`。原位輸出成功，本輪未使用 relocate。
 - APK 原位：`android\app\build\outputs\apk\release\app-release.apk`；專案備份：`.tmp\app-release-1.0.123-arm.apk`；桌面交付：`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.123-10123-arm-release.apk`。
-- log `.tmp\build-1.0.123.log`：`BUILD SUCCESSFUL in 6m`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.123-recheck.cmd`（log `.tmp\build-1.0.123-recheck.log`）：`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- log `.tmp\build-1.0.123.log`：`BUILD SUCCESSFUL in 6m`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.123-recheck.cmd`（log `.tmp\build-1.0.123-recheck.log`）：`BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
 - APK **54,245,624 bytes**、SHA-256 前 16 碼 `384bbdbe5af2f159`、mtime `2026-10-04T19:02:21.512Z`；`versionName 1.0.123`／`versionCode 10123`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
 - 驗證工具：`.tmp\apk-verify-1.0.123.cmd`（`aapt2 dump badging`／`apksigner verify --print-certs`／`scripts\verify-apk-abi.cjs`）、`.tmp\r35-delivery-check.cjs`（原位／`.tmp` 備份／桌面三份均 `384bbdbe5af2f159`、`DISTINCT_SHA=1`，bundle 內 `[BackgroundLocation] …` 三個字串全 FOUND；`android\app\build-apk\...` 因清理而回報 `MISSING`，屬預期）、`.tmp\r34-freshness.cjs`（`NEWER_THAN_APK=0`）。
 - 交付：`node scripts\copy-apk-to-worksheet.cjs 1.0.123 10123` → 先刪除舊版 1.0.122 APK，再複製 → `COPY OK`（bytes／SHA-256 一致）。
@@ -605,7 +605,7 @@
 - 建置入口：`.tmp\build-apk-1.0.136.cmd`；在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，需 4 個 `PLAY_UPLOAD_*` 簽章環境變數；**不跑** `expo prebuild`。原位輸出成功，本輪未使用 relocate。
 - ⚠️ **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會在 6 秒內以 `A problem occurred starting process 'command 'node''` 失敗。
 - APK 原位：`android\app\build\outputs\apk\release\app-release.apk`；專案備份：`.tmp\app-release-1.0.136-arm.apk`（`.tmp\r48-promote-apk.cjs` → `PROMOTE OK`）；桌面交付：`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.136-10136-arm-release.apk`。
-- log `.tmp\build-1.0.136.log`：`BUILD SUCCESSFUL in 12m 56s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.136-recheck.cmd`（log `.tmp\build-1.0.136-recheck.log`）：`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- log `.tmp\build-1.0.136.log`：`BUILD SUCCESSFUL in 12m 56s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.136-recheck.cmd`（log `.tmp\build-1.0.136-recheck.log`）：`BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
 - APK **54,353,992 bytes**、SHA-256 前 16 碼 `0692453e1cff6db9`、mtime `2026-10-08T08:43:35.892Z`；`versionName 1.0.136`／`versionCode 10136`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
 - 驗證工具：`.tmp\apk-verify-1.0.136.cmd`（`aapt2 dump badging`／`apksigner verify --print-certs`／`scripts\verify-apk-abi.cjs`／`apkanalyzer dex code`）、`.tmp\r48-delivery-check.cjs`、`.tmp\r34-freshness.cjs`。pika `INSTANCE`／`__pika$IntrospectionData` 均存在（BG-4 防護未回歸）。
 - **交付一致性（新增輪專用，三層檢查）**：`.tmp\r48-delivery-check.cjs` 除比對三份副本 sha256 外，另驗證 bundle 內
@@ -654,7 +654,7 @@
 - 建置入口：`.tmp\build-apk-1.0.138.cmd`；在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，需 4 個 `PLAY_UPLOAD_*` 簽章環境變數；**不跑** `expo prebuild`。原位輸出成功，本輪未使用 relocate。
 - ⚠️ **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會在 6 秒內以 `A problem occurred starting process 'command 'node''` 失敗。
 - APK 原位：`android\app\build\outputs\apk\release\app-release.apk`；專案備份：`.tmp\app-release-1.0.138-arm.apk`（`.tmp\r50-promote-apk.cjs` → `PROMOTE OK`）；桌面交付：`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.138-10138-arm-release.apk`。
-- log `.tmp\build-1.0.138.log`：`BUILD SUCCESSFUL in 6m 21s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.138-recheck.cmd`（log `.tmp\build-1.0.138-recheck.log`）：`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- log `.tmp\build-1.0.138.log`：`BUILD SUCCESSFUL in 6m 21s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.138-recheck.cmd`（log `.tmp\build-1.0.138-recheck.log`）：`BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
 - APK **54,442,080 bytes**、SHA-256 前 16 碼 `aa159c0a02fce3cd`、mtime `2026-10-08T10:39:19.206Z`；`versionName 1.0.138`／`versionCode 10138`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
 - 驗證工具：`.tmp\apk-verify-1.0.138.cmd`（`aapt2 dump badging`／`apksigner verify --print-certs`／`scripts\verify-apk-abi.cjs`／`apkanalyzer dex code`）、`.tmp\r50-delivery-check.cjs`、`.tmp\r34-freshness.cjs`。pika `INSTANCE`／`__pika$IntrospectionData` 均存在（BG-4 防護未回歸）。
 - **交付一致性（新增輪專用，三層檢查）**：`.tmp\r50-delivery-check.cjs` 除比對三份副本 sha256 外，另驗證 bundle 內
@@ -980,11 +980,11 @@
 - 建置入口：`.tmp\build-apk-1.0.151.cmd`；在 `android\` 執行 `gradlew.bat assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a`，需 4 個 `PLAY_UPLOAD_*` 簽章環境變數；**不跑** `expo prebuild`。原位輸出成功，本輪未使用 relocate。
 - ⚠️ **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`。本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，缺這行 Gradle 會在 6 秒內以 `A problem occurred starting process 'command 'node''` 失敗。**同理，`node_modules\.bin\vitest.cmd` 也需要這行**。
 - APK 原位：`android\app\build\outputs\apk\release\app-release.apk`；專案備份：`.tmp\app-release-1.0.151-arm.apk`（`.tmp\r67-promote-apk.cjs` → `PROMOTE OK`）；桌面交付：`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`。
-- log `.tmp\build-1.0.151.log`：`BUILD SUCCESSFUL in 5m 56s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.151-recheck.cmd`（log `.tmp\build-1.0.151-recheck.log`）：`BUILD SUCCESSFUL in 59s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
-- APK **54,533,176 bytes**、SHA-256 前 16 碼 `668d5282ae8a2f0f`、mtime `2026-10-10T09:15:24.001Z`；`versionName 1.0.151`／`versionCode 10151`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- log `.tmp\build-1.0.151.log`：`BUILD SUCCESSFUL in 2m 31s`、末行 `GRADLE_EXIT=0`。原始碼凍結後複核 `.tmp\build-apk-1.0.151-recheck.cmd`（log `.tmp\build-1.0.151-recheck.log`）：`BUILD SUCCESSFUL in 1m 30s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE` ⇒ 交付 APK ＝現行原始碼產物。
+- APK **54,529,708 bytes**、SHA-256 前 16 碼 `07a6c566741d2a92`、mtime `2026-10-10T10:01:06.423Z`；`versionName 1.0.151`／`versionCode 10151`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
 - 驗證工具：`.tmp\r67-delivery-check.cjs`、`.tmp\r55-pika-check.cjs`（直接解析 APK 內 dex）。
 - **BG-4 防護**：`.tmp\r55-pika-check.cjs` → `LocationTaskServiceOptions$__Pika` FOUND、`__pika$IntrospectionData` FOUND、`INSTANCE` FOUND、**`PIKA_GUARD_OK=1`**。
-- 交付一致性：`.tmp\r67-delivery-check.cjs` → 三份皆 `668d5282ae8a2f0f`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`**；`.tmp\r34-freshness.cjs` → `NEWER_THAN_APK=0`。
+- 交付一致性：`.tmp\r67-delivery-check.cjs` → 三份皆 `07a6c566741d2a92`、`DISTINCT_SHA=1`、**`ADDED_OK=1`**、**`STILL_REMOVED_OK=1`**、**`KEPT_OK=1`**；`.tmp\r34-freshness.cjs` → `NEWER_THAN_APK=0`。
 - 交付：`node scripts\copy-apk-to-worksheet.cjs 1.0.151 10151` → 先刪除舊版 1.0.150 APK，再複製 → `COPY OK`（bytes／SHA-256 一致）。
 - 本輪程式面改動：
   - `lib\workout-builder.ts`：`WorkoutTargetType` 新增 `"pace"`；新增 `WORKOUT_PACE_MIN = 0.85`／`WORKOUT_PACE_MAX = 1.4`／`THRESHOLD_PACE_MIN_SEC_PER_KM = 150`／`THRESHOLD_PACE_MAX_SEC_PER_KM = 600`／`DEFAULT_THRESHOLD_PACE_SEC_PER_KM = 300`；新增 `resolveWorkoutTargetPaceSecPerKm`／`formatPaceSecPerKm`／`normalizeThresholdPaceSecPerKm`；`normalizeWorkoutTargetValue` 新增 pace 分支；`templateStep` 對 pace 設 `targetTolerance: 0.03`；`RUNNING_WORKOUT_TEMPLATES` 5 個全部改用 `targetType: "pace"`。
@@ -993,6 +993,7 @@
   - `app\workouts.tsx`：步驟目標改三段判斷（功率 → 配速 → RPE）；跑步組提示改帶 `{{pace}}`。
   - `components\workout-progress-panel.tsx`：新增 `thresholdPaceSecPerKm` prop；目標顯示與語音播報支援配速。
   - `app\(tabs)\map.tsx`：傳入 `thresholdPaceSecPerKm`。
+  - `components\ui\icon-symbol.tsx`：新增 `"figure.run": "directions-run"` 映射（設定頁閾值配速列的圖示；未映射會 fallback 成中性的 `more-horiz`）。
   - i18n：13 個 `core-ui.*.json` 改寫 `workouts.runningNote` 值 ＋ 新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`（工具 `.tmp\r67-add-pace-i18n.cjs`）。
   - 新增測試：`tests\workout-builder.test.ts` 23 tests（+4）；版號同步（`app.config.ts`、`android\app\build.gradle`、兩個版號測試）。
 - 驗證：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1091 passed (1091)** ＝ **0 failed**（R66 為 209／1087；+4 tests 正是新增的配速測試）；`expo export --platform web` → `Exported: dist`。

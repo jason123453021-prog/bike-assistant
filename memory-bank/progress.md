@@ -9,11 +9,11 @@
 - **新增函式**：`resolveWorkoutTargetPaceSecPerKm`／`formatPaceSecPerKm`／`normalizeThresholdPaceSecPerKm`；`normalizeWorkoutTargetValue` 新增 pace 分支。
 - **跑步課表**：`RUNNING_WORKOUT_TEMPLATES` 5 個全部改用 `targetType: "pace"`；`templateStep` 對 pace 設 `targetTolerance: 0.03`。
 - **設定**：`lib\settings-context.tsx` 新增 `thresholdPaceSecPerKm: number`（四處）；設定頁新增「閾值配速」列（以分/公里輸入）。
-- **UI**：`app\workouts.tsx` 步驟目標三段判斷（功率 → 配速 → RPE）；`components\workout-progress-panel.tsx` 新增 `thresholdPaceSecPerKm` prop。
+- **UI**：`app\workouts.tsx` 步驟目標三段判斷（功率 → 配速 → RPE）；`components\workout-progress-panel.tsx` 新增 `thresholdPaceSecPerKm` prop；`components\ui\icon-symbol.tsx` 新增 `"figure.run": "directions-run"` 映射。
 - **i18n**：13 個 `core-ui.*.json` 改寫 `workouts.runningNote` 值 ＋ 新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`。
 - **測試**：`tests\workout-builder.test.ts` 23 tests（+4）。
 - **驗證**：`tsc --noEmit` **0 錯**；`npx eslint .` **0 errors 0 warnings**；全量 Vitest **209 passed (209)**、**1091 passed (1091)** ＝ **0 failed**；`expo export --platform web` → `Exported: dist`。
-- **交付**：1.0.151／10151，APK 54,533,176 bytes、SHA-256[:16] `668d5282ae8a2f0f`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
+- **交付**：1.0.151／10151，APK 54,529,708 bytes、SHA-256[:16] `07a6c566741d2a92`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
 
 ## R66 完成輪次（1.0.150／10150，2026-10-10，待實機驗收）
 
@@ -159,7 +159,7 @@
 - **i18n**：13 個 `core-ui.*.json` 各新增 `routeBuilder`（26 鍵）；頂層鍵 11 → 12。
 - **新增測試**：`tests\route-builder.test.ts`（13）、`tests\offline-map-cache.test.ts`（7）；**更新** `tests\route-service.test.ts`（+5，共 18）＝ 25 tests。
 - 驗證：`tsc --noEmit` 僅既有 4 錯；改動檔 ESLint 0 errors 0 warnings；全量 Vitest **4 failed／180 passed (184)**、**4 failed／917 passed (921)**（既有基線 4 檔／4 tests、0 回歸）；`expo export --platform web` → `BUILD_EXIT=0`。
-- 建置：`.tmp\build-apk-1.0.138.cmd` → `BUILD SUCCESSFUL in 6m 21s`／`GRADLE_EXIT=0`；凍結複核 `.tmp\build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，三任務全 `UP-TO-DATE`。
+- 建置：`.tmp\build-apk-1.0.138.cmd` → `BUILD SUCCESSFUL in 6m 21s`／`GRADLE_EXIT=0`；凍結複核 `.tmp\build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，三任務全 `UP-TO-DATE`。
 - APK：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,442,080 bytes、SHA-256[:16] `aa159c0a02fce3cd`、mtime `2026-10-08T10:39:19.206Z`；備份 `.tmp\app-release-1.0.138-arm.apk`（`PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.138-10138-arm-release.apk`（舊 1.0.137 已刪、`COPY OK`）。
 - 一致性（新增輪專用）：`.tmp\r50-delivery-check.cjs` → 三份皆 `aa159c0a02fce3cd`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；`NEWER_THAN_APK=0`。
 - **下一輪候選（尚餘 2 項）**：⑦ 分段 Segments ⑧ 結構化課表 → R51。
@@ -188,7 +188,7 @@
 - **i18n**：13 個 `core-ui.*.json` 各新增 `training` 區塊（28 鍵；頂層鍵 8 → 9）。
 - **新增測試**：`tests\chart-scale.test.ts`（12）、`tests\ride-history-index.test.ts`（10）、`tests\power-curve.test.ts`（11）＝ 33 tests。
 - 驗證：`tsc --noEmit` 僅既有 4 錯；改動檔 ESLint 0 errors 0 warnings；全量 Vitest **4 failed／176 passed (180)**、**4 failed／857 passed (861)**（既有基線 4 檔／4 tests、0 回歸）；`expo export --platform web` → `BUILD_EXIT=0`。
-- 建置：`.tmp\build-apk-1.0.136.cmd` → `BUILD SUCCESSFUL in 12m 56s`／`GRADLE_EXIT=0`；凍結複核 `.tmp\build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，三任務全 `UP-TO-DATE`。
+- 建置：`.tmp\build-apk-1.0.136.cmd` → `BUILD SUCCESSFUL in 12m 56s`／`GRADLE_EXIT=0`；凍結複核 `.tmp\build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，三任務全 `UP-TO-DATE`。
 - APK：原位 `android\app\build\outputs\apk\release\app-release.apk`＝54,353,992 bytes、SHA-256[:16] `0692453e1cff6db9`、mtime `2026-10-08T08:43:35.892Z`；備份 `.tmp\app-release-1.0.136-arm.apk`（`PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.136-10136-arm-release.apk`（舊 1.0.135 已刪、`COPY OK`）。
 - 一致性（新增輪專用）：`.tmp\r48-delivery-check.cjs` → 三份皆 `0692453e1cff6db9`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；`NEWER_THAN_APK=0`。
 - **下一輪候選（尚餘 6 項）**：③ 目標／挑戰／年度統計 ④ 裝備追蹤／保養提醒 ⑤ 路線建立（多點）⑥ 離線地圖 ⑦ 分段 Segments ⑧ 結構化課表。

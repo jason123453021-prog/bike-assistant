@@ -46,11 +46,13 @@
 
 **進度面板**（`components/workout-progress-panel.tsx`）：新增 `thresholdPaceSecPerKm` prop；目標顯示與語音播報皆支援配速（`5:00–5:18 /km`）。
 
+**圖示**（`components/ui/icon-symbol.tsx`）：新增 `"figure.run": "directions-run"` 映射（設定頁閾值配速列的圖示；未映射會 fallback 成中性的 `more-horiz`）。
+
 **i18n**：13 個 `core-ui.*.json` 改寫 `workouts.runningNote` 值（帶 `{{pace}}`）＋新增 `workouts.targetPace`、`settingsDetail.thresholdPace`／`minutesPerKm`／`thresholdPaceHint`。
 
 **驗證**：`tsc --noEmit` 0 錯；`eslint .` 0 errors 0 warnings；全量 Vitest **209 檔／1091 tests 全通過**；`expo export --platform web` → `Exported: dist`。
 
-**交付**：1.0.151／10151，APK 54,533,176 bytes、SHA-256[:16] `668d5282ae8a2f0f`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
+**交付**：1.0.151／10151，APK 54,529,708 bytes、SHA-256[:16] `07a6c566741d2a92`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.151-10151-arm-release.apk`（`COPY OK`）。
 
 **待實機驗收**：①設定 → 個人資料 → 「閾值配速」顯示 5 分/km ②改為 4.5 → 顯示「= 4:30 /km」③「結構化課表」→ 跑步組提示「依閾值配速 4:30 /km 換算」④Easy Run 步驟顯示「5:38–5:58 /km」⑤按「開始此課表」→ 地圖上方浮動卡片目標顯示配速區間 ⑥自行車課表仍顯示瓦數。
 
@@ -516,7 +518,7 @@ R61 加入的摔車偵測已**完整移除**（UI ＋ 邏輯 ＋ 設定 ＋ i18n
 - **i18n**：13 個 `lib/i18n/locales/core-ui.*.json` 各新增 `routeBuilder`（26 鍵）；頂層鍵 11 → 12。
 - **驗證**：`tsc --noEmit` 僅既有 4 錯；改動檔 ESLint **0 errors 0 warnings**；全量 Vitest **4 failed／180 passed (184)**、**4 failed／917 passed (921)**＝既有基線 4 檔／4 tests、**0 回歸**；`expo export --platform web` → `BUILD_EXIT=0`。
 - **版號同步**：`app.config.ts`、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.138 / 10138**。
-- **1.0.138 Release**：`.tmp/build-apk-1.0.138.cmd` → `BUILD SUCCESSFUL in 6m 21s`／`GRADLE_EXIT=0`；凍結複核 `.tmp/build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，三任務全 `UP-TO-DATE`。
+- **1.0.138 Release**：`.tmp/build-apk-1.0.138.cmd` → `BUILD SUCCESSFUL in 6m 21s`／`GRADLE_EXIT=0`；凍結複核 `.tmp/build-apk-1.0.138-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，三任務全 `UP-TO-DATE`。
 - **APK**：原位 `android\app\build\outputs\apk\release\app-release.apk`＝**54,442,080 bytes**、SHA-256[:16] `aa159c0a02fce3cd`、mtime `2026-10-08T10:39:19.206Z`；備份 `.tmp\app-release-1.0.138-arm.apk`（`PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.138-10138-arm-release.apk`（舊 1.0.137 已刪、`COPY OK`）。
 - **交付一致性**：`.tmp\r50-delivery-check.cjs` → 三份皆 `aa159c0a02fce3cd`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；`NEWER_THAN_APK=0`。pika `INSTANCE`／`__pika$IntrospectionData` 均存在。
 - **待使用者實機驗收**：①路線分析頁出現「路線建立」入口 ②可加入 2–10 個途經點（地址搜尋／目前位置）、上移下移移除 ③建立路線後顯示距離／時間／轉彎數 ④「儲存並前往導航」後地圖頁顯示該路線 ⑤地圖圖磚在第二次瀏覽同一區域時明顯較快（IndexedDB 命中）⑥13 語系文字正確。
@@ -558,7 +560,7 @@ R61 加入的摔車偵測已**完整移除**（UI ＋ 邏輯 ＋ 設定 ＋ i18n
 - **i18n**：13 個 `lib/i18n/locales/core-ui.*.json` 各新增 `training` 區塊（28 鍵；頂層鍵 8 → 9）。
 - **驗證**：`tsc --noEmit` 僅既有 4 錯；改動檔 ESLint **0 errors 0 warnings**；全量 Vitest **4 failed／176 passed (180)**、**4 failed／857 passed (861)**＝既有基線 4 檔／4 tests、**0 回歸**；`expo export --platform web` → `BUILD_EXIT=0`。
 - **版號同步**：`app.config.ts`、`android/app/build.gradle`、`tests/expo-go-runtime-compat.test.ts`、`tests/android-device-compatibility-plugin.test.ts` → **1.0.136 / 10136**。
-- **1.0.136 Release**：`.tmp/build-apk-1.0.136.cmd` → `BUILD SUCCESSFUL in 12m 56s`／`GRADLE_EXIT=0`；凍結複核 `.tmp/build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 59s`，三任務全 `UP-TO-DATE`。
+- **1.0.136 Release**：`.tmp/build-apk-1.0.136.cmd` → `BUILD SUCCESSFUL in 12m 56s`／`GRADLE_EXIT=0`；凍結複核 `.tmp/build-apk-1.0.136-recheck.cmd` → `BUILD SUCCESSFUL in 1m 30s`，三任務全 `UP-TO-DATE`。
 - **APK**：原位 `android\app\build\outputs\apk\release\app-release.apk`＝**54,353,992 bytes**、SHA-256[:16] `0692453e1cff6db9`、mtime `2026-10-08T08:43:35.892Z`；備份 `.tmp\app-release-1.0.136-arm.apk`（`PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.136-10136-arm-release.apk`（舊 1.0.135 已刪、`COPY OK`）。
 - **交付一致性**：`.tmp\r48-delivery-check.cjs` → 三份皆 `0692453e1cff6db9`、`DISTINCT_SHA=1`、`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；`NEWER_THAN_APK=0`。pika `INSTANCE`／`__pika$IntrospectionData` 均存在。
 - **待使用者實機驗收**：①歷史頁出現「訓練分析」入口 ②CTL／ATL／TSB 三線圖與今日建議正確 ③功率曲線顯示各時距最佳瓦數與來源日期 ④無資料時顯示「資料不足」⑤13 語系文字正確。
