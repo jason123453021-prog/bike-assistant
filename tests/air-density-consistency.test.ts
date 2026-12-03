@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { calcAirDensity } from "../lib/power-calc";
 
+
 const projectRoot = resolve(__dirname, "..");
 const mapSource = readFileSync(
   resolve(projectRoot, "app/(tabs)/map.tsx"),
@@ -39,23 +40,29 @@ describe("空氣密度與濕度連動", () => {
 });
 
 describe("顯示層空氣密度一致性守門", () => {
-  it("導航頁每次天氣更新都以溫度與濕度計算空氣密度", () => {
-    expect(mapSource).toContain("calcAirDensity(w.temperature, w.humidity)");
+  it("導航頁每次天氣更新都以溫度、濕度與氣壓計算空氣密度", () => {
+    expect(mapSource).toContain(
+      "calcAirDensity(w.temperature, w.humidity, w.pressurePa)",
+    );
     expect(mapSource).not.toContain("calcAirDensity(w.temperature);");
   });
 
   it("路線頁顯示的空氣密度與卡片顯示的即時溫濕度同源", () => {
     const normalized = navigateSource.replace(/\s+/g, " ");
     expect(normalized).toContain(
-      "calcAirDensity( routeWeather?.temperature ?? routeTempC, routeWeather?.humidity ?? forecastEnvironment.humidity, )",
+      "calcAirDensity( routeWeather?.temperature ?? routeTempC, routeWeather?.humidity ?? forecastEnvironment.humidity, routeWeather?.pressurePa ?? 101_325, )",
     );
     expect(navigateSource).toContain("routeAirDensity.toFixed(3)");
     expect(navigateSource).not.toContain("routeAirDensity.toFixed(4)");
   });
 
-  it("路線頁標示 FTP 來源並以方位呈現風向", () => {
+  it("路線頁標示 FTP 來源，風向以路線行進方向呈現相對風向（無路線退回風速）", () => {
     expect(navigateSource).toContain('t("routes.automaticFtpDefault")');
     expect(navigateSource).toContain('t("routes.automaticFtpFromHistory"');
-    expect(navigateSource).toContain("getCompassLabel(");
+    // R77：有導航路線時以順風／逆風呈現。
+    expect(navigateSource).toContain("getRelativeWindInfo(");
+    expect(navigateSource).toContain("routeLookaheadHeading(");
+    // R93：沒有路線時退回風速顯示，不得再出現方位（getCompassLabel 已移除）。
+    expect(navigateSource).not.toContain("getCompassLabel");
   });
 });

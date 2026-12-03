@@ -48,6 +48,7 @@ const DEFAULT_FIELDS: SimplifiedModeFields = {
   showDirection: false,
   showGrade: false,
   showPower: false,
+  showPowerToWeight: false,
   showAvgSpeed: false,
   showCalories: false,
   showPausedTime: false,
@@ -83,7 +84,7 @@ export function SimplifiedNavOverlay({
     Record<SimplifiedFieldKey, () => { value: string; label: string } | null>
   > = {
     showDistance: () =>
-      f.showDistance ? { value: distance.toFixed(2), label: "公里" } : null,
+      f.showDistance ? { value: distance.toFixed(3), label: "公里" } : null,
     showElapsed: () =>
       f.showElapsed ? { value: elapsedTime, label: "時間" } : null,
     showCurrentTime: () =>
@@ -93,14 +94,22 @@ export function SimplifiedNavOverlay({
         ? {
             value:
               grade !== undefined
-                ? `${grade > 0 ? "+" : ""}${grade.toFixed(1)}%`
+                ? `${grade > 0 ? "+" : ""}${grade.toFixed(2)}%`
                 : "--",
             label: "坡度",
           }
         : null,
     showPower: () =>
       f.showPower
-        ? { value: power !== undefined ? `${power}W` : "--", label: "功率" }
+        ? {
+            value:
+              power !== undefined && power > 0
+                ? `${power.toFixed(1)}W`
+                : power !== undefined
+                  ? "0W"
+                  : "--",
+            label: "功率",
+          }
         : null,
     showAvgSpeed: () =>
       f.showAvgSpeed
@@ -125,7 +134,7 @@ export function SimplifiedNavOverlay({
       f.showTotalAscent
         ? {
             value:
-              totalAscent !== undefined ? `${totalAscent.toFixed(0)}` : "0",
+              totalAscent !== undefined ? `${totalAscent.toFixed(1)}` : "0",
             label: "m 爬升",
           }
         : null,

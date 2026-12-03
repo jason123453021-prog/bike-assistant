@@ -7,6 +7,7 @@ import {
 
 const weather = {
   temperature: 26,
+  apparentTemperature: 28,
   humidity: 88,
   windSpeed: 4,
   windDirection: 90,

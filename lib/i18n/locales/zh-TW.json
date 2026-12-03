@@ -6,7 +6,11 @@
     "cancel": "取消",
     "close": "關閉",
     "save": "儲存",
-    "done": "完成"
+    "done": "完成",
+    "km": "公里",
+    "m": "公尺",
+    "dismiss": "關閉",
+    "gotIt": "知道了"
   },
   "tabs": {
     "navigation": "導航",
@@ -347,6 +351,15 @@
     "time": "時間",
     "pace": "配速",
     "ascentDescent": "爬／降",
+    "climbSegments": "爬坡分段",
+    "descentSegments": "下坡分段",
+    "climbSegmentsHint": "依 Garmin ClimbPro 三條件（長度 ≥500 m、平均坡度 ≥3%、難度分數）由儲存的軌跡偵測。",
+    "climbIndex": "#",
+    "climbLength": "長度",
+    "climbAscent": "爬升",
+    "climbDescent": "下降",
+    "climbAvgGrade": "平均坡度",
+    "climbCategory": "分級",
     "elevationBandDistribution": "海拔區間分布",
     "elevationBandsHint": "依本次儲存的 GPS 海拔與軌跡距離建立，不使用外部地形資料。",
     "timeInBand": "停留",
@@ -384,7 +397,8 @@
     "averageTemperature": "平均溫度",
     "averageHumidity": "平均濕度",
     "averageWindSpeed": "平均風速",
-    "calculationSource": "計算來源"
+    "calculationSource": "計算來源",
+    "avgPowerToWeight": "平均推力比"
   },
   "share": {
     "title": "分享卡片",

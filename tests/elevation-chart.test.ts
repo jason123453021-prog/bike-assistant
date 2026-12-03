@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { maxOf, minOf } from '../lib/numeric-aggregate';
 
 type RideStatistics = {
   id: string;
@@ -44,8 +45,8 @@ describe('ElevationChart', () => {
       .map((p) => p.altitude || 0)
       .filter((a) => a !== undefined);
 
-    const minElevation = Math.min(...elevations);
-    const maxElevation = Math.max(...elevations);
+    const minElevation = minOf(elevations) ?? 0;
+    const maxElevation = maxOf(elevations) ?? 0;
     const elevationRange = maxElevation - minElevation;
 
     expect(minElevation).toBe(50);
@@ -122,8 +123,8 @@ describe('ElevationChart', () => {
       .map((p) => p.altitude || 0)
       .filter((a) => a !== undefined);
 
-    const minElevation = Math.min(...elevations);
-    const maxElevation = Math.max(...elevations);
+    const minElevation = minOf(elevations) ?? 0;
+    const maxElevation = maxOf(elevations) ?? 0;
     const elevationRange = maxElevation - minElevation;
 
     const labels = [];

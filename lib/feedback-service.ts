@@ -126,6 +126,47 @@ export async function speakWorkoutStep(text: string, enabled: boolean) {
 }
 
 /**
+ * R87：導航岔路語音提醒（GPX 匯入或釘選導航時，明顯岔路 ≥35° 的左右轉）。
+ * 守衛禁止 `map.tsx` 出現 `speakNavigationGuidance`，因此岔路播報必須走獨立函式。
+ */
+export async function speakTurnAlert(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+/**
+ * R87：偏離路線語音提醒。與岔路語音分開，方便日後獨立調整節奏與冷卻。
+ */
+export async function speakOffRouteAlert(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+/**
+ * R89：降雨臨近語音提醒（「前方 X 分鐘內有雨」）。
+ * 獨立函式，方便日後獨立調整節奏與冷卻。
+ */
+export async function speakRainAlert(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+/**
+ * R89：抵達目的地語音提醒。獨立函式，與岔路／偏離提醒分開。
+ */
+export async function speakArrivalAlert(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+/**
+ * ETA 配速表的超前／落後語音提醒（本輪新增）。
+ *
+ * **刻意與 `speakNavigationGuidance` 分開**：`tests/map-heading-stability-ui.test.ts`
+ * 守衛 `map.tsx` 不得出現導航轉向語音，因此配速播報必須走獨立函式。
+ */
+export async function speakEtaStatus(text: string, enabled: boolean) {
+  await speak(text, enabled);
+}
+
+
+/**
  * 依目前智慧補給計畫組合可直接聽懂的提醒內容。這項計算完全在本機完成，
  * 因此不依賴網路或雲端語音服務。
  */

@@ -18,6 +18,10 @@
 
 import { reportRecoverableIssue } from './release-safe-log';
 import { clampHaversineTerm } from "./geo-distance";
+import {
+  FAMILIARITY_SWITCH_RATIO,
+  routeFamiliarityRatio,
+} from "./route-familiarity";
 
 export interface RouteCoordinate {
   latitude: number;
@@ -78,8 +82,12 @@ const BROUTER_RETRY_DELAY_MS = 700;
 const BROUTER_MAX_ATTEMPTS = 2;
 // 端點被吸附到道路時可接受的最遠距離；超出即視為目標落在不可通行區域。
 const MAX_ENDPOINT_SNAP_DISTANCE_M = 120;
-/** 自行車道路線距離多出此比例以上時，視為不合理繞路。 */
-export const CYCLEWAY_MAX_DETOUR_RATIO = 1.3;
+/**
+ * 自行車道路線距離多出此比例以上時，視為不合理繞路。
+ * R87：對標 Strava「不無謂繞路」的規劃核心——門檻由 1.3 收緊至 1.15，
+ * 讓自行車道偏好只在小幅繞路時採用（Strava 預設路線相當直接）。
+ */
+export const CYCLEWAY_MAX_DETOUR_RATIO = 1.15;
 /** 僅因極小時間差不放棄自行車道；超過此比例才視為明顯較慢。 */
 export const CYCLEWAY_MAX_DURATION_RATIO = 1.2;
 /**
@@ -145,11 +153,21 @@ function translateType(type: string): string {
   return map[type?.toLowerCase()] ?? type ?? "";
 }
 
-function parseOsrmSteps(steps: any[]): TurnStep[] {
+/** OSRM steps 元素的最小介面（僅取本專案實際使用的欄位）。 */
+interface OsrmStep {
+  distance?: number;
+  maneuver?: {
+    type?: string;
+    modifier?: string;
+    location?: number[];
+  };
+}
+
+function parseOsrmSteps(steps: OsrmStep[]): TurnStep[] {
   if (!steps || !Array.isArray(steps)) return [];
   return steps
-    .filter((s: any) => s.maneuver)
-    .map((s: any) => {
+    .filter((s) => s?.maneuver)
+    .map((s) => {
       const type = s.maneuver?.type ?? "";
       const modifier = s.maneuver?.modifier ?? "";
       const loc = s.maneuver?.location ?? [0, 0];
@@ -468,7 +486,7 @@ async function fetchOsrmRoute(
       reportRecoverableIssue("[RouteService] OSM bike endpoint snap is too far from a routable road");
       return null;
     }
-    const allSteps: any[] = [];
+    const allSteps: OsrmStep[] = [];
     for (const leg of route.legs ?? []) {
       if (leg.steps) allSteps.push(...leg.steps);
     }
@@ -502,7 +520,8 @@ async function fetchOsrmRoute(
 export async function fetchBikeRoute(
   from: RouteCoordinate,
   to: RouteCoordinate,
-  preferCycleway: boolean = true
+  preferCycleway: boolean = true,
+  familiarCells?: ReadonlySet<string> | null,
 ): Promise<RouteResult | null> {
   // 兩點距離太近（< 20m）不需要路由
   const directDist = haversine(from.latitude, from.longitude, to.latitude, to.longitude);
@@ -533,6 +552,7 @@ export async function fetchBikeRoute(
     cyclewayRoute,
     roadRoute,
     roadSignalProbe?.trafficSignalCount ?? null,
+    familiarCells,
   );
 }
 
@@ -678,7 +698,7 @@ async function fetchOsrmRouteVia(
       return null;
     }
 
-    const allSteps: any[] = [];
+    const allSteps: OsrmStep[] = [];
     for (const leg of route.legs ?? []) {
       if (leg.steps) allSteps.push(...leg.steps);
     }
@@ -710,6 +730,7 @@ async function fetchOsrmRouteVia(
 export async function fetchBikeRouteViaWaypoints(
   waypoints: readonly RouteCoordinate[],
   preferCycleway: boolean = true,
+  familiarCells?: ReadonlySet<string> | null,
 ): Promise<RouteResult | null> {
   if (waypoints.length < 2) return null;
 
@@ -726,6 +747,7 @@ export async function fetchBikeRouteViaWaypoints(
     cyclewayRoute,
     roadRoute,
     roadSignalProbe?.trafficSignalCount ?? null,
+    familiarCells,
   );
 }
 
@@ -748,7 +770,7 @@ export function shouldProbeRoadSignals(
       ? cyclewayRoute.durationSec / roadRoute.durationSec
       : 1;
   return (
-    distanceRatio > CYCLEWAY_MAX_DETOUR_RATIO ||
+    (distanceRatio > CYCLEWAY_MAX_DETOUR_RATIO && durationRatio >= 1) ||
     (distanceRatio > 1.1 && durationRatio > CYCLEWAY_MAX_DURATION_RATIO)
   );
 }
@@ -756,14 +778,16 @@ export function shouldProbeRoadSignals(
 /**
  * 自行車道優先的候選選擇規則。
  * 1. 預設一律採用自行車道（Brouter trekking）候選。
- * 2. 自行車道明顯繞路（距離超過一般道路 30%），且一般車道的號誌化路口不多時，改採一般車道。
- * 3. 沒有號誌資料時，維持原本的保守規則：只有距離超過 30%，或同時明顯更遠且時間多出 20% 才改走一般道路。
- * 這可維持自行車道偏好，又不會在繞行／迂迴路網中產生不合常理的導航。
+ * 2. R87 對標 Strava「不無謂繞路」：自行車道繞路超過 15% **且沒有換到更快的時間**，
+ *    且一般車道的號誌化路口不多時，改採一般車道——繞路必須有時間效益才合理。
+ * 3. 沒有號誌資料時，維持原本的保守規則：只有「繞路且沒變快」，或同時明顯更遠且
+ *    時間多出 20% 才改走一般道路。這可維持自行車道偏好，又不會產生不合常理的導航。
  */
 export function selectBikeRouteCandidate(
   cyclewayRoute: RouteResult | null,
   roadRoute: RouteResult | null,
   roadSignalCount?: number | null,
+  familiarCells?: ReadonlySet<string> | null,
 ): RouteResult | null {
   if (!cyclewayRoute) return roadRoute;
   if (!roadRoute) return cyclewayRoute;
@@ -772,7 +796,9 @@ export function selectBikeRouteCandidate(
   const durationRatio = cyclewayRoute.durationSec > 0 && roadRoute.durationSec > 0
     ? cyclewayRoute.durationSec / roadRoute.durationSec
     : 1;
-  const isMaterialDetour = distanceRatio > CYCLEWAY_MAX_DETOUR_RATIO;
+  // R87：繞路必須「沒有換到更快的時間」才算無謂——更快就值得繞。
+  const isMaterialDetour =
+    distanceRatio > CYCLEWAY_MAX_DETOUR_RATIO && durationRatio >= 1;
   const isSlowerAndLonger = distanceRatio > 1.1 && durationRatio > CYCLEWAY_MAX_DURATION_RATIO;
   const isExtremeDetour = distanceRatio > CYCLEWAY_EXTREME_DETOUR_RATIO;
   const roadSignalCountValue = roadSignalCount ?? roadRoute.trafficSignalCount;
@@ -781,8 +807,26 @@ export function selectBikeRouteCandidate(
     roadSignalCountValue !== null &&
     Number.isFinite(roadSignalCountValue);
 
-  // 沒有明顯繞路也沒有明顯更慢時，一律維持自行車道優先。
-  if (!isMaterialDetour && !isSlowerAndLonger) return cyclewayRoute;
+  // 沒有明顯繞路也沒有明顯更慢時，一律維持自行車道優先；
+  // R88 例外：一般道路候選「顯著更貼近使用者常騎的路段」時改走之
+  //（需求 13「車友熱門度」的本機等效——Brouter 無法改變路線本身，只能在候選間選擇）。
+  // 熟悉度不介入「自行車道有時間效益」的案例（durationRatio < 1＝更快就值得繞，R87 語意）。
+  if (!isMaterialDetour && !isSlowerAndLonger) {
+    if (familiarCells && familiarCells.size > 0 && durationRatio >= 1) {
+      const cyclewayFamiliarity = routeFamiliarityRatio(
+        cyclewayRoute.coordinates,
+        familiarCells,
+      );
+      const roadFamiliarity = routeFamiliarityRatio(
+        roadRoute.coordinates,
+        familiarCells,
+      );
+      if (roadFamiliarity - cyclewayFamiliarity >= FAMILIARITY_SWITCH_RATIO) {
+        return roadRoute;
+      }
+    }
+    return cyclewayRoute;
+  }
 
   // 已知一般車道紅綠燈偏多時，仍優先自行車道；只有繞路過於極端才改走一般車道。
   if (isMaterialDetour && hasRoadSignalData && !isLowTrafficSignalRoute(roadRoute, roadSignalCountValue)) {

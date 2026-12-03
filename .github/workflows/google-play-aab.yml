@@ -88,11 +88,11 @@ jobs:
 
       - name: 建置 Google Play Android App Bundle
         working-directory: android
-        run: ./gradlew bundleRelease --no-daemon --stacktrace
+        run: ./gradlew bundlePaidRelease --no-daemon --stacktrace
 
       - name: 驗證封裝 AAB 未含受限制開機 action
         run: |
-          aab="$(find android/app/build/outputs/bundle/release -type f -name '*.aab' -print -quit)"
+          aab="$(find android/app/build/outputs/bundle/paidRelease -type f -name '*.aab' -print -quit)"
           test -n "$aab"
           test -s android/app/build/outputs/mapping/release/mapping.txt
           if unzip -p "$aab" base/manifest/AndroidManifest.xml | grep -aoE '[[:print:]]{3,}' | grep -E 'android.intent.action.(BOOT_COMPLETED|REBOOT|QUICKBOOT_POWERON)|com.htc.intent.action.QUICKBOOT_POWERON'; then
@@ -114,6 +114,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bike-assistant-google-play-aab
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: android/app/build/outputs/bundle/paidRelease/*.aab
           if-no-files-found: error
           retention-days: 14

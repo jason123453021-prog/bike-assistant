@@ -90,3 +90,21 @@ export function hasCompletedTouchGuardHold(input: {
     input.nowMs - input.startedAtMs >= Math.max(0, input.requiredHoldMs - toleranceMs)
   );
 }
+
+/**
+ * R114→R117：降雨時是否應自動上鎖防誤觸。
+ *
+ * 雨水落在螢幕上會產生幽靈觸控（誤觸地圖平移／控制按鈕）；騎乘中偵測到降水就
+ * 自動上鎖一次。**不要求使用者已啟用「防誤觸」設定**（R117 修正）：降雨防誤觸是
+ * 保護機制而非偏好，先前要求設定開啟使得關閉該設定的使用者在雨中仍然誤觸。
+ *
+ * 不自動解鎖——解鎖一律由使用者長按完成；雨停後重置由呼叫端管理（同一場雨只鎖
+ * 一次，避免使用者解鎖後又被鎖回）。
+ */
+export function shouldAutoLockTouchGuardForRain(input: {
+  isRideActive: boolean;
+  currentlyLocked: boolean;
+  isRainy: boolean;
+}): boolean {
+  return input.isRideActive && !input.currentlyLocked && input.isRainy;
+}

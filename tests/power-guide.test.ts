@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  estimateWPrimeJ,
   POWER_GUIDE_ENDURANCE_FTP_RATIO,
   resolvePowerGuide,
   resolvePowerZoneIndex,
+  sustainablePowerForDurationW,
+  W_PRIME_MAX_J,
+  W_PRIME_MIN_J,
   type PowerGuideInput,
 } from "../lib/power-guide";
 
@@ -91,5 +95,21 @@ describe("功率指導（Power Guide）", () => {
     expect(resolvePowerZoneIndex(0.85)).toBe(2);
     expect(resolvePowerZoneIndex(1.0)).toBe(3);
     expect(resolvePowerZoneIndex(1.5)).toBe(4);
+  });
+
+  // R83：以下兩個函式自 lib/stamina-model.ts 搬入（即時體力移除後仍為功率規劃的數學基礎）。
+  it("estimateWPrimeJ 由 FTP 估算 W′ 並夾在 10–30 kJ", () => {
+    expect(estimateWPrimeJ(250)).toBe(25_000);
+    expect(estimateWPrimeJ(50)).toBe(W_PRIME_MIN_J);
+    expect(estimateWPrimeJ(500)).toBe(W_PRIME_MAX_J);
+    expect(estimateWPrimeJ(0)).toBe(20_000);
+    expect(estimateWPrimeJ(Number.NaN)).toBe(20_000);
+  });
+
+  it("sustainablePowerForDurationW 反推指定時長內不耗盡的功率", () => {
+    // CP 250 + 20 kJ / 1000 s = 270 W。
+    expect(sustainablePowerForDurationW(20_000, 250, 1_000)).toBeCloseTo(270, 6);
+    expect(sustainablePowerForDurationW(20_000, 250, 0)).toBe(250);
+    expect(sustainablePowerForDurationW(Number.NaN, 250, 600)).toBe(250);
   });
 });

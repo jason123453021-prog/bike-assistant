@@ -7,18 +7,29 @@ import React, {
   useReducer,
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { analyzeTraining, estimateFTP } from "./tss-calc";
+import { analyzeTraining, calculateRunningTSS, estimateFTP } from "./tss-calc";
+import { DEFAULT_THRESHOLD_PACE_SEC_PER_KM } from "./workout-builder";
+import { applyDemElevationCorrection } from "./elevation-correction";
 import { calculatePersonalBests, type PersonalBest } from "./personal-bests";
 import {
   normalizeRideRecord,
   normalizeRideRecords,
 } from "./ride-record-normalizer";
+import { clearRideSessionSnapshotKeys } from "@/lib/ride-recovery/ride-session-recovery";
 import { estimateAutomaticRpe } from "@/lib/automatic-rpe";
 import { reportRecoverableIssue } from "@/lib/release-safe-log";
 import {
   buildRideSegmentAchievements,
   loadRideSegments,
 } from "@/lib/segments";
+import {
+  buildClimbProfileFromRoute,
+  detectClimbs,
+  detectDescents,
+  CLIMB_SENSITIVITY_THRESHOLDS,
+  type ClimbSegment,
+  type DescentSegment,
+} from "@/lib/climb-pro";
 import {
   buildRideTimeTotals,
   calculatePausedSeconds,
@@ -105,6 +116,8 @@ export interface RideCalculationProfile {
   bikeWeightKg: number;
   ftpW: number;
   autoRpeEnabled?: boolean;
+  /** R89：跑步紀錄的 rTSS 基準（秒/公里）；缺漏時用預設閾值配速。 */
+  thresholdPaceSecPerKm?: number;
   environment?: {
     sampleCount: number;
     averageTemperatureC?: number;
@@ -168,6 +181,8 @@ export interface RideRecord {
   maxSpeed: number; // km/h
   totalAscent: number; // meters
   totalDescent?: number; // 總下降高度 meters
+  /** R89：爬升統計來源——`dem` 為結算時的數值高程模型修正，`gps` 為原始 GPS 海拔。 */
+  elevationSource?: "gps" | "dem";
   maxElevation?: number; // 最大海拔 meters
   minElevation?: number; // 最小海拔 meters
   averageGrade?: number; // 平均上坡坡度 percent
@@ -234,6 +249,10 @@ export interface RideRecord {
   }[];
   /** 自動距離記圈與舊活動既有分圈。 */
   laps?: RideLap[];
+  /** R120：結算時由軌跡偵測的爬坡段（Garmin ClimbPro 對標複盤）。 */
+  climbs?: ClimbSegment[];
+  /** R120：結算時由軌跡偵測的下坡段（Garmin ClimbPro 下坡開關對標複盤）。 */
+  descents?: DescentSegment[];
 }
 
 export interface RideState {
@@ -272,6 +291,11 @@ export interface RideState {
   totalSweatMl: number;
   /** 當前每小時汗液流失率 ml/h */
   currentSweatRatePerHour: number;
+  /**
+   * R82：當前環境熱負荷（0–1，來自 `calculateSweatLoss` 的 `environmentLoad`）。
+   * 供補給確認後的下一輪計畫與 fallback 使用，避免硬編 0。
+   */
+  currentEnvironmentLoad: number;
   /** 當前強度標籤 */
   intensityLabel: string;
   /** 補水次數 */
@@ -313,7 +337,7 @@ export interface RideState {
   lapAnchor: RideLapAnchor;
 }
 
-type RideAction =
+export type RideAction =
   | { type: "START"; hydrationThresholdMl: number }
   | { type: "PAUSE"; source?: RidePauseSource }
   | { type: "RESUME" }
@@ -347,6 +371,8 @@ type RideAction =
       sweatLossMl: number;
       sweatRatePerHour: number;
       intensityLabel: string;
+      /** R82：環境熱負荷（0–1）；未提供時沿用 state 現值。 */
+      environmentLoad?: number;
     }
   | { type: "CONSUME_CALORIES" }
   | { type: "CONSUME_WATER" }
@@ -403,6 +429,7 @@ const initialState: RideState = {
   sweatSinceLastRefill: 0,
   totalSweatMl: 0,
   currentSweatRatePerHour: 0,
+  currentEnvironmentLoad: 0,
   intensityLabel: "休息",
   refillCount: 0,
   hydrationThresholdMl: 250,
@@ -717,6 +744,12 @@ export function rideReducer(state: RideState, action: RideAction): RideState {
         sweatSinceLastRefill: newSweatSince,
         totalSweatMl: newTotalSweat,
         currentSweatRatePerHour: sweatRatePerHour,
+        // R82：環境熱負荷即時更新；未提供時沿用現值（fallback 相容）。
+        currentEnvironmentLoad:
+          typeof action.environmentLoad === "number" &&
+          Number.isFinite(action.environmentLoad)
+            ? Math.min(1, Math.max(0, action.environmentLoad))
+            : state.currentEnvironmentLoad,
         intensityLabel,
       };
     }
@@ -1013,8 +1046,35 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         ftpW,
         state.powerHistory,
       );
+      // R89：跑步紀錄改用配速基準的 rTSS（多數跑者沒有功率計；
+      // 自行車功率模型對跑步的「估算功率」會系統性低估訓練負荷）。
+      const runningTss =
+        state.sportType === "running"
+          ? calculateRunningTSS(
+              movingTime,
+              activityStats.averageSpeedKmh,
+              calculationProfile?.thresholdPaceSecPerKm ??
+                DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+            )
+          : 0;
+      const runningIntensityFactor =
+        state.sportType === "running" &&
+        Number.isFinite(activityStats.averageSpeedKmh) &&
+        (activityStats.averageSpeedKmh ?? 0) > 0
+          ? (calculationProfile?.thresholdPaceSecPerKm ??
+              DEFAULT_THRESHOLD_PACE_SEC_PER_KM) /
+            (3600 / (activityStats.averageSpeedKmh as number))
+          : 0;
+      const effectiveTraining =
+        runningTss > 0
+          ? {
+              ...trainingAnalysis,
+              tss: runningTss,
+              intensityFactor: Math.round(runningIntensityFactor * 100) / 100,
+            }
+          : trainingAnalysis;
       const automaticRpe = estimateAutomaticRpe({
-        intensityFactor: trainingAnalysis.intensityFactor,
+        intensityFactor: effectiveTraining.intensityFactor,
         averagePowerW: activityStats.averagePowerW ?? 0,
         ftpW,
         movingTimeSec: movingTime,
@@ -1065,9 +1125,9 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         activityType: "road",
         sportType: state.sportType,
         mediaItems: [],
-        // 訓練效果分析
-        tss: trainingAnalysis.tss,
-        intensityFactor: trainingAnalysis.intensityFactor,
+        // 訓練效果分析（R89：跑步使用 rTSS）
+        tss: effectiveTraining.tss,
+        intensityFactor: effectiveTraining.intensityFactor,
         normalizedPower: trainingAnalysis.normalizedPower,
         perceivedExertion:
           calculationProfile?.autoRpeEnabled === false
@@ -1114,9 +1174,49 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         reportRecoverableIssue("[RideContext] 分段偵測失敗", error);
       }
+      // R120：爬坡／下坡分段複盤（Garmin ClimbPro 對標）。與分段偵測相同契約：
+      // 沒有符合門檻的段落時不寫入欄位（維持 undefined）；純同步計算、無 I/O，
+      // 任何意外只回報，不得讓「儲存騎乘」整體失敗。使用 all 靈敏度（1500）讓
+      // 歷史複盤能看到每一段符合 Garmin 三條件（長度／平均坡度／分數）的坡。
+      try {
+        const climbProfile = buildClimbProfileFromRoute(state.route);
+        const climbs = detectClimbs(
+          climbProfile,
+          CLIMB_SENSITIVITY_THRESHOLDS.all,
+        );
+        const descents = detectDescents(
+          climbProfile,
+          CLIMB_SENSITIVITY_THRESHOLDS.all,
+        );
+        if (climbs.length > 0) record.climbs = climbs;
+        if (descents.length > 0) record.descents = descents;
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] 爬坡分段偵測失敗", error);
+      }
+      // R89：DEM 海拔修正——結算時以數值高程模型重建爬升／下降／最高／最低，
+      // 縮小 GPS 海拔雜訊造成的偏差（R85 實測爬升比 Strava 低約 22%）。
+      // 離線／逾時／API 失敗一律退回 GPS 海拔，不得讓「儲存騎乘」整體失敗。
+      try {
+        const demCorrection = await applyDemElevationCorrection({
+          route: state.route,
+        });
+        if (demCorrection) {
+          record.totalAscent = demCorrection.totalAscentM;
+          record.totalDescent = demCorrection.totalDescentM;
+          record.maxElevation = demCorrection.maxElevationM;
+          record.minElevation = demCorrection.minElevationM;
+          record.elevationSource = "dem";
+        }
+      } catch (error) {
+        reportRecoverableIssue("[RideContext] DEM 海拔修正失敗", error);
+      }
       dispatch({ type: "ADD_RECORD", record });
       // R41：本機儲存失敗（壞 JSON、配額不足、I/O 錯誤）不得讓「儲存騎乘」整體失敗——
       // 記憶體中的紀錄已由 dispatch 寫入，畫面與統計不受影響。
+      // R117：AsyncStorage Android 的 SQLite 預設上限原為 6MB（已提高至 100MB，見
+      // android/gradle.properties），但仍可能在舊裝置／極端歷史量下寫入失敗。此時先清除
+      // 「崩潰恢復快照」這兩個最大的可捨棄鍵釋放空間，再重試一次——確保騎乘紀錄一定落盤，
+      // 不再出現使用者回報的「長時間騎乘後紀錄直接消失」。
       try {
         const records = parseStoredRecords(
           await AsyncStorage.getItem(STORAGE_KEY),
@@ -1128,6 +1228,24 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
         );
       } catch (error) {
         reportRecoverableIssue("[RideContext] 儲存騎乘紀錄失敗", error);
+        try {
+          await clearRideSessionSnapshotKeys();
+          const retryRecords = parseStoredRecords(
+            await AsyncStorage.getItem(STORAGE_KEY),
+          );
+          if (!retryRecords.some((item) => item.id === record.id)) {
+            retryRecords.unshift(record);
+          }
+          await AsyncStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(retryRecords.slice(0, 100)),
+          );
+        } catch (retryError) {
+          reportRecoverableIssue(
+            "[RideContext] 儲存騎乘紀錄重試仍失敗",
+            retryError,
+          );
+        }
       }
       return record.id;
     },

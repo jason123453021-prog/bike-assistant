@@ -26,8 +26,15 @@ import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/use-colors";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { useRide } from "@/lib/ride-context";
+import { useSettings } from "@/lib/settings-context";
 import { calculateYearlyStats, formatStatDistanceKm } from "@/lib/activity-stats";
 import { formatDuration } from "@/lib/power-calc";
+import { deriveAutoPersonalMetrics } from "@/lib/auto-personal-metrics";
+import {
+  formatPowerToWeightWkg,
+  resolveFtpWkg,
+  resolvePowerToWeightLevel,
+} from "@/lib/power-to-weight";
 import {
   calculateAllGoalProgress,
   createRideGoal,
@@ -106,6 +113,22 @@ export default function GoalsScreen() {
     () => calculateYearlyStats(state.records, new Date().getFullYear()),
     [state.records],
   );
+  // R109：FTP 推力比（W/kg）與能力等級——與設定頁同一套推導（自動估算優先）。
+  const { settings } = useSettings();
+  const autoMetrics = useMemo(
+    () =>
+      deriveAutoPersonalMetrics(state.records, {
+        ftpW: settings.ftp,
+        age: settings.age,
+        birthday: settings.birthday,
+      }),
+    [state.records, settings.ftp, settings.age, settings.birthday],
+  );
+  const effectiveFtpW = settings.autoPersonalMetricsEnabled
+    ? autoMetrics.ftpW
+    : settings.ftp;
+  const ftpWkg = resolveFtpWkg(effectiveFtpW, settings.weight);
+  const ftpLevel = resolvePowerToWeightLevel(ftpWkg);
   const progressList = useMemo(
     () => calculateAllGoalProgress(goals, state.records),
     [goals, state.records],
@@ -215,6 +238,18 @@ export default function GoalsScreen() {
             value={`${Math.round(yearly.totalElevation)} m`}
           />
           <StatCard label={t("goals.yearlyCount")} value={`${yearly.rideCount}`} />
+        </View>
+        <View style={styles.statRow}>
+          <StatCard
+            label={t("goals.ftpWkg")}
+            value={
+              ftpWkg !== null ? `${formatPowerToWeightWkg(ftpWkg)} W/kg` : "--"
+            }
+          />
+          <StatCard
+            label={t("goals.ftpLevel")}
+            value={ftpLevel ? t(ftpLevel.key) : "--"}
+          />
         </View>
 
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>

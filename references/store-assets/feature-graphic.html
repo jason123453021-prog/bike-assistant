@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1024px; height: 500px; overflow: hidden; }
+  body {
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 45%, #2563eb 100%);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 64px;
+  }
+  .left { color: #ffffff; }
+  .title { font-size: 96px; font-weight: 900; letter-spacing: 4px; text-shadow: 0 4px 18px rgba(0,0,0,0.45); }
+  .subtitle { font-size: 30px; font-weight: 700; margin-top: 18px; color: #bfdbfe; letter-spacing: 2px; }
+  .chips { margin-top: 34px; display: flex; gap: 14px; }
+  .chip {
+    font-size: 22px; font-weight: 700; color: #ffffff;
+    background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.45);
+    border-radius: 999px; padding: 8px 22px;
+  }
+  .bike { flex-shrink: 0; margin-right: 8px; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="title">單車助手</div>
+    <div class="subtitle">GPS 騎乘記錄 · 導航 · 補給提醒 · 訓練分析</div>
+    <div class="chips">
+      <span class="chip">功率估算</span>
+      <span class="chip">爬坡偵測</span>
+      <span class="chip">課表指導</span>
+    </div>
+  </div>
+  <svg class="bike" width="300" height="230" viewBox="0 0 300 230" fill="none">
+    <!-- 車輪 -->
+    <circle cx="72" cy="160" r="52" stroke="#fbbf24" stroke-width="10"/>
+    <circle cx="228" cy="160" r="52" stroke="#fbbf24" stroke-width="10"/>
+    <!-- 車架 -->
+    <path d="M72 160 L128 92 L204 92 L228 160 M128 92 L156 160 L228 160 M204 92 L188 60 M176 60 L204 60"
+          stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <!-- 座管與把手 -->
+    <path d="M128 92 L112 58 M104 58 L124 58" stroke="#ffffff" stroke-width="10" stroke-linecap="round" fill="none"/>
+    <!-- 踏板 -->
+    <circle cx="156" cy="160" r="10" fill="#fbbf24"/>
+  </svg>
+</body>
+</html>

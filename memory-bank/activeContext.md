@@ -1,6 +1,315 @@
 # activeContext（memory-bank 鏡像）
 
-## 最新狀態（R69：1.0.153／10153 已建置交付，待使用者實機驗收）
+## 最新狀態（R111：1.0.189／10189——ETA 配速表全套＋團騎＋relay 已交付）
+
+- **ETA 配速表（P0+P1+P2）**：`lib/eta-pacing.ts`（706 行純邏輯）＋`lib/eta-pacing-store.ts`＋`components/eta-pacing-banner.tsx`（memo 葉節點）＋`app/eta-plan.tsx`＋`speakEtaStatus`（獨立語音函式）；滾動修正五模式預設 suggest（不自動改手動目標）。
+- **團騎＋relay**：`server/`（relay-core.mjs＋index.mjs＋README；WS 轉發＋唯讀追蹤頁 `/track/:code`）；客戶端 transport/hook/session-store＋`app/group-ride.tsx`＋地圖 `groupMembers` markers＋GPS publish；settings 新增 `groupRideRelayUrl`／`groupRideDisplayName`。
+- **驗證全過**：tsc 0／ESLint 0/0／Vitest 245 檔 1409 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 OK／凍結複核 1m6s 六任務全 UP-TO-DATE。
+- **產物（1.0.189／10189）**：paid APK 57,571,612（`0e78e4c9a281b694`）／AAB 51,861,396（`234a680da05b967c`）；free APK 57,571,616／AAB 51,861,400；subscription APK 57,571,632／AAB 51,861,474。
+- **交付**：APK COPY OK ×3＋zip ZIP OK ×3＋AAB COPY OK ×3（舊 1.0.188 已清理）；§7.6 釋放 3,708.6 MB。
+- **待實機驗收**：①配速表橫幅與滾動修正 ②團騎（需先部署 relay——LAN 或雲端，見 `server/README.md`）③既有功能回歸。
+- **待辦**：語音對講 PTT、摔車偵測→全隊警報（待使用者確認）、離畫面箭頭、檢查點、俱樂部／活動發現。
+
+## 最新狀態（R110：1.0.188／10188 技術債處理已交付）
+
+- **settings.tsx 抽離**：`components/settings-controls.tsx`（6 子元件＋15 樣式）；settings.tsx 4,076 → 3,742 行；**修復 6 處 `colors: any` → `ThemeColorPalette`**。
+- **根目錄**：`tsc_output.txt` 刪除；zip 搬移失敗（Google Drive 同步鎖定 EPERM）——保留並記錄。
+- **死碼盤點**：`lib/background-auto-pause.ts` 刻意保留（非死碼）；守衛測試固化。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 239 檔 1328 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 OK／凍結複核 1m24s 全 UP-TO-DATE。
+- **產物（1.0.188／10188）**：paid APK 57,481,732（`23ca035f38154796`）／AAB 51,821,707（`ea4246956c4bf6ab`）；free APK 57,481,736／AAB 51,821,709；subscription APK 57,481,752／AAB 51,821,784。
+- **§7.6 優化**：釋放 3,702.0 MB。
+- **待實機驗收**：設定頁各分類展開／列點擊／開關行為不變（純結構抽離）。
+
+## 最新狀態（R109：1.0.187／10187 四項優化已交付——已被 R110 取代）
+
+- **A 磁碟**：釋放約 6.4 GB。
+- **C1 推力比延伸**：詳情頁「平均推力比」（`calculationProfile.riderWeightKg ?? settings.weight`）、訓練分析功率曲線 W/kg 欄、目標頁 FTP 推力比／能力等級卡。
+- **C2 ClimbProModal**：≤400 m 自動彈出、同一座山只一次、越過起點自動關閉；`shouldAutoShowClimbModal` 純函式（`lib/climb-pro.ts`）。
+- **B 抽離**：`lib/use-background-tracking-maintenance.ts`；GPS 處理器維持不抽離。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 238 檔 1323 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 OK／凍結複核 1m22s 全 UP-TO-DATE。
+- **產物（1.0.187／10187）**：paid APK 57,480,476（`52bb84eae325c2ba`）／AAB 51,821,530（`ad83a3969d371b6d`）；free APK 57,480,476（`3fd7ff061f381fb3`）／AAB 51,821,527（`8f4bfbea63ac6d8c`）；subscription APK 57,480,492（`d7253c981b40c625`）／AAB 51,821,601（`5629ead360418cdf`）。
+- **待實機驗收**：詳情頁推力比格／功率曲線 W/kg 欄／目標頁推力比卡／爬坡自動彈出／低電量降級行為不變。
+
+## 最新狀態（R108：1.0.186／10186 推力比 W/kg 已交付——已被 R109 取代）
+
+- **需求**：Garmin 式推力比（功率體重比 W/kg）——即時儀表欄位＋FTP W/kg＋能力等級。
+- **實作**：`lib/power-to-weight.ts`（`calculatePowerToWeightWkg`／`resolveFtpWkg`／`resolvePowerToWeightLevel`／`formatPowerToWeightWkg`）；儀表板 `showPowerToWeight` 格（展開面板溢位位，`weightKg`＝`settings.weight`）；設定頁「App 估算」顯示「FTP 推力比：X.XX W/kg（等級）」；13 語系 `settingsDetail.ftpWkg`＋`levelUntrained`～`levelPro`。
+- **等級量表**：未訓練 <2／初學 2–3／中階 3–4／進階 4–5／精英 5–6／職業級 ≥6（Garmin 式簡化）。
+- **前 session 破損修復**：tsc 6 錯→0（詳 `cline_docs/progress.md` R108）；**`CLIMB_SENSITIVITY_THRESHOLDS` 修正為 all=8／medium=16／high=32**（原 1500/3500/8000 與分數尺度差 100 倍）。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 237 檔 1310 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 OK／凍結複核 1m1s 全 UP-TO-DATE。
+- **產物（1.0.186／10186）**：paid APK 57,475,376（`7ebc0ff2b0641905`）／AAB 51,819,185（`b700d186587530ec`）；free APK 57,475,380（`81f38d393f6d21d2`）／AAB 51,819,181（`659414608f519050`）；subscription APK 57,475,396（`84ebd768ddac0699`）／AAB 51,819,258（`8a98ee62d4165c03`）。
+- **交付**：桌面 9 檔（APK COPY OK ×3＋zip ZIP OK ×3＋AAB COPY OK ×3）。
+- **待實機驗收**：儀表板推力比格／設定頁 FTP 推力比與等級／ClimbPro 偵測恢復／路線建立頁爬坡預覽。
+
+## 最新狀態（R107：1.0.185／10185 正式 AdMob ID 已替換並交付——已被 R108 取代）
+
+- **替換（三處同步）**：`lib/app-variant.ts`（App ID `ca-app-pub-8921484876808342~1723510666`＋橫幅 `/9246952471`／插頁 `/4915368956`／獎勵 `/8032486885`／原生 `/1280657530`）、`plugins/with-android-app-variants.cjs`（`ADMOB_TEST_APPLICATION_ID` 改名 `ADMOB_APPLICATION_ID`）、`android/app/src/main/AndroidManifest.xml`（APPLICATION_ID meta-data）。
+- **守衛**：`tests/ads-placement.test.ts` +1（三處必須含正式 ID、不得殘留測試 ID `3940256099942544`）；`tests/with-android-app-variants-plugin.test.ts` 同步改名。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 236 檔 1298 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`（含 `ADMOB_APP_ID=PROD OK` ×3）／pika ×3 FOUND／凍結複核 1m5s 全 UP-TO-DATE。
+- **產物（1.0.185／10185）**：paid APK 57,457,952（`93079ebcd5810e34`）／AAB 51,809,233（`3e2911a4b00b60af`）；free APK 57,457,956（`92c60d2c6a93cc44`）／AAB 51,809,239（`e98ddc92f0f4ac61`）；subscription APK 57,457,972（`3fb5bac57e77dfe4`）／AAB 51,809,319（`ef745e75a626f932`）。
+- **交付**：桌面 9 檔（APK／zip／AAB 各 ×3，全 COPY OK／ZIP OK；舊 1.0.184 已清理）。
+- **⚠️ AdMob 投放提醒**：新單元需數小時～數天開始投放；**絕不可自己點擊廣告**。
+
+## R106 狀態（1.0.184／10184 四種廣告格式——ID 已於 R107 換正式）
+
+- **四種廣告格式（只有 free 變體請求／顯示）**：橫幅＝分頁頂部；插頁＝騎乘結束結算視窗關閉後（`lib/interstitial-ad.ts`，15 分冷卻，絕不在騎乘中）；獎勵影片＝設定頁「看影片→1 小時無廣告」（`components/rewarded-ad-card.tsx`）；原生＝歷史頁第三筆記錄前（`components/native-ad-card.tsx`，含「廣告」標示）。
+- **無廣告獎勵**：`lib/ad-free-store.ts`（AsyncStorage＋訂閱；看片後 1 小時隱藏全部廣告、與現有獎勵疊加）。
+- **閘門**：paid／subscription／web 零廣告請求（web stub ×4）。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 236 檔 1297 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 FOUND／凍結複核全 UP-TO-DATE。
+- **產物（1.0.184／10184）**：paid APK 57,457,840（`66086b9ac64d85f6`）／AAB 51,809,612（`3166fa76cadc0408`）；free APK 57,457,840（`81376b94f083257e`）／AAB 51,809,626（`1b65656db2b77c69`）；subscription APK 57,457,860（`ed466e5ecb3d88da`）／AAB 51,809,702（`482bb60d4d051a1a`）。
+- **交付**：桌面 9 檔（APK／zip／AAB 各 ×3，全 COPY OK／ZIP OK）。
+- **⚠️ 正式廣告待辦**：四種格式仍為 Google 測試 ID——使用者提供 AdMob 正式 ID（App ID＋四單元 ID）後替換 `lib/app-variant.ts`＋manifest；新單元需數小時～數天投放；**絕不可自己點擊廣告**。
+
+## R105 狀態（1.0.183／10183 三種付費模式變體已交付——paid／free／subscription）
+
+- **變體**：`paid`（一次付費版＝原 standard 改名，`com.jason123453021.bikeassistant`，無廣告）／`free`（免費版＝原 ad 廣告版，`...bikeassistant.free`，**有廣告**）／`subscription`（訂閱版，`...bikeassistant.subscription`，無廣告）。
+- **JS 判定**：`lib/app-variant.ts`（`resolveAppVariant`／`resolveIsFreeVariant`；取代 `lib/ad-config.ts`）；廣告只在 free 顯示；web stub 不打包 SDK。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 234 檔 1285 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika ×3 FOUND／凍結複核六任務全 UP-TO-DATE。
+- **產物（1.0.183／10183）**：paid APK 57,443,204（`1e4fe41c1ecc9c15`）／AAB 51,801,788（`da420cf98151fd24`）；free APK 57,443,208（`d718d6411d50502a`）／AAB 51,801,792（`ab278fa1a5a4f82b`）；subscription APK 57,443,224（`07e0c29641bd300d`）／AAB 51,801,872（`c9fbfaa088a9e919`）。
+- **交付**：桌面共 9 檔——APK ×3（COPY OK）＋zip ×3（ZIP OK）＋AAB ×3（COPY OK，新腳本 `copy-aab-to-worksheet.cjs`）。
+- **規則**：`.clinerules` §9＝三變體工作流——每次功能修正：一份程式碼 → 六任務一次建置（3 APK＋3 AAB）→ 驗證 ×3 → 交付 ×3（APK／zip／AAB）。
+- **⚠️ 坑**：AGP 的 AAB 輸出是 `bundle\<variant><BuildType>\`（如 `paidRelease`），與 APK 的 `apk\<variant>\release\` 不同。
+- **⚠️ 帳務未整合**：paid 與 subscription 功能目前完全相同；Google Play Billing 需要時另立專輪。
+
+## R104 狀態（1.0.182／10182 雙變體已交付——已被 R105 三變體取代）
+
+- **架構**：Gradel product flavors——`standard`（`com.jason123453021.bikeassistant`／單車助手）＋`ad`（`...bikeassistant.ad`／單車助手（廣告版），可並存安裝、資料隔離）；`app_name` 由 flavor resValue 提供；config plugin `plugins/with-android-app-variants.cjs`。
+- **廣告**：`react-native-google-mobile-ads@17.3.1`（AdMob 測試 ID 在 `lib/ad-config.ts`；申請帳號後替換＋同步 manifest）；**只有 ad 變體初始化**（`resolveIsAdVariant`）；web stub 不打包 SDK。
+- **驗證全過**：tsc 0／ESLint 0／Vitest 234 檔 1284 tests 0 failed／web export OK／`VERIFY_ALL_OK=1`／pika 兩變體 FOUND／凍結複核全 UP-TO-DATE。
+- **產物**：standard 57,442,712 bytes（`82823590cf784f39`）／ad 57,442,732 bytes（`9b6061b530614019`）；桌面 `bike_assistant-1.0.182-10182-arm-release.apk`＋`bike_assistant-ad-1.0.182-10182-arm-release.apk`（COPY OK ×2）＋zip ×2（ZIP OK ×2）。
+- **規則**：`.clinerules` **§9 雙變體工作流**——每次功能修正：一份程式碼（廣告走 isAdVariant 閘門）→ `assembleStandardRelease assembleAdRelease` 一次建兩個 → 驗證兩個 → 交付兩個（COPY OK ×2／ZIP OK ×2）。
+- **⚠️ 環境陷阱**：pnpm 12 重裝無視 `node-linker=hoisted` → `pnpm install --config.node-linker=hoisted`＋重跑 expo-location 補丁＋清 Gradle 快取（詳 `.clinerules` §8.68）。
+
+## R103 狀態（1.0.181／10181 Play 上傳 AAB 已交付——10179、10180 皆被占用）
+
+- **背景**：使用者上傳 R102 的 `bike_assistant-1.0.180-10180-release.aab` 時，Play 又回報「版本代碼 10180 已經使用過了」。
+- **改動**：版號 bump 1.0.180／10180 → **1.0.181／10181**（`app.config.ts`×3、`package.json`、`build.gradle`×2、兩個版號測試）；**程式邏輯零改動**（與 R100 交付內容完全一致）。
+- **驗證**：版號測試 6 passed；tsc 0 錯；ESLint 0 errors；`BUILD SUCCESSFUL in 5m 29s`／`GRADLE_EXIT=0`；`BuildConfig` → `VERSION_CODE = 10181`。
+- **簽章**：`jar verified.`；SHA1 **`1C:8E:BA:07:B7:52:A9:01:88:10:77:A5:FD:EF:5F:6E:F6:B2:53:22`** ✓（Play 期望的原始憑證）。
+- **交付**：**47,166,866 bytes**、SHA-256[:16] `aaee44ef9b666c1a`；桌面 **`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.181-10181-release.aab`**（`COPY OK`）。
+- **上傳**：上傳 **1.0.181-10181** 的 AAB（不要再傳 1.0.179／1.0.180）；⚠️ R99 上傳金鑰重設**核准前**上傳仍會被拒。
+- **注意**：本機安裝用 APK 仍為 R100 的 1.0.179（內容與 1.0.181 完全一致，僅版號）。
+- **提醒**：若 10181 仍回報「已使用」，請至 Play Console 版本庫確認已被占用的最高 versionCode 再回報。
+
+## R102 狀態（1.0.180／10180 AAB——10180 亦被占用，已被 R103 取代）
+
+- **背景**：使用者上傳 R101 的 `bike_assistant-1.0.179-10179-release.aab` 時，Play 回報「版本代碼 10179 已經使用過了」。
+- **改動**：版號 bump 1.0.179／10179 → **1.0.180／10180**（`app.config.ts`×3、`package.json`、`build.gradle`×2、兩個版號測試）；**程式邏輯零改動**（與 R100 交付內容完全一致）。
+- **驗證**：版號測試 6 passed；tsc 0 錯；ESLint 0 errors；`BUILD SUCCESSFUL in 12m 1s`／`GRADLE_EXIT=0`；`BuildConfig` → `VERSION_CODE = 10180`。
+- **簽章**：`jar verified.`；SHA1 **`1C:8E:BA:07:B7:52:A9:01:88:10:77:A5:FD:EF:5F:6E:F6:B2:53:22`** ✓（Play 期望的原始憑證）。
+- **交付**：**47,166,868 bytes**、SHA-256[:16] `a79d320d4dee6a5b`；桌面 **`C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.180-10180-release.aab`**（`COPY OK`）。
+- **上傳**：上傳 **1.0.180-10180** 的 AAB（不要再傳 1.0.179-10179）；⚠️ R99 上傳金鑰重設**核准前**上傳仍會被拒。
+- **注意**：本機安裝用 APK 仍為 R100 的 1.0.179（內容與 1.0.180 完全一致，僅版號）。
+
+## R100 狀態（1.0.179 已交付——Strava 對齊＋鎖屏偵測＋移除建議功率＋順逆風修復）
+
+- **卡路里對標 Strava**：下坡滑行（功率 0）不再誤落 MET 回退（`hasMeasuredPower: true` 時功率 0＝0 kcal，前景／背景兩端）；功率路徑移除熱環境因子（kcal ≈ kJ × 1.14）。
+- **爬升**：結算摘要套用 DEM 修正（`finalizeStopRide` → `applyDemElevationCorrection`），與存檔一致；失敗退 GPS。
+- **鎖屏中斷偵測**：騎乘中進背景 ≥5 分鐘（`BG_GAP_ALERT_MIN_MS`）且回前景合併 0 個背景點 → Alert「背景記錄中斷」＋處理方式（定位權限「永遠允許」／排除電池最佳化）；`drainBackgroundTrackPoints` 回傳合併點數。
+- **建議功率顯示已移除**：面板 tick／state／JSX／`apparentTemperatureC` prop／`powerGuideEnabled`／13 語系鍵；保留 lib 純函式與「路線功率」前瞻顯示。
+- **順逆風修復**：不論風速都更新 `relativeWindInfo`；風向格渲染條件 `weather || (isActive && relativeWindInfo)`。
+- 驗證全過（tsc 0／ESLint 0／Vitest 232 檔 1274 tests／web export）；APK **54,606,420 bytes**、SHA-256[:16] `82cb7c06497c838e`；`COPY OK`＋`ZIP OK`。
+- **Play 上傳（R99 待續）**：等 Google 核准上傳金鑰重設後，上傳本機 AAB——**最新產物為 R101 的 `bike_assistant-1.0.179-10179-release.aab`（47,166,866 bytes、SHA-256[:16] `d19b3f97d7e9bb86`、簽章 SHA1 `1C:8E:BA:...` ✓）**；核准前上傳仍會被拒。
+
+## R99 狀態（上傳金鑰重設用 .pem 已產出交付——等 Google 核准後上傳本機 AAB）
+
+- **產出（R99）**：本機 `release.keystore` 的公開憑證 `.pem` → `C:\Users\YEE\Desktop\工作表\bike-assistant-upload-key-cert.pem`（1,302 bytes、SHA-256[:16] `383e153d24815fd2`、SHA1 `1C:8E:BA:...` ✓）。
+- **流程**：Play Console 重設上傳金鑰 → 上傳此 .pem → 等 Google 核准（數天）→ 核准後上傳本機 AAB（`bike_assistant-1.0.178-10178-release.aab`，47,164,641 bytes）即會被接受。
+- **注意**：核准前上傳仍會被拒；重設只影響上傳金鑰，App Signing 金鑰不變——現有使用者更新不受影響。
+
+## R98 狀態（二次被拒釐清——不用也不能改用 C2:CE:... 上傳金鑰；上傳工作表本機 AAB）
+
+- **回答（R98）**：Play 錯誤明確要求 `1C:8E:BA:...`＝本機金鑰＝本機 AAB 簽章；`C2:CE:...` 私鑰不在本機（只存在 GitHub Secrets，無法讀回）；兩次被拒的都是 CI artifact（指紋 C2:CE:...）。
+- **正解**：上傳 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.178-10178-release.aab`（大小必須 47,164,641 bytes）；若 Play 要求 App Signing 註冊，用本機 `release.keystore`（release-key／bikeassistant2024）跑 pepk 匯出，上傳金鑰也登記同一把。
+- **待使用者確認**：簽署頁與上傳是否同一 App 條目；「應用程式簽署金鑰憑證」指紋。
+
+## R97 狀態（Play 簽章不符診斷完成——上傳工作表本機 AAB 即可解決）
+
+- **根因（R97）**：Play 期望 SHA1 `1C:8E:BA:...`＝本機 `release.keystore`（歷來交付 APK 同一把）；被拒檔案 SHA1 `C2:CE:...`＝GitHub Actions CI artifact（`google-play-aab.yml` 用 GitHub Secrets 的 `play-upload.jks` 簽的——不同金鑰）。
+- **解法**：上傳 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.178-10178-release.aab`（本機金鑰簽署，指紋符合）；未來 CI 要產 AAB 需先把 `PLAY_UPLOAD_KEYSTORE_BASE64` Secret 換成本機 `release.keystore` 的 base64。
+- **本機 AAB 驗證**：`keytool -printcert -jarfile` → SHA1 `1C:8E:BA:...` ✓；47,164,641 bytes、SHA-256[:16] `3c213b0a4e2d24d0`。
+
+## R96 狀態（最後健檢通過＋Play 上傳 AAB 1.0.178／10178 已建置交付）
+
+- **健檢（R96）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **231 passed (231)**、**1267 passed (1267)** ＝ **0 failed**；原始碼與已交付 APK 同源。
+- **AAB（R96）**：`gradlew bundleRelease`（同 APK 簽章環境變數）→ `BUILD SUCCESSFUL in 1m`；`jarsigner -verify` 通過（`CN=BikeAssistant` 上傳金鑰）；**47,164,641 bytes**、SHA-256[:16] `3c213b0a4e2d24d0`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.178-10178-release.aab`（`COPY OK`，三份雜湊一致）。
+- **Play 上傳**：Play Console → Create new release → 上傳 AAB（首次需完成 App Signing 設定）；Play 重新簽署並依裝置 ABI 分流。
+
+## R95 狀態（1.0.178／10178 APK，前景自動暫停還原＋背景連續記錄）
+
+- **改動（R95）**：以 `git show 2de2344`（R69）精確還原前景自動暫停——GPS 低速暫停／速度恢復、缺樣本看門狗、加速度計 500ms 靜止判定、登山建議提示、`resumedFromAutomaticPause` 統計閘門；**暫停／恢復一律加 `isAppForegroundRef` 前景閘門**（R92 根因防復發）；背景任務維持 R92 連續記錄；`drainBackgroundTrackPoints` 接軌邏輯保留；`idleAutoPauseEnabled` 開關還原、`idleAutoPauseSeconds` 不還原（idle_monitor 未還原）；idle_monitor 省電監測不還原。
+- **驗證（R95）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **231 passed (231)**、**1267 passed (1267)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R95）**：1.0.178／10178，APK 54,601,652 bytes、SHA-256[:16] `2441cad7b0aa7a94`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`、**`RESTORED_OK=1`**（`shouldRunMissingSampleWatchdog` FOUND）、`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.178-10178-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.178-10178-release.zip`（24,406,293 bytes，`ZIP OK`）。
+- **待實機驗收**：①前台靜止 ~10 秒自動暫停／移動自動恢復 ②背景騎乘紀錄與軌跡連續 ③自動暫停中切背景再騎 → 回前景自動接軌 ④設定開關可關閉前台自動暫停。
+
+## R94 狀態（1.0.177／10177，已被 R95 取代）
+
+- **改動（R94）**：①氣壓納入空氣密度——Open-Meteo `surface_pressure` → `pressurePa` → `calcAirDensity` 第三參數（夾 60000–108000 Pa；不傳＝101325 向後相容），前景／背景任務／導航頁全接線（修正高海拔高估空氣阻力功率）；②體感溫度熱應力——`resolveHeatStressPowerFactor`（30–40°C 線性衰減到 0.9）下修功率指導的配速基準與體力上限，`ride-insight-panel` 新增 `apparentTemperatureC` prop；順逆風／坡度確認已正確接線未動。
+- **驗證（R94）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **230 passed (230)**、**1261 passed (1261)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R94）**：1.0.177／10177，APK 54,587,316 bytes、SHA-256[:16] `3242ea2989a00c6e`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`、**`ADDED_OK=1`**（`surface_pressure` FOUND）、`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.177-10177-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.177-10177-release.zip`（24,398,356 bytes，`ZIP OK`）。
+- **待實機驗收**：①高海拔虛擬功率略降（氣壓修正）②炎熱天建議功率下修（最多 −10%）③涼爽天行為不變。
+
+## R93 狀態（1.0.176／10176，已被 R94 取代）
+
+- **改動（R93）**：`getRelativeWindInfo` 二分類（`headwindKmh >= 0` → 逆風／`< 0` → 順風，移除左／右側風）；`getAbsoluteWindLabel` 移除方位（只顯示風速）；移除 `getCompassLabel`／`COMPASS_LABELS`／`windIntensityI18nKey`；`weather-strip` 移除風強文字（顏色著色保留）；`navigate` 風向格 fallback 改風速；`map-styles` 移除 `weatherIntensity` 樣式；3 個守衛測試同步。
+- **驗證（R93）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **229 passed (229)**、**1255 passed (1255)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R93）**：1.0.176／10176，APK 54,586,424 bytes、SHA-256[:16] `e6c078c7be0144bc`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`、**`REMOVED_OK=1`**（`左側風`／`右側風` 已從 bundle 消失）、`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.176-10176-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.176-10176-release.zip`（24,398,545 bytes，`ZIP OK`）。
+- **待實機驗收**：①風向只顯示順風／逆風 ②無風強文字 ③無路線時只顯示風速 ④導航頁無「° 方位」。
+
+## R92 狀態（1.0.175／10175，已被 R93 取代）
+
+- **改動（R92）**：前景（`map.tsx`）與背景（`background-location.ts`）的自動暫停狀態機全數移除——騎乘計時不因靜止自動暫停、背景期間時間永遠累積（修正「背景執行時中斷紀錄與軌跡」）；`idleAutoPauseEnabled`／`idleAutoPauseSeconds` 設定移除；手動暫停／繼續保留；漂移閘門（`hasReliableMovement`／`shouldZeroLiveRideReadings`）保留；9 檔守衛測試改寫為「自動暫停不得再出現」。
+- **驗證（R92）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **229 passed (229)**、**1256 passed (1256)** ＝ **0 failed**；web export `Exported: dist`。
+- **交付（R92）**：1.0.175／10175，APK 54,587,448 bytes、SHA-256[:16] `619de56c8e5d54fd`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；**`REMOVED_OK=1`**（App 層自動暫停字串已從 bundle 消失）、`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.175-10175-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.175-10175-release.zip`（24,399,206 bytes，`ZIP OK`）。
+- **待實機驗收**：①靜止不再自動暫停計時 ②背景騎乘紀錄與軌跡連續不中斷 ③手動暫停／繼續正常 ④設定頁無「閒置自動暫停」開關 ⑤靜止時速度／功率仍歸零。
+
+## R91 狀態（1.0.174 已交付）
+
+- **改動（R91）**：`map.tsx` 釘選「路線建立」→ `router.push("/navigate")`（只跳轉；`RouteBuilderModal`＋全部 routeBuilder state/handlers/imports 移除）；`navigate.tsx` 快速動作區加回「路線建立」→ `/route-builder` 主要功能頁（R50/R63 既有，補 `KeyboardAvoidingView`＋`keyboardShouldPersistTaps`）；`leaflet-map.tsx` 移除 `routeWaypoints` prop／effect／WebView case；刪除 `route-builder-modal.tsx`（備份 `.tmp/r91-removed-route-builder-modal/`）；r87 測試需求 12 重寫、r90 測試改指 route-builder 頁。
+- **驗證（R91）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **229 passed (229)**、**1256 passed (1256)** ＝ **0 failed**；web export `Exported: dist`。
+- **交付（R91）**：1.0.174／10174，APK 54,604,472 bytes、SHA-256[:16] `505a29609ed8a1f1`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；**`REMOVED_OK=1`**（`setRouteWaypoints`／`route-waypoint-marker` 已消失）、`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.174-10174-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.174-10174-release.zip`（24,407,797 bytes，`ZIP OK`）。
+- **待實機驗收**：釘選「路線建立」跳轉路線頁；路線頁「路線建立」→ 完整功能頁；功能頁輸入不被鍵盤遮蓋。
+
+## R90 狀態（1.0.173 已交付）
+
+- **根因與修法（R90）**：RN 透明 Modal（底部抽屜）在 Android 15/16（targetSdk 36 邊緣到邊）下，鍵盤彈出時 Dialog 視窗不會自動調整 → 輸入法蓋住整個彈出畫面。修法：`route-builder-modal.tsx` 與 `app/workouts.tsx` 編輯器 Modal 都在 Modal 內包 `<KeyboardAvoidingView behavior="padding">`；route-builder ScrollView 補 `keyboardShouldPersistTaps="handled"`。新增 `tests/r90-keyboard-modal-resilience.test.ts`（2 tests）。
+- **驗證（R90）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **229 passed (229)**、**1255 passed (1255)** ＝ **0 failed**（+1 檔／+2 tests）；web export `Exported: dist`。
+- **交付（R90）**：1.0.173／10173，APK 54,615,992 bytes、SHA-256[:16] `6bb759345850f575`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`KEPT_OK=1`／`STILL_REMOVED_OK=1`；桌面 `bike_assistant-1.0.173-10173-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.173-10173-release.zip`（24,411,806 bytes，`ZIP OK`）。
+- **待實機驗收**：路線建立與自訂課表編輯器點輸入框時，整個抽屜上移到鍵盤上方、按鈕可直接點擊。
+
+## R89 狀態（1.0.172 已交付）
+
+- **九項功能（R89）**：①偏離 ≥30s＋>80m → 詢問後自動重新規劃（`replaceExisting: true` 直接替換圖層）②即時分段計時（`lib/live-segment-tracker.ts`＋`components/live-segment-banner.tsx` 葉節點；領先/落後 PR）③DEM 海拔修正（`lib/elevation-correction.ts`；`saveRecord` 套用、失敗退 GPS、`elevationSource` 標記）④跑步 rTSS（`calculateRunningTSS`；running 覆寫 tss／IF）⑤自訂課表（`lib/custom-workouts.ts`＋編輯器 Modal）⑥降雨臨近語音（minutely_15、≤45 分、15 分冷卻）⑦汗率校正（既有、驗證記錄）⑧抵達提示（連續 3 筆在 30m 內 → 語音＋結束詢問）⑨課表中途調整（`offsetSec`：跳到下一步／延長 5 分）。
+- **驗證（R89）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **228 passed (228)**、**1253 passed (1253)** ＝ **0 failed**（+7 檔／+40 tests）；web export `Exported: dist`。
+- **交付（R89）**：1.0.172／10172，APK 54,615,856 bytes、SHA-256[:16] `ae4f1d21868d3635`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`ADDED_OK=1`／`STILL_REMOVED_OK=1`／`KEPT_OK=1`；桌面 `bike_assistant-1.0.172-10172-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.172-10172-release.zip`（24,411,783 bytes，`ZIP OK`）。
+- **待實機驗收**：偏離重新規劃詢問與替換、即時分段橫幅、結算爬升與 Strava 差距縮小、跑步 TSS、自訂課表 CRUD、降雨語音、抵達詢問、課表跳過／延長。
+
+## R88 狀態（1.0.171 已交付）
+
+- **磁碟優化（R88）**：`.tmp/r88-disk-cleanup.cjs` 釋放 **2,031.7 MB**（Gradle intermediates 1,145.6 MB＋舊 APK 備份 17 檔 884.3 MB＋舊 log/cmd 115 檔；保留 1.0.170 全部產物）。
+- **熟悉度加權（R88）**：新增 `lib/route-familiarity.ts`（`buildFamiliarCells`：最近 20 筆、~27m 網格、每 4 點抽 1；`routeFamiliarityRatio`；`FAMILIARITY_SWITCH_RATIO = 0.15`）；`route-service.ts` 的 `selectBikeRouteCandidate` 新增可選 `familiarCells`——門檻內且 `durationRatio >= 1` 時，一般道路熟悉度顯著較高（≥0.15）改走之；「更快繞路」與門檻外行為完全不變；`map.tsx` 以 useMemo 建立並傳入兩個規劃入口。
+- **範圍決策（R88）**：`[...state.route, point]` 熱路徑複製不做（React reducer 不可變性本質）；`map.tsx`／`settings.tsx`／`background-location.ts` 結構抽離與 WebView 訊息合併列為後續輪次。
+- **驗證（R88）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **221 passed (221)**、**1213 passed (1213)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R88）**：1.0.171／10171，APK 54,571,452 bytes、SHA-256[:16] `83a3bb7e6d14e69b`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`KEPT_OK=1`（10 個既有標記全 FOUND——純邏輯優化無新字串，落地證據＝守衛測試＋凍結複核）；桌面 `bike_assistant-1.0.171-10171-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.171-10171-release.zip`（24,390,540 bytes，`ZIP OK`）。
+
+## R87 狀態（1.0.170 已交付，待實機驗收）
+
+- **需求 12（R87）**：路線建立掛勾釘選——`navigate.tsx` 移除入口；`PinAddressOverlay` 新增 `onOpenRouteBuilder`；新增 `components/route-builder-modal.tsx`（底部抽屜，地圖仍可見）；`leaflet-map.tsx` 新增 `routeWaypoints` prop（編號黃點 marker 顯示每個途經點）；`map.tsx` 建立路線結果重用 `pinRouteInfo`＋`pinnedLocation`，導航重用 `handlePinStartNavigation`。
+- **需求 13（R87）**：對標 Strava「不無謂繞路」——`CYCLEWAY_MAX_DETOUR_RATIO` 1.3→1.15；`isMaterialDetour` ＝「距離比 >1.15 且 durationRatio ≥ 1（沒有換到更快）」——繞路必須有時間效益；熱門度（Brouter 無自訂權重）列為後續待辦。
+- **需求 14（R87）**：`speakTurnAlert`／`speakOffRouteAlert`（獨立函式）；`findNextRouteTurn` ≤50m 語音（per-turn 去重）、≤100m `wakeUp()`＋zoom 18、過彎恢復 `DEFAULT_FOLLOW_ZOOM`；偏離語音＋彈窗（「本次騎乘暫停偏離提醒」`offRouteAlertSuppressedRef`）＋30s 冷卻＋新騎乘重置；13 語系 `nav` 區塊 6 鍵。
+- **驗證（R87）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **220 passed (220)**、**1207 passed (1207)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R87）**：1.0.170／10170，APK 54,566,256 bytes、SHA-256[:16] `cdcf00f079fe0c11`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；**`ADDED_OK=1`**（`setRouteWaypoints`／`nav.offRouteSuppress`／`nav.turnRight`／`本次騎乘暫停偏離提醒`）、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；桌面 `bike_assistant-1.0.170-10170-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.170-10170-release.zip`（24,389,213 bytes，`ZIP OK`）。
+
+## R86 狀態（1.0.169 已交付，待實機驗收）
+
+- **需求（R86）**：①體感溫度（已完成於 1.0.168——bundle 標記 `dashboard.feelsLike`／`體感`／`apparent_temperature` 全 FOUND）②釘選導航：搜尋彈窗放畫面上方（不要中間）、顯示釘選後會出現的黃點、按下計算路線後出現沿途軌跡。
+- **實作（R86）**：`components/leaflet-map.tsx` 新增 `pinnedDestination` prop＋`setPinnedDestination` 訊息（黃點 `#FFD60A`，與中心圖釘同款）與 `pinRoutePolyline` prop＋`setPinRoutePolyline` 訊息（紅 `#FF3B30` weight 5，effect 內轉 `[lat, lon]`）；`map.tsx` 傳 `pinnedDestination={showPinCard ? pinnedLocation : null}`、`pinRoutePolyline` useMemo、`handlePinCalculateRoute` 成功後 `fitToCoordinates`（edgePadding 避開上下 overlay）、`handlePinStartNavigation` 清 `pinRouteInfo`、`handleResolvePinAddress` 的兩個 `Alert.alert` 改 `setPinAddressNotice`（搜尋流程全程在上方）。
+- **教訓（R86）**：LeafletMap 的 `LatLng` 型別是 `{latitude, longitude}`（RN 慣例），WebView 端需要 `[lat, lon]`——新 prop 的 effect 必須自行轉換。
+- **驗證（R86）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **219 passed (219)**、**1196 passed (1196)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R86）**：1.0.169／10169，APK 54,549,032 bytes、SHA-256[:16] `033b6137bcbe2569`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；**`ADDED_OK=1`**（`setPinnedDestination`／`setPinRoutePolyline` FOUND）、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；桌面 `bike_assistant-1.0.169-10169-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.169-10169-release.zip`（24,381,932 bytes，`ZIP OK`）。
+
+## R85 狀態（1.0.168 已交付，待實機驗收）
+
+- **需求（R85）**：同一條路，結算時本 App 的歷史數據與 Strava 差異過大（移動時間 00:55、均速 7823.7 km/h、平均功率 26,672W）；偵測與紀錄邏輯對標 Strava。
+- **根因（R85）**：鎖屏後前景 watch 被 OS 節流成數分鐘一筆 → `resolveStatisticsIntervalSec` 的 30 秒上限把長區間整段歸零 → 三個時間累積器（前景 reducer／背景任務／recovery session）全部塌縮成 55 秒，而距離／爬升／卡路里／功率作功照常累積 → 帳本脫鉤；`buildStoredActivityStatistics` 再以塌縮移動時間當功率分母 → 26,672W。
+- **實作（R85）**：`lib/activity-statistics.ts` 新增 `resolveMovingGapIntervalSec`（長區間由位移速度判定：≥25 m、2–110 km/h → 計入，cap 1800 s；對標 Strava「區間是否計時由移動速度判定」）；前景 `map.tsx`／背景 `background-location.ts`／`ride-session-recovery.ts` 三處接線；`ride-record-normalizer.ts` 的 `calculateRouteMovingTime`／`deriveEstimatedPowerHistory` 放寬＋`declaredMovingTimeCollapsed` 歷史修復路徑＋`averageSpeedKmh` 夾 120；`ride-detail-helpers.ts` 功率分母改「機械功 ÷ 紀錄平均功率」反推。
+- **教訓（R85）**：**「時間帳」與「里程帳」必須由同一條資料鏈累積**——任何「以取樣間隔長短決定是否丟棄」的閘門，都會在 OS 節流下把時間餓死而里程照算；顯示端不得以移動時間當功率分母。
+- **驗證（R85）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **218 passed (218)**、**1191 passed (1191)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R85）**：1.0.168／10168，APK 54,545,868 bytes、SHA-256[:16] `04a5573b87106fce`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`STILL_REMOVED_OK=1`、`KEPT_OK=1`（純邏輯修正無新字串——落地證據＝守衛測試＋凍結複核）；桌面 `bike_assistant-1.0.168-10168-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.168-10168-release.zip`（24,381,167 bytes，`ZIP OK`）。
+
+## R84 狀態（1.0.167／10167 已交付，待實機驗收）
+
+- **需求（R84）**：自動偵測熱門山路，並於地圖上方顯示跟 GARMIN 一樣的坡度與山路剩餘爬升與距離。
+- **實作（R84）**：偵測完全重用 `lib\\climb-pro.ts`（R44 起，無需匯入路線）；新增 `components\\climb-pro-banner.tsx`（memo 葉節點，自行訂閱 `useRideLiveReadings()`，剖面累積 20 m 取樣／200 m 重偵測／3000 點上限）；進行中爬坡＝分級徽章＋剩餘距離＋剩餘坡度＋剩餘爬升（新鍵 `insight.climbRemainingAscent`）＋進度條；前方爬坡＝預告；`map.tsx` 在課表浮動卡片後渲染（課表作用中 `topOffset = insets.top + 8 + 96` 讓位）。
+- **教訓（R84）**：插入式 i18n 腳本寫回前必須驗證既有鍵仍在（首版 regex 誤刪 `climbRemaining`，靠 `tests\\ride-insight-i18n.test.ts` 守衛抓到）。
+- **驗證（R84）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **216 passed (216)**、**1172 passed (1172)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R84）**：1.0.167／10167，APK 54,543,464 bytes、SHA-256[:16] `589372eb7bd8dbb0`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`ADDED_OK=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`；桌面 `bike_assistant-1.0.167-10167-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.167-10167-release.zip`（24,378,796 bytes，`ZIP OK`）。
+
+## R83 狀態（1.0.166／10166 已建置交付）
+
+- **需求（R83）**：及時體力功能請刪除。
+- **移除（R83）**：刪除 `lib\stamina-model.ts`＋`tests\stamina-model.test.ts`（備份 `.tmp\r83-removed-stamina\`）；`sustainablePowerForDurationW`＋`estimateWPrimeJ` 搬入 `lib\power-guide.ts`（功率指導/路線功率規劃的數學基礎）；`ride-insight-panel.tsx` 移除體力顯示/狀態機/每秒推進；`settings-context.tsx` 移除 `staminaEnabled`；13 個 i18n 移除 `insight.staminaLabel`/`staminaRemaining`。
+- **保留（R83）**：功率指導、路線功率規劃、ClimbPro、適應性訓練、`criticalPowerW`/`wPrimeJ` 設定。
+- **驗證（R83）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **215 passed (215)**、**1167 passed (1167)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R83）**：1.0.166／10166，APK 54,539,732 bytes、SHA-256[:16] `a98bf83bf7f7dca5`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；`REMOVED_OK=1`（即時體力標記全 ABSENT）、`KEPT_OK=1`；桌面 `bike_assistant-1.0.166-10166-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.166-10166-release.zip`（24,376,686 bytes，`ZIP OK`）。
+
+## R82 狀態（1.0.165／10165 已建置交付）
+
+- **需求（R82）**：風向與坡度會影響瓦數，瓦數會影響能量流失與水分流失，請盤點所有因素計算模型，帶入補水補給邏輯。
+- **盤點（R82）**：風向→逆風分量、坡度＋逆風→瓦數、瓦數→能量／水分流失、背景每樣本計畫、輪邊界重算——皆已正確接線；發現前景三缺口：GPS 樣本 `supplyPlanInput` 漏帶 `gradePct`（補水負荷坡度權重永遠 0）、fallback 硬編 `environmentLoad: 0, weatherAvailable: false`、確認補水過渡計畫硬編 `environmentLoad: 0`。
+- **修法（R82）**：`RideState` 新增 `currentEnvironmentLoad`（`SWEAT_UPDATE` 帶 `environmentLoad` 夾制 [0,1] 存入）；GPS 樣本 `supplyPlanInput` 加 `gradePct: grade`（主修）；fallback 改用實際天氣／坡度／環境負荷；確認補水過渡計畫改用 `state.currentEnvironmentLoad`。
+- **測試（R82）**：新增 `tests\supply-factor-wiring.test.ts` 5 tests。
+- **驗證（R82）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **216 passed (216)**、**1175 passed (1175)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R82）**：1.0.165／10165，APK 54,543,340 bytes、SHA-256[:16] `3c7b616ac6e81565`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；桌面 `bike_assistant-1.0.165-10165-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.165-10165-release.zip`（24,379,891 bytes，`ZIP OK`）。
+
+## R81 狀態（1.0.164／10164 已建置交付）
+
+- **需求（R81）**：手勢縮放不被還原——保持使用者縮放，只有指北／車頭朝前按鈕才回預設大小。
+- **根因（R81）**：GPS 跟隨鏡頭命令每次都帶 `zoom: 17`——使用者捏合縮放後，下一個通過節流的 GPS 樣本就把縮放動畫回 17；Leaflet 端 `animateCamera` 不帶 zoom 時本來就保持目前縮放。
+- **修法（R81）**：GPS 跟隨命令移除 `zoom: 17`（只置中）；`recenterForLocationMode` 新增 `resetZoom` 選項（`DEFAULT_FOLLOW_ZOOM = 17`）；`cycleLocationCameraMode`（指北／車頭朝前按鈕）唯一帶 `{ resetZoom: true }`；自動回置／騎乘開始對準／導航開始都保持縮放。
+- **測試（R81）**：新增 `tests\map-zoom-preservation.test.ts` 4 tests；同步 `map-heading-stability-ui` 斷言。
+- **驗證（R81）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **215 passed (215)**、**1170 passed (1170)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R81）**：1.0.164／10164，APK 54,543,100 bytes、SHA-256[:16] `4995773019dc9d7f`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；桌面 `bike_assistant-1.0.164-10164-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.164-10164-release.zip`（24,379,110 bytes，`ZIP OK`）。
+
+## R80 狀態（1.0.163／10163 已建置交付）
+
+- **需求（R80）**：儀表板的各項實時顯示的數值精度請再更準確一點：速度、距離、目前坡度、功率與總爬升。
+- **修法（R80）**：顯示精度——速度 1→2 位小數、距離 2→3 位小數（1 m 解析度）、坡度 1→2 位小數、功率整數→1 位小數、總爬升整數→1 位小數；**上游去預捨入**——`map.tsx` 坡度捨入 0.1→0.01（功率計算 gradePct 受惠）、功率捨入整數→1 位小數（同時修正解鎖後背景浮點功率顯示一長串小數的既有瑕疵）。
+- **同步範圍（R80）**：`ride-dashboard-panel.tsx`、`lib/sport-metrics.ts` `buildSportDashboardMetrics`、`simplified-nav-overlay.tsx`。
+- **測試（R80）**：新增 `tests\dashboard-precision.test.ts` 5 tests；同步 `weather-refresh-policy` 功率顯示斷言。
+- **驗證（R80）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **214 passed (214)**、**1166 passed (1166)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R80）**：1.0.163／10163，APK 54,542,940 bytes、SHA-256[:16] `991f604bb93dea94`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；桌面 `bike_assistant-1.0.163-10163-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.163-10163-release.zip`（24,379,565 bytes，`ZIP OK`）。
+
+## R79 狀態（1.0.162／10162 已建置交付）
+
+- **需求（R79）**：APP 於鎖定螢幕時，軌跡會有斷點的情況，請改善。
+- **根因（R79）**：①主因——鎖屏後前景 `watchPositionAsync` 被 Android 節流成稀疏交付（數分鐘一筆），寫入後每筆間隔 ≥75 秒被品質閘門強制分段＝孤立點斷點，且讓補抓的密集背景點因 stale-timestamp 去重被整批丟棄；②次因——解鎖首筆前景樣本與 `drainBackgroundTrackPoints()` 競態，以鎖屏前錨點判定而強制分段。
+- **修法（R79）**：`map.tsx` 新增 `foregroundTrailHoldRef`——前景 GPS 回呼在「騎乘中＋已同意背景追蹤＋（App 在背景或補抓未完成）」只更新看門狗基準、不寫入軌跡（背景期間紀錄由背景任務擁有）；AppState 進背景設 true、drain `finally` 清 false、開始／結束騎乘重置。
+- **測試（R79）**：新增 `tests\foreground-trail-background-gate.test.ts` 4 tests。
+- **驗證（R79）**：`tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **213 passed (213)**、**1161 passed (1161)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R79）**：1.0.162／10162，APK 54,543,004 bytes、SHA-256[:16] `ef4dadda3cf21778`；`PIKA_GUARD_OK=1`；三份副本 `DISTINCT_SHA=1`；桌面 `bike_assistant-1.0.162-10162-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.162-10162-release.zip`（24,379,096 bytes，`ZIP OK`）。
+
+## R78 狀態（1.0.161／10161 已建置交付）
+
+- **需求（R78）**：一開始的導航路徑會切西瓜（經澄清＝開始騎乘後，軌跡開頭是一條直線穿過建物/河川）。
+- **根因（R78）**：冷啟動 GPS 第一個定位常為「精度合格（≤30m）但位置錯誤」的跳點；`evaluateTrackPoint(null, 首點)` 只檢查精度就接受 → 跳點成為軌跡起點 → 與下一個正確定位以合理速度（≤110km/h）直線連接＝切西瓜；75 秒分段門檻擋不住（間隔僅 3–15 秒）。
+- **修法（R78）**：`lib\track-point-quality.ts` 新增 `TRACK_START_CONFIRM_RADIUS_M = 60` 與 `evaluateTrackPointWithStartConfirmation`（首個可信樣本暫存為候選、下一樣本在 60m 內才確認、跳點取代候選、duplicate 視為確認）；`map.tsx` 新增 `pendingStartTrackPointRef` 並在 GPS 回呼改經 wrapper（錨點 null 時進入確認模式）；`startRideInternal` 同步段與 `finalizeStopRide` 重置 pending。
+- **需求（R77）**：風向改成順風／逆風／左側風／右側風顯示（地圖頁未騎乘以路線行進方向為基準＋導航頁也改相對風向）。**附帶修正**：`getRelativeWindInfo` 分類與 `getHeadwindMs` 物理語意相反（轉 180°），本輪反轉修正。
+- **測試**：R78 `track-point-quality` 10 tests（+7）＋`ride-start-location-readiness` 守衛同步；R77 `weather-wind-label` 6 tests＋兩個守衛同步。
+- **驗證**：R78 `tsc --noEmit` **0 錯**；ESLint **0 errors 0 warnings**；全量 Vitest **212 passed (212)**、**1157 passed (1157)** ＝ **0 failed**；web export `WEB_EXIT=0`。
+- **交付（R78）**：1.0.161／10161，APK 54,542,808 bytes、SHA-256[:16] `57120552b6012cbb`；凍結複核 44s 三任務全 `UP-TO-DATE`；桌面 `bike_assistant-1.0.161-10161-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.161-10161-release.zip`（24,379,021 bytes，`ZIP OK`）。
+- **交付（R77）**：1.0.160／10160，APK 54,542,240 bytes、SHA-256[:16] `6ded101642e63e94`；已被 1.0.161 交付取代。
+
+## R76 狀態（1.0.159／10159 已建置交付）
+
+- **需求**：按下開始後，一開始有一段時間的空窗期沒有紀錄。
+- **根因**：GPS watch effect 的依賴陣列含 `mapRideActive`／`isNavigating`／`gpxRoute` → 按下開始（與 GPX 導航延遲 `setIsNavigating(true)`）都會拆除已暖機的 watch 再重建；新 watch 首筆回呼前完全沒有紀錄（暖 GPS 3–10 秒、冷啟動更久）。錨點重置又在延遲初始化，watch 存活後有競態。
+- **修法**：新增 `mapRideActiveRef`／`isNavigatingRef`／`gpxRouteRef`（render 鏡像＋開始／結束同步寫入），watch 回呼改讀 ref；deps 移除三個觸發源；錨點重置移至 `startRideInternal` 同步段；`finalizeStopRide` 不再顯式拆 watch。
+- **測試**：`tests\ride-start-location-readiness.test.ts` 6 tests（+3）；同步 `tests\idle-auto-pause.test.ts` 守衛。
+- **驗證**：`tsc --noEmit` **0 錯**；改動檔 ESLint **0 errors 0 warnings**；全量 Vitest **212 passed (212)**、**1148 passed (1148)** ＝ **0 failed**；`expo export --platform web` → `WEB_EXIT=0`。
+- **交付**：1.0.159／10159，APK 54,541,716 bytes、SHA-256[:16] `4512257a1df9999f`；桌面 `bike_assistant-1.0.159-10159-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.159-10159-release.zip`（24,377,774 bytes，`ZIP OK`）。
+
+## R75 狀態（1.0.158／10158 已建置交付）
+
+- **需求**：靜置後調暗畫面，亮度恢復時將亮度控制交還給手機系統。
+- **根因**：expo-brightness **v57.0.1 已將 `useSystemBrightnessAsync` 改名為 `restoreSystemBrightnessAsync`**；`createDefaultBrightnessAdapter()` 仍映射舊名 → 拿到 **undefined** → `exitPowerSavingMode()` 呼叫即拋 TypeError → 落入 fallback `setBrightnessAsync(restoreTarget)` → 視窗覆寫殘留，系統亮度滑桿與自動亮度失效（R73 的「交還系統」從未真正執行過）。
+- **修法**：轉接器改映射 `brightness.restoreSystemBrightnessAsync ?? brightness.useSystemBrightnessAsync`；fallback 還原亮度後再重試一次交還系統（Android only）。
+- **測試**：`tests\power-saving-brightness-restore.test.ts` 13 tests（+2）。
+- **驗證**：`tsc --noEmit` **0 錯**；改動檔 ESLint **0 errors**；全量 Vitest **212 passed (212)**、**1145 passed (1145)** ＝ **0 failed**；`expo export --platform web` → `WEB_EXIT=0`。
+- **交付**：1.0.158／10158，APK 54,541,576 bytes、SHA-256[:16] `8b170d5bb74ed20b`；桌面 `bike_assistant-1.0.158-10158-arm-release.apk`（`COPY OK`）；LINE Keep zip `bike_assistant-1.0.158-10158-release.zip`（24,377,261 bytes，`ZIP OK`）。
+
+## R74 狀態（1.0.157／10157 已建置交付）
+
+- **需求**：①建置檔壓縮後傳到 LINE Keep 筆記，加入規則 ②App 背景執行時要持續紀錄軌跡；背景紀錄返回前台軌跡都是「切西瓜」。
+- **根因 1（主因）**：`lib\background-location.ts` 的 `IDLE_MONITOR_CONFIG` 為 **60 秒／18 公尺**（前景省電監測是 15 秒）。自動暫停後 App 進背景，背景任務偵測到重新移動時依 R40 契約只能標記 `trackingMode = "full"`（背景不得 stop/start 前景服務），**原生取樣率維持 60 秒直到回到前景** → 背景軌跡點間距 330–500 公尺；且 60 秒 < `TRACK_RESUME_GAP_MS`（75 秒），品質閘門不分段 → 直線連接＝切西瓜。
+- **根因 2（次因）**：背景軌跡快取每 5 秒才寫入 AsyncStorage；回到前景後任務直接 return，記憶體快取最後 ≤5–10 秒的點永遠不落盤。
+- **修法**：`IDLE_MONITOR_CONFIG.timeInterval` 60_000 → **15_000**（與前景一致）；新增 `flushBackgroundTrackCache()`（dirty 旗標追蹤），任務在前景提前 return 前強制落盤。
+- **LINE Keep**：新增 `scripts\compress-apk-for-line-keep.cjs`（Windows 內建 `tar.exe -a -cf` 產 zip）＋ `.clinerules` **§6.6** ＋ `package.json` `zip:line-keep`。**LINE Keep 無公開 API，上傳由使用者手動完成**（zip 放「工作表」）。
+- **測試**：`tests\background-tracking-continuity.test.ts` 7 tests（+2）；同步 2 個既有守衛（`background-ride-resilience`、`background-trail-continuity`）。
+- **驗證**：`tsc --noEmit` **0 錯**；改動檔 ESLint **0 errors**；全量 Vitest **212 passed (212)**、**1143 passed (1143)** ＝ **0 failed**；`expo export --platform web` → `WEB_EXIT=0`。
+- **交付**：1.0.157／10157，APK 54,541,228 bytes、SHA-256[:16] `4aa5ebae09862050`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.157-10157-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.157-10157-release.zip`（24,377,422 bytes，`ZIP OK`）。
+
+## R69 狀態（1.0.153／10153 已建置交付）
 
 - **需求**：跑步的課表語音指導。
 - **現況**：R68 的語音指南是**通用**的（跑步課表已會播報 5 種事件），但**配速目標的語音唸法有缺陷**。

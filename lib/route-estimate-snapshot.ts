@@ -24,6 +24,8 @@ export function buildRouteEstimateSnapshot(input: {
   heightCm: number;
   ageYears: number;
   temperatureC?: number;
+  /** R85：體感溫度 °C；帶入補水估算（未提供時以溫度代替）。 */
+  apparentTemperatureC?: number;
   humidityPct?: number;
   windSpeedKmh?: number;
   windDirection?: number;
@@ -59,6 +61,7 @@ export function buildRouteEstimateSnapshot(input: {
     ascentPerInterval: input.route.totalAscent,
     intervalSec: duration,
     temperatureC: input.temperatureC ?? 25,
+    apparentTemperatureC: input.apparentTemperatureC,
     humidityPct: input.humidityPct,
     weatherCode: input.weatherCode,
     ftpW: input.ftpW,

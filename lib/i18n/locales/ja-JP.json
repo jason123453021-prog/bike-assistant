@@ -6,7 +6,11 @@
     "cancel": "キャンセル",
     "close": "閉じる",
     "save": "保存",
-    "done": "完了"
+    "done": "完了",
+    "km": "km",
+    "m": "m",
+    "dismiss": "閉じる",
+    "gotIt": "了解"
   },
   "tabs": {
     "navigation": "ナビ",

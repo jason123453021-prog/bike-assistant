@@ -95,6 +95,7 @@ export interface NormalModeFields {
   showDistance: boolean;  // 距離
   showGrade: boolean;     // 坡度
   showPower: boolean;     // 功率
+  showPowerToWeight: boolean; // 推力比 (W/kg)
   showAvgSpeed: boolean;  // 均速
   showCalories: boolean;  // 卡路里
   showPausedTime: boolean; // 暫停時間
@@ -113,6 +114,7 @@ export interface SimplifiedModeFields {
   showDirection: boolean;    // 方向指引
   showGrade: boolean;        // 坡度
   showPower: boolean;        // 功率
+  showPowerToWeight: boolean; // 推力比 (W/kg)
   showAvgSpeed: boolean;     // 均速
   showCalories: boolean;     // 卡路里
   showPausedTime: boolean;   // 暫停時間
@@ -139,6 +141,7 @@ export const DEFAULT_SIMPLIFIED_FIELD_ORDER: SimplifiedFieldKey[] = [
   "showCurrentTime",
   "showGrade",
   "showPower",
+  "showPowerToWeight",
   "showAvgSpeed",
   "showCalories",
   "showPausedTime",
@@ -242,6 +245,12 @@ export interface AppSettings {
   // 水分高級設定
   waterAutoDismissSeconds?: number;      // 自動關閉延遲（秒）
   supplyItems: SupplyItem[];   // 自訂補給品清單
+  /** TDX 運輸資料平台的 ClientId（熱門路線來源；免費申請，留空停用該來源）。 */
+  tdxClientId: string;
+  /** TDX 運輸資料平台的 ClientSecret（本機儲存，不上傳）。 */
+  tdxClientSecret: string;
+  /** 熱門路線自訂資料網址（TDX 式 JSON／GeoJSON／GPX；涵蓋 data.gov.tw 直連資料集與自有 API）。 */
+  popularRouteCustomUrl: string;
   // Feedback
   vibrationEnabled: boolean;
   ttsEnabled: boolean;
@@ -274,9 +283,8 @@ export interface AppSettings {
   energyCarbohydrateHourlyLimitG: number;
   // 背景 GPS 精度
   gpsAccuracy: "power_saving" | "standard" | "high_accuracy"; // 背景 GPS 更新頻率
-  // 騎乘靜止後的完全自動省電定位：切換為低功耗監測，重新移動時自動恢復。
+  // R95：前景自動暫停總開關（僅前台生效；背景任務永遠連續記錄不自動暫停）。
   idleAutoPauseEnabled: boolean;
-  idleAutoPauseSeconds: number;
   // 自訂顯示欄位
   normalModeFields: NormalModeFields;
   simplifiedModeFields: SimplifiedModeFields;
@@ -294,14 +302,20 @@ export interface AppSettings {
    * 預設 300（5:00/km），範圍 150–600（2:30–10:00/km）。
    */
   thresholdPaceSecPerKm: number;
-  /** 即時體力洞察（W′bal）開關。 */
-  staminaEnabled: boolean;
-  /** 功率指導（建議目標功率）開關。 */
-  powerGuideEnabled: boolean;
   /** ClimbPro 爬坡規劃開關。 */
   climbProEnabled: boolean;
+  /** ClimbPro 偵測靈敏度：all(1500) / medium(3500) / high(8000)（分數＝長度 m × 坡度 %）。 */
+  climbProSensitivity: "all" | "medium" | "high";
+  /** ClimbPro 使用模式：navigation(僅導航時) / always(始終)。 */
+  climbProUsageMode: "navigation" | "always";
+  /** ClimbPro 接近爬坡提醒開關。 */
+  climbProAlertEnabled: boolean;
   /** 適應性訓練計畫開關。 */
   adaptiveTrainingEnabled: boolean;
+  /** 團騎 relay WS 位址（ws(s)://…/ws）；空字串＝未設定（團騎頁顯示未連線）。 */
+  groupRideRelayUrl: string;
+  /** 團騎顯示名稱（分享給隊友的名字；空字串時以自我 id 顯示）。 */
+  groupRideDisplayName: string;
 }
 
 const DEFAULT_NORMAL_FIELDS: NormalModeFields = {
@@ -310,6 +324,7 @@ const DEFAULT_NORMAL_FIELDS: NormalModeFields = {
   showDistance: true,
   showGrade: true,
   showPower: true,
+  showPowerToWeight: true,
   showAvgSpeed: false,
   showCalories: false,
   showPausedTime: false,
@@ -327,6 +342,7 @@ const DEFAULT_SIMPLIFIED_FIELDS: SimplifiedModeFields = {
   showDirection: true,
   showGrade: false,
   showPower: false,
+  showPowerToWeight: false,
   showAvgSpeed: false,
   showCalories: false,
   showPausedTime: false,
@@ -391,18 +407,25 @@ const DEFAULT_SETTINGS: AppSettings = {
   energyCarbohydrateHourlyLimitG: 60,
   gpsAccuracy: "standard",
   idleAutoPauseEnabled: true,
-  idleAutoPauseSeconds: 120,
   normalModeFields: DEFAULT_NORMAL_FIELDS,
   simplifiedModeFields: DEFAULT_SIMPLIFIED_FIELDS,
   normalModeFieldOrder: DEFAULT_FIELD_ORDER,
   simplifiedModeFieldOrder: DEFAULT_SIMPLIFIED_FIELD_ORDER,
   // R44：核心騎乘洞察預設全部開啟（純本機計算，不影響既有騎乘流程）。
-  staminaEnabled: true,
-  powerGuideEnabled: true,
+  // R83：即時體力已移除。R100：建議功率顯示已移除。
   climbProEnabled: true,
+  climbProSensitivity: "medium",
+  climbProUsageMode: "always",
+  climbProAlertEnabled: true,
   adaptiveTrainingEnabled: true,
+  groupRideRelayUrl: "",
+  groupRideDisplayName: "",
   // R67：跑步課表的配速目標依此換算（預設 5:00/km）。
   thresholdPaceSecPerKm: DEFAULT_THRESHOLD_PACE_SEC_PER_KM,
+  // R127：熱門路線資料來源（TDX 金鑰與自訂資料網址；留空時該來源停用）。
+  tdxClientId: "",
+  tdxClientSecret: "",
+  popularRouteCustomUrl: "",
 };
 
 function createDefaultSettings(): AppSettings {
@@ -704,10 +727,20 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
           energyCarbohydrateHourlyLimitMode: saved.energyCarbohydrateHourlyLimitMode === "manual" ? "manual" : "science",
           energyCarbohydrateHourlyLimitG: Math.min(90, Math.max(20, Number(saved.energyCarbohydrateHourlyLimitG) || DEFAULT_SETTINGS.energyCarbohydrateHourlyLimitG)),
           // R44：核心騎乘洞察。舊資料沒有這些欄位時一律預設開啟（只有明確 false 才關閉）。
-          staminaEnabled: saved.staminaEnabled !== false,
-          powerGuideEnabled: saved.powerGuideEnabled !== false,
+          // R83：即時體力已移除。R100：建議功率顯示已移除。
           climbProEnabled: saved.climbProEnabled !== false,
+          climbProSensitivity: saved.climbProSensitivity === "all" || saved.climbProSensitivity === "high" ? saved.climbProSensitivity : "medium",
+          climbProUsageMode: saved.climbProUsageMode === "navigation" ? "navigation" : "always",
+          climbProAlertEnabled: saved.climbProAlertEnabled !== false,
           adaptiveTrainingEnabled: saved.adaptiveTrainingEnabled !== false,
+          groupRideRelayUrl:
+            typeof saved.groupRideRelayUrl === "string"
+              ? saved.groupRideRelayUrl.trim().slice(0, 200)
+              : "",
+          groupRideDisplayName:
+            typeof saved.groupRideDisplayName === "string"
+              ? saved.groupRideDisplayName.trim().slice(0, 32)
+              : "",
           criticalPowerW: normalizeCriticalPowerW(saved.criticalPowerW),
           wPrimeJ: normalizeWPrimeJ(saved.wPrimeJ),
           // R67：閾值配速（舊資料沒有此欄位時用預設 5:00/km）。
@@ -739,7 +772,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : current.smartEnergySupplyEnabled);
     const nextWaterSmartEnabled = partial.smartWaterSupplyEnabled
       ?? (legacyModeOverride !== undefined ? legacyModeOverride === "smart" : current.smartWaterSupplyEnabled);
-    const next = {
+    // 上下文型別註記：防止物件字面量中的字面量型別被拓寬為 string
+    //（climbProSensitivity／climbProUsageMode 等聯集型別欄位需要此註記）。
+    const next: AppSettings = {
       ...current,
       ...partial,
       birthday,
@@ -757,6 +792,22 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
         partial.thresholdPaceSecPerKm !== undefined
           ? normalizeThresholdPaceSecPerKm(partial.thresholdPaceSecPerKm)
           : current.thresholdPaceSecPerKm,
+      climbProSensitivity:
+        partial.climbProSensitivity === "all" || partial.climbProSensitivity === "high"
+          ? partial.climbProSensitivity
+          : "medium",
+      climbProUsageMode:
+        partial.climbProUsageMode === "navigation" ? "navigation" : "always",
+      climbProAlertEnabled:
+        partial.climbProAlertEnabled !== undefined ? partial.climbProAlertEnabled : current.climbProAlertEnabled,
+      groupRideRelayUrl:
+        partial.groupRideRelayUrl !== undefined
+          ? partial.groupRideRelayUrl.trim().slice(0, 200)
+          : current.groupRideRelayUrl,
+      groupRideDisplayName:
+        partial.groupRideDisplayName !== undefined
+          ? partial.groupRideDisplayName.trim().slice(0, 32)
+          : current.groupRideDisplayName,
       // R1：自動計圈已停用，不接受任何啟用請求。
       lapEnabled: false,
       // R2／R5／R6：已移除介面的功能同樣不接受任何啟用請求。

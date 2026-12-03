@@ -73,8 +73,8 @@ describe("本機儲存防呆", () => {
   it("紀錄讀取一律走 parseStoredRecords，不再直接解析儲存字串", () => {
     expect(rideContextSource).toContain("function parseStoredRecords(raw: string | null): RideRecord[] {");
     expect(rideContextSource).toContain("return Array.isArray(parsed) ? (parsed as RideRecord[]) : [];");
-    // 定義 1 處 + 三個呼叫端（saveRecord／updateRecordName／updateRideActivity）。
-    expect(sourceMatchCount(rideContextSource, "parseStoredRecords(")).toBe(4);
+    // 定義 1 處 + 四個呼叫端（saveRecord 含 R117 重試路徑／updateRecordName／updateRideActivity）。
+    expect(sourceMatchCount(rideContextSource, "parseStoredRecords(")).toBe(5);
     expect(rideContextSource).not.toContain("JSON.parse(existing)");
     expect(rideContextSource).not.toContain("const records: RideRecord[] = JSON.parse(data);");
   });

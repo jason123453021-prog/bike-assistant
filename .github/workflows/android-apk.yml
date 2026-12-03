@@ -68,12 +68,12 @@ jobs:
 
       - name: 建置可安裝的驗收 APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assemblePaidRelease assembleFreeRelease assembleSubscriptionRelease --no-daemon --stacktrace
 
       - name: 上傳 Android APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: bike-assistant-preview-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/*/release/*.apk
           if-no-files-found: error
           retention-days: 14

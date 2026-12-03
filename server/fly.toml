@@ -1,0 +1,28 @@
+# Fly.io 部署設定（R136 起點；正式部署建議先 `fly launch` 自動產生最新格式）
+# 步驟：
+#   1. cd server
+#   2. fly launch --no-deploy        # 選擇區域（如 hkg／nrt）、不附加資料庫
+#   3. fly deploy
+#   4. App 端 relay 位址填：wss://<你的 app 名>.fly.dev/ws
+app = "bike-relay"
+primary_region = "hkg"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+
+[[services]]
+  internal_port = 8787
+  protocol = "tcp"
+  auto_stop_machines = false
+  auto_start_machines = true
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"]

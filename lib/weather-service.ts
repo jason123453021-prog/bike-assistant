@@ -5,9 +5,13 @@
 
 export interface WeatherData {
   temperature: number;       // °C
+  /** R85：體感溫度 °C（Open-Meteo apparent_temperature；缺值時等同溫度）。 */
+  apparentTemperature: number;
   humidity: number;          // % 相對濕度
   windSpeed: number;         // km/h
   windDirection: number;     // degrees
+  /** R94：實際氣壓 Pa（Open-Meteo surface_pressure × 100）；缺值時 101325（海平面標準）。 */
+  pressurePa?: number;
   precipitationProb: number; // %
   weatherCode: number;
   description: string;
@@ -17,9 +21,13 @@ export interface WeatherData {
 export interface WeatherForecastHour {
   time: string;
   temperature: number;
+  /** R85：體感溫度 °C。 */
+  apparentTemperature: number;
   humidity: number;
   windSpeed: number;
   windDirection: number;
+  /** R94：實際氣壓 Pa；缺值時 101325。 */
+  pressurePa?: number;
   precipitationProb: number;
 }
 
@@ -53,16 +61,27 @@ async function _doFetch(url: string): Promise<WeatherData | null> {
       .map((index) => ({
         time: hourly.time[index],
         temperature: Math.round(hourly.temperature_2m?.[index] ?? c.temperature_2m),
+        apparentTemperature: Math.round(
+          hourly.apparent_temperature?.[index] ??
+            hourly.temperature_2m?.[index] ??
+            c.apparent_temperature ??
+            c.temperature_2m,
+        ),
         humidity: Math.round(hourly.relative_humidity_2m?.[index] ?? c.relative_humidity_2m ?? 60),
         windSpeed: Math.round(hourly.wind_speed_10m?.[index] ?? c.wind_speed_10m),
         windDirection: hourly.wind_direction_10m?.[index] ?? c.wind_direction_10m,
+        pressurePa: Math.round(
+          (hourly.surface_pressure?.[index] ?? c.surface_pressure ?? 1013.25) * 100,
+        ),
         precipitationProb: Math.round(hourly.precipitation_probability?.[index] ?? 0),
       }));
     return {
       temperature: Math.round(c.temperature_2m),
+      apparentTemperature: Math.round(c.apparent_temperature ?? c.temperature_2m),
       humidity: Math.round(c.relative_humidity_2m ?? 60),
       windSpeed: Math.round(c.wind_speed_10m),
       windDirection: c.wind_direction_10m,
+      pressurePa: Math.round((c.surface_pressure ?? 1013.25) * 100),
       precipitationProb: c.precipitation_probability ?? 0,
       weatherCode: c.weather_code,
       description: WMO_CODES[c.weather_code] ?? "未知",
@@ -88,8 +107,8 @@ export async function fetchWeather(
   const url =
     `https://api.open-meteo.com/v1/forecast` +
     `?latitude=${latitude}&longitude=${longitude}` +
-      `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,weather_code` +
-      `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation_probability` +
+      `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,weather_code,apparent_temperature,surface_pressure` +
+      `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation_probability,apparent_temperature,surface_pressure` +
     `&wind_speed_unit=kmh&timezone=auto&forecast_days=1`;
 
   // 第一次嘗試
@@ -104,6 +123,93 @@ export async function fetchWeather(
     _cache.set(key, { data: result, ts: Date.now() });
   }
   return result;
+}
+
+// ─── 降雨臨近預報（R89）──────────────────────────────────────────────────────
+
+/** 降雨預報的 15 分鐘間隔數（共 2 小時）。 */
+export const RAIN_FORECAST_SLOTS = 8;
+/** 判定「有雨」的最低降水量（mm／15 分鐘）。 */
+export const RAIN_PRECIPITATION_THRESHOLD_MM = 0.1;
+
+/**
+ * 抓取未來 2 小時的 15 分鐘降水預報（Open-Meteo minutely_15）。
+ * 失敗（離線／逾時／格式錯誤）回 `null`，不拋錯。
+ */
+export async function fetchRainForecast(
+  latitude: number,
+  longitude: number,
+): Promise<number[] | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast` +
+      `?latitude=${latitude}&longitude=${longitude}` +
+      `&minutely_15=precipitation&forecast_minutely_15=${RAIN_FORECAST_SLOTS}` +
+      `&timezone=auto`;
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || data === null) return null;
+    const minutely = (data as Record<string, unknown>).minutely_15;
+    if (typeof minutely !== "object" || minutely === null) return null;
+    const precipitation = (minutely as Record<string, unknown>).precipitation;
+    if (!Array.isArray(precipitation)) return null;
+    const values = precipitation.filter(
+      (value): value is number => typeof value === "number" && Number.isFinite(value),
+    );
+    return values.length === precipitation.length ? values : null;
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+/**
+ * 由 15 分鐘降水序列解析「幾分鐘內會下雨」。
+ *
+ * 回傳第一個達到門檻的時距上界（分鐘）：第 0 個時距有雨 → 15 分鐘內、
+ * 第 1 個 → 30 分鐘內，依此類推。完全沒有雨回 `null`。
+ */
+export function resolveRainAlertMinutes(
+  precipitationBy15Min: readonly number[],
+  thresholdMm: number = RAIN_PRECIPITATION_THRESHOLD_MM,
+): number | null {
+  for (let index = 0; index < precipitationBy15Min.length; index += 1) {
+    const value = precipitationBy15Min[index];
+    if (typeof value === "number" && Number.isFinite(value) && value >= thresholdMm) {
+      return (index + 1) * 15;
+    }
+  }
+  return null;
+}
+
+/** R114：WMO 天氣代碼是否代表「有降水」（雨／毛毛雨／陣雨／雷雨／雪）。 */
+export function isRainyWeatherCode(
+  weatherCode: number | null | undefined,
+): boolean {
+  if (typeof weatherCode !== "number" || !Number.isFinite(weatherCode)) {
+    return false;
+  }
+  return (
+    weatherCode === 51 ||
+    weatherCode === 53 ||
+    weatherCode === 55 ||
+    weatherCode === 61 ||
+    weatherCode === 63 ||
+    weatherCode === 65 ||
+    weatherCode === 71 ||
+    weatherCode === 73 ||
+    weatherCode === 75 ||
+    weatherCode === 80 ||
+    weatherCode === 81 ||
+    weatherCode === 82 ||
+    weatherCode === 95 ||
+    weatherCode === 96 ||
+    weatherCode === 99
+  );
 }
 
 /**
@@ -144,55 +250,16 @@ export function getWindIntensity(
 }
 
 /**
- * 風強分級 → i18n key（R57：自 `app/(tabs)/map.tsx` 抽離）。
+ * 未騎乘（尚無可靠航向）時顯示的風速文字（R93：不再顯示方位）。
  *
- * 分級來源為同檔的 `getWindIntensity`；回傳的 key 由 `dashboard.wind*` 提供。
+ * 相對風向必須有真實騎行方向才有意義；沒有航向基準時只呈現風速，
+ * 不再顯示「東北風」等方位文字。
  */
-export function windIntensityI18nKey(
-  intensity: RelativeWindInfo["intensity"],
-): string {
-  if (intensity === "強") return "dashboard.windStrong";
-  if (intensity === "中") return "dashboard.windModerate";
-  return "dashboard.windLight";
-}
-
-/** 8 方位中文標籤（0=北風，順時針）。 */
-const COMPASS_LABELS = [
-  "北",
-  "東北",
-  "東",
-  "東南",
-  "南",
-  "西南",
-  "西",
-  "西北",
-] as const;
-
-/**
- * 將風的來向角度轉為 8 方位標籤（0=北風）。
- * 非有限值回傳空字串，讓呼叫端可安全省略方位文字。
- */
-export function getCompassLabel(windDirDeg: number): string {
-  if (!Number.isFinite(windDirDeg)) return "";
-  const normalized = ((windDirDeg % 360) + 360) % 360;
-  return COMPASS_LABELS[Math.round(normalized / 45) % 8];
-}
-
-/**
- * 未騎乘（尚無可靠航向）時顯示的絕對風向文字。
- *
- * 相對風向必須有真實騎行方向才有意義；若沿用預設北向（heading = 0），
- * 任何非正北的風都會被誤判成側風。因此未開始騎乘時改以方位呈現。
- */
-export function getAbsoluteWindLabel(
-  windDirDeg: number,
-  windSpeedKmh: number,
-): string {
+export function getAbsoluteWindLabel(windSpeedKmh: number): string {
   const speed = Number.isFinite(windSpeedKmh)
     ? Math.max(0, Math.round(windSpeedKmh))
     : 0;
-  const compass = getCompassLabel(windDirDeg);
-  return compass ? `${compass}風 ${speed} km/h` : `風 ${speed} km/h`;
+  return `${speed} km/h`;
 }
 
 /**
@@ -214,29 +281,12 @@ export function getRelativeWindInfo(
   // 強度分級（依風速絕對値）
   const intensity = getWindIntensity(windSpeedKmh);
 
-  // 相對風向分類（依夹角判斷）
-  // 0° = 順風（風從騎行方向吹來）
-  // 180° = 逆風（風從騎行方向對面吹來）
-  let label: string;
-  let icon: string;
-
-  if (angleDiff <= 30 || angleDiff >= 330) {
-    // 順風（風從後方吹來）
-    label = `順風 ${windSpeedKmh.toFixed(0)} km/h`;
-    icon = "arrow.down";
-  } else if (angleDiff >= 150 && angleDiff <= 210) {
-    // 逆風（風從正前方吹來）
-    label = `逆風 ${windSpeedKmh.toFixed(0)} km/h`;
-    icon = "arrow.up";
-  } else if (angleDiff > 30 && angleDiff < 150) {
-    // 左側風（騎行方向的左側）
-    label = `左側風 ${windSpeedKmh.toFixed(0)} km/h`;
-    icon = "arrow.left";
-  } else {
-    // 右側風
-    label = `右側風 ${windSpeedKmh.toFixed(0)} km/h`;
-    icon = "arrow.right";
-  }
+  // R93：相對風向二分類——headwindKmh >= 0（風從前半圓來，含正側風）＝逆風；
+  // < 0（風從後半圓來）＝順風。不再細分左／右側風。
+  // （windDirDeg 為風的「來向」，與 getHeadwindMs 同一物理語意）
+  const isHeadwind = headwindKmh >= 0;
+  const label = `${isHeadwind ? "逆風" : "順風"} ${windSpeedKmh.toFixed(0)} km/h`;
+  const icon = isHeadwind ? "arrow.up" : "arrow.down";
 
   return { label, intensity, icon, headwindKmh };
 }

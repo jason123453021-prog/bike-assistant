@@ -12,6 +12,7 @@ import {
   buildElevationSamples,
   downsampleElevationSamples,
 } from "@/lib/activity-analysis-data";
+import { maxOf, minOf } from "@/lib/numeric-aggregate";
 import { useColors } from "@/hooks/use-colors";
 import { useTranslation } from "react-i18next";
 
@@ -28,11 +29,12 @@ export function ActivityElevationChart({ route }: { route: LocationPoint[] }) {
   const padding = { top: 16, right: 12, bottom: 24, left: 34 };
   const plotWidth = Math.max(1, width - padding.left - padding.right);
   const plotHeight = chartHeight - padding.top - padding.bottom;
+  // R124：取樣陣列改用單次迴圈聚合，避免展開運算子的參數上限與重複配置。
   const minElevation = samples.length
-    ? Math.min(...samples.map((sample) => sample.elevationM))
+    ? minOf(samples.map((sample) => sample.elevationM)) ?? 0
     : 0;
   const maxElevation = samples.length
-    ? Math.max(...samples.map((sample) => sample.elevationM))
+    ? maxOf(samples.map((sample) => sample.elevationM)) ?? 0
     : 0;
   const elevationRange = Math.max(1, maxElevation - minElevation);
   const distanceTotal = samples.at(-1)?.distanceKm ?? 0;

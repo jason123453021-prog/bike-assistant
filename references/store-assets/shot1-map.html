@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0f172a; }
+  .head { height: 400px; background: linear-gradient(160deg, #1d4ed8, #2563eb); display: flex; flex-direction: column; justify-content: center; padding: 0 72px; }
+  .head h1 { color: #fff; font-size: 88px; font-weight: 900; letter-spacing: 2px; }
+  .head p { color: #bfdbfe; font-size: 40px; margin-top: 20px; font-weight: 700; }
+  .phone { height: 1520px; background: #e2e8f0; position: relative; overflow: hidden; }
+  .map { position: absolute; inset: 0; }
+  .strip { position: absolute; top: 24px; left: 24px; right: 24px; background: rgba(15,23,42,0.88); border-radius: 18px; padding: 18px 28px; display: flex; justify-content: space-between; color: #fff; font-size: 30px; font-weight: 700; }
+  .climb { position: absolute; top: 110px; left: 24px; right: 24px; background: #fff; border-radius: 18px; padding: 18px 28px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,0.18); }
+  .climb .cat { background: #dc2626; color: #fff; font-size: 30px; font-weight: 900; border-radius: 10px; padding: 6px 16px; }
+  .climb .info { font-size: 30px; color: #0f172a; font-weight: 700; }
+  .dash { position: absolute; bottom: 24px; left: 24px; right: 24px; background: #fff; border-radius: 22px; padding: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+  .cell .label { font-size: 26px; color: #64748b; font-weight: 700; }
+  .cell .value { font-size: 52px; color: #0f172a; font-weight: 900; margin-top: 4px; }
+  .cell .unit { font-size: 26px; color: #64748b; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>GPS 騎乘記錄</h1>
+    <p>軌跡 · 速度 · 坡度 · 功率 即時顯示</p>
+  </div>
+  <div class="phone">
+    <svg class="map" width="1080" height="1520" viewBox="0 0 1080 1520">
+      <rect width="1080" height="1520" fill="#e8f0e0"/>
+      <rect x="0" y="900" width="1080" height="620" fill="#cfe3f5"/>
+      <g fill="#d9e7cc"><rect x="60" y="120" width="260" height="200" rx="12"/><rect x="760" y="80" width="240" height="260" rx="12"/><rect x="120" y="620" width="300" height="180" rx="12"/><rect x="700" y="560" width="280" height="220" rx="12"/></g>
+      <g fill="#b8d4a8"><rect x="420" y="200" width="220" height="240" rx="14"/></g>
+      <g stroke="#ffffff" stroke-width="34"><line x1="0" y1="480" x2="1080" y2="480"/><line x1="380" y1="0" x2="380" y2="900"/><line x1="680" y1="0" x2="680" y2="900"/><line x1="0" y1="780" x2="1080" y2="780"/></g>
+      <g stroke="#f3c96b" stroke-width="20"><line x1="0" y1="480" x2="1080" y2="480"/></g>
+      <path d="M120 1320 C 300 1240, 340 980, 520 900 S 760 700, 940 560" stroke="#2563eb" stroke-width="16" fill="none" stroke-linecap="round"/>
+      <circle cx="120" cy="1320" r="22" fill="#16a34a" stroke="#fff" stroke-width="8"/>
+      <circle cx="940" cy="560" r="22" fill="#dc2626" stroke="#fff" stroke-width="8"/>
+      <circle cx="540" cy="1180" r="34" fill="#2563eb" stroke="#fff" stroke-width="10"/>
+      <path d="M540 1180 l 0 -46 M540 1152 l -16 14 M540 1152 l 16 14" stroke="#fff" stroke-width="8" fill="none"/>
+    </svg>
+    <div class="strip"><span>☀️ 28°C · 體感 30°C</span><span>逆風 8 km/h</span><span>💧 降雨 10%</span></div>
+    <div class="climb"><span class="cat">3 級坡</span><span class="info">坡度 5.2% · 剩餘 1.2 km</span><span class="info">爬升 +42 m</span></div>
+    <div class="dash">
+      <div class="cell"><div class="label">速度</div><div class="value">24.36</div><div class="unit">km/h</div></div>
+      <div class="cell"><div class="label">距離</div><div class="value">12.345</div><div class="unit">km</div></div>
+      <div class="cell"><div class="label">時間</div><div class="value">42:15</div><div class="unit">分:秒</div></div>
+      <div class="cell"><div class="label">坡度</div><div class="value">2.15</div><div class="unit">%</div></div>
+      <div class="cell"><div class="label">功率</div><div class="value">156.3</div><div class="unit">W</div></div>
+      <div class="cell"><div class="label">卡路里</div><div class="value">486</div><div class="unit">kcal</div></div>
+    </div>
+  </div>
+</body>
+</html>

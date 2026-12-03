@@ -15,6 +15,8 @@ import {
 } from "../lib/supply-loss-round";
 import type { SupplyPlan } from "../lib/smart-supply-plan";
 
+const gpsHandlerSource = readFileSync(resolve(process.cwd(), "lib/use-gps-handler.ts"), "utf8").replace(/\s+/g, " ");
+
 /** 依型別建立完整的計畫測試資料；智慧模式門檻一律由天氣與個人檔案推導。 */
 const basePlan = (overrides: Partial<SupplyPlan> = {}): SupplyPlan => ({
   calorieTriggerKcal: 240,
@@ -138,10 +140,10 @@ describe("supply loss readout（流失量儀表）", () => {
       resolve(process.cwd(), "app/(tabs)/map.tsx"),
       "utf8",
     ).replace(/\s+/g, " ");
-    expect(mapSource).toContain(
-      "isSupplyCountdownDue(nextRound, \"calorie\")",
-    );
-    expect(mapSource).toContain("isSupplyCountdownDue(nextRound, \"water\")");
+    // isSupplyCountdownDue 在 use-gps-handler.ts 中用 2 參數版本（預設 nowMs）
+    expect(gpsHandlerSource).toContain("isSupplyCountdownDue(nextRound, \"calorie\")");
+    expect(gpsHandlerSource).toContain("isSupplyCountdownDue(nextRound, \"water\")");
+    // map.tsx 中用 3 參數版本（傳入 nowMs）
     expect(mapSource).toContain("isSupplyCountdownDue(round, \"calorie\", nowMs)");
     expect(mapSource).toContain("isSupplyCountdownDue(round, \"water\", nowMs)");
     // R52：補給進度區塊已抽成葉節點（`components/supply-progress-panel.tsx`），
@@ -165,11 +167,12 @@ describe("supply loss readout（流失量儀表）", () => {
       resolve(process.cwd(), "app/(tabs)/map.tsx"),
       "utf8",
     ).replace(/\s+/g, " ");
-    // 每個 GPS 樣本只累加強度，不重算倒數。
-    expect(mapSource).toContain("accumulateRoundEffort(");
-    expect(mapSource).toContain("roundEffortRef.current = accumulateRoundEffort(");
+    // 每個 GPS 樣本只累加強度，不重算倒數（在 use-gps-handler.ts 中）。
+    expect(gpsHandlerSource).toContain("accumulateRoundEffort(");
+    expect(gpsHandlerSource).toContain("refs.roundEffortRef.current = accumulateRoundEffort(");
     // 倒數仍以本輪已鎖定值為準；只有確認補給／補水時才以回顧摘要開下一輪。
-    expect(mapSource).toContain("currentRound ?? createSupplyCountdownRound(");
+    // 在 use-gps-handler.ts 中：`currentRound ?? createSupplyCountdownRound(supplyPlan, currentState.elapsed)`
+    expect(gpsHandlerSource).toContain("currentRound ?? createSupplyCountdownRound(supplyPlan, currentState.elapsed)");
     expect(mapSource).toContain(
       "const roundEffort = resolveRoundEffortSummary(roundEffortRef.current);",
     );
@@ -218,4 +221,3 @@ describe("supply loss readout（流失量儀表）", () => {
     }
   });
 });
-

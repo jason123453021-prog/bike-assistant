@@ -102,6 +102,22 @@ export interface LeafletMapProps {
   returnPolyline?: LatLng[];
   isOffRoute?: boolean;
   centerPinLocation?: { lat: number; lon: number } | null;
+  /**
+   * R86：釘選目的地（地址搜尋／地圖選點／POI 設為導航點後的位置）。
+   * 以黃點 marker 顯示（與釘選模式的中心圖釘同款），讓使用者在計算路線前
+   * 就能看到「釘選後會出現的黃點」；關閉釘選卡片或清除導航圖層時傳 null 移除。
+   */
+  pinnedDestination?: { lat: number; lon: number } | null;
+  /**
+   * R86：釘選「計算路線」的預覽軌跡（紅色 polyline）。導航正式開始後由
+   * map 層清空 `pinRouteInfo`，讓位給正式導航圖層（gpxPolyline／routeOverlays）。
+   */
+  pinRoutePolyline?: LatLng[] | null;
+  /**
+   * 本輪：團騎隊友即時位置（已過濾自己；`stale`＝超過 60 秒無更新，灰色顯示）。
+   * 未加入房間時傳 null／空陣列即清空 markers。
+   */
+  groupMembers?: { id: string; name: string; lat: number; lon: number; stale: boolean }[] | null;
   onMapCenterChanged?: (lat: number, lon: number) => void;
   onMapMoveEnd?: (bounds: {
     northEast: { lat: number; lon: number };
@@ -559,6 +575,9 @@ var kilometerMarkersLayer = [];
 var endMarker = null;
 var returnEndMarker = null;
 var centerPinMarker = null; // 中心圖釘標記
+var pinnedDestinationMarker = null; // R86：釘選目的地黃點標記
+var pinRoutePolylineLayer = null; // R86：釘選路線預覽軌跡
+var groupMembersLayer = []; // 本輪：團騎隊友 markers
 var photoMarkersLayer = [];
 var poiMarkersLayer = [];
 var poiMarkersData = [];
@@ -992,6 +1011,49 @@ function handleMessage(data) {
           }).addTo(map);
         }
         break;
+      case 'setPinnedDestination':
+        // R86：釘選目的地黃點（與中心圖釘同款），選定地址後持續顯示。
+        if (pinnedDestinationMarker) { map.removeLayer(pinnedDestinationMarker); pinnedDestinationMarker = null; }
+        if (msg.lat && msg.lon) {
+          pinnedDestinationMarker = L.marker([msg.lat, msg.lon], {
+            icon: makeCircleIcon('#FFD60A', 20, '#fff'),
+            zIndexOffset: 890,
+          }).addTo(map);
+        }
+        break;
+      case 'setPinRoutePolyline':
+        // R86：釘選「計算路線」的預覽軌跡；coords 為空時移除圖層。
+        if (pinRoutePolylineLayer) { map.removeLayer(pinRoutePolylineLayer); pinRoutePolylineLayer = null; }
+        var pinRouteCoords = msg.coords || [];
+        if (pinRouteCoords.length > 1) {
+          pinRoutePolylineLayer = L.polyline(pinRouteCoords, {
+            color: '#FF3B30',
+            weight: 5,
+            opacity: 0.85,
+            lineCap: 'round',
+            lineJoin: 'round',
+            zIndexOffset: 400,
+          }).addTo(map);
+        }
+        break;
+      case 'setGroupMembers':
+        // 本輪：團騎隊友 markers（藍綠圓點＋名稱；離線成員灰色）。
+        groupMembersLayer.forEach(function(marker) { map.removeLayer(marker); });
+        groupMembersLayer = [];
+        var groupMembers = msg.members || [];
+        groupMembers.forEach(function(m) {
+          var color = m.stale ? '#8E8E93' : '#30B0C7';
+          var marker = L.circleMarker([m.lat, m.lon], {
+            radius: 9,
+            color: '#fff',
+            weight: 2,
+            fillColor: color,
+            fillOpacity: 0.95,
+          }).addTo(map);
+          marker.bindTooltip(m.name, { permanent: false, direction: 'top' });
+          groupMembersLayer.push(marker);
+        });
+        break;
       case 'setKilometerMarkers':
         // 移除舊的里程標記
         kilometerMarkersLayer.forEach(function(marker) { map.removeLayer(marker); });
@@ -1084,6 +1146,9 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
       returnPolyline,
       isOffRoute,
       centerPinLocation,
+      pinnedDestination,
+      pinRoutePolyline,
+      groupMembers,
       onMapCenterChanged,
       kilometersMarkers,
       onMapMoveEnd,
@@ -1416,6 +1481,55 @@ const LeafletMapView = forwardRef<LeafletMapHandle, LeafletMapProps>(
         );
       }
     }, [centerPinLocation, isReady]);
+
+    // R86：釘選目的地黃點——選定地址／地圖選點後持續顯示，關閉卡片時移除。
+    useEffect(() => {
+      if (!isReady || !webViewRef.current) return;
+      if (pinnedDestination) {
+        webViewRef.current.postMessage(
+          JSON.stringify({
+            type: "setPinnedDestination",
+            lat: pinnedDestination.lat,
+            lon: pinnedDestination.lon,
+          }),
+        );
+      } else {
+        webViewRef.current.postMessage(
+          JSON.stringify({ type: "setPinnedDestination", lat: null, lon: null }),
+        );
+      }
+    }, [pinnedDestination, isReady]);
+
+    // R86：釘選「計算路線」的預覽軌跡；導航開始後由父層清空（讓位給正式導航圖層）。
+    useEffect(() => {
+      if (!isReady || !webViewRef.current) return;
+      webViewRef.current.postMessage(
+        JSON.stringify({
+          type: "setPinRoutePolyline",
+          coords: (pinRoutePolyline ?? []).map((point) => [
+            point.latitude,
+            point.longitude,
+          ]),
+        }),
+      );
+    }, [pinRoutePolyline, isReady]);
+
+    // 本輪：團騎隊友 markers（RN LatLng 慣例 → WebView 端 [lat, lon] 陣列）。
+    useEffect(() => {
+      if (!isReady || !webViewRef.current) return;
+      webViewRef.current.postMessage(
+        JSON.stringify({
+          type: "setGroupMembers",
+          members: (groupMembers ?? []).map((member) => ({
+            id: member.id,
+            name: member.name,
+            lat: member.lat,
+            lon: member.lon,
+            stale: member.stale,
+          })),
+        }),
+      );
+    }, [groupMembers, isReady]);
 
     // R41：以 useCallback 穩定身分，避免父層每次重繪都讓 WebView 的 onMessage prop 換參考。
     const handleMessage = useCallback((event: { nativeEvent: { data: string } }) => {

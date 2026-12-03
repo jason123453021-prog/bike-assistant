@@ -1,8 +1,9 @@
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Platform, StyleSheet, Text, type ColorValue } from "react-native";
+import { Platform, StyleSheet, Text, View, type ColorValue } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { HapticTab } from "@/components/haptic-tab";
+import { AdBanner } from "@/components/ad-banner";
 import { useColors } from "@/hooks/use-colors";
 import { useTranslation } from "react-i18next";
 
@@ -32,7 +33,10 @@ export default function TabLayout() {
   const tabBarHeight = 68 + bottomPadding;
 
   return (
-    <Tabs
+    <View style={{ flex: 1 }}>
+      {/* R104：廣告版橫幅——只有 ad 變體（applicationId 後綴 .ad）會顯示；standard 與 web 渲染 null、不佔空間。 */}
+      <AdBanner />
+      <Tabs
       screenOptions={{
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
@@ -115,6 +119,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    </View>
   );
 }
 

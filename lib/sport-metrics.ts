@@ -167,8 +167,11 @@ export function buildSportDashboardMetrics(params: {
   gradePct: number;
   gapPaceSecPerKm?: number | null;
   vamMPerHour?: number;
+  powerW?: number;
+  weightKg?: number;
 }, translate?: SportMetricTranslator): SportDashboardMetric[] {
-  const distance = (Math.max(0, params.distanceM) / 1000).toFixed(2);
+  // R80：距離顯示 3 位小數（1 m 解析度），與儀表板一致。
+  const distance = (Math.max(0, params.distanceM) / 1000).toFixed(3);
   // R41：elapsedSec 可能是 NaN（尚未取得樣本或壞資料），直接運算會顯示「NaN:NaN」。
   const safeElapsedSec = Number.isFinite(params.elapsedSec)
     ? Math.max(0, params.elapsedSec)
@@ -185,9 +188,9 @@ export function buildSportDashboardMetrics(params: {
   if (params.sportType === "hiking") {
     return [
       { label: metricLabel(translate, "dashboard.altitude", "目前海拔"), value: Math.round(params.altitudeM).toString(), unit: "m" },
-      { label: metricLabel(translate, "dashboard.elevationGain", "總爬升"), value: Math.round(params.totalAscentM).toString(), unit: "m" },
+      { label: metricLabel(translate, "dashboard.elevationGain", "總爬升"), value: Math.max(0, params.totalAscentM).toFixed(1), unit: "m" },
       { label: metricLabel(translate, "dashboard.climbRate", "爬升速度"), value: Math.round(params.vamMPerHour ?? 0).toString(), unit: "m/h" },
-      { label: metricLabel(translate, "dashboard.grade", "目前坡度"), value: params.gradePct.toFixed(1), unit: "%" },
+      { label: metricLabel(translate, "dashboard.grade", "目前坡度"), value: params.gradePct.toFixed(2), unit: "%" },
       { label: metricLabel(translate, "dashboard.distance", "距離"), value: distance, unit: "km" },
     ];
   }
@@ -195,15 +198,27 @@ export function buildSportDashboardMetrics(params: {
     return [
       { label: metricLabel(translate, "dashboard.currentPace", "當前配速"), value: formatPaceFromKmh(params.speedKmh), unit: "/km" },
       { label: "GAP", value: formatPaceSeconds(params.gapPaceSecPerKm ?? null), unit: "/km" },
-      { label: metricLabel(translate, "dashboard.elevationGain", "總爬升"), value: Math.round(params.totalAscentM).toString(), unit: "m" },
+      { label: metricLabel(translate, "dashboard.elevationGain", "總爬升"), value: Math.max(0, params.totalAscentM).toFixed(1), unit: "m" },
       { label: metricLabel(translate, "dashboard.altitude", "目前海拔"), value: Math.round(params.altitudeM).toString(), unit: "m" },
       { label: metricLabel(translate, "dashboard.distance", "距離"), value: distance, unit: "km" },
     ];
   }
-  return [
-    { label: metricLabel(translate, "dashboard.speed", "速度"), value: params.speedKmh > 0 ? params.speedKmh.toFixed(1) : "--", unit: "km/h" },
+  const metrics = [
+    { label: metricLabel(translate, "dashboard.speed", "速度"), value: params.speedKmh > 0 ? params.speedKmh.toFixed(2) : "--", unit: "km/h" },
     { label: metricLabel(translate, "dashboard.avgSpeed", "平均速度"), value: params.averageSpeedKmh > 0 ? params.averageSpeedKmh.toFixed(1) : "--", unit: "km/h" },
     { label: metricLabel(translate, "dashboard.distance", "距離"), value: distance, unit: "km" },
     { label: metricLabel(translate, "dashboard.elapsedTime", "運動時間"), value: elapsed, unit: "" },
   ];
+
+  // 推力比 (W/kg) - 僅在單車模式且有功率與體重資料時顯示
+  if (params.sportType === "cycling" && params.powerW !== undefined && params.weightKg !== undefined && params.weightKg > 0) {
+    const powerToWeight = params.powerW / params.weightKg;
+    metrics.push({
+      label: metricLabel(translate, "dashboard.powerToWeight", "推力比"),
+      value: powerToWeight.toFixed(2),
+      unit: "W/kg",
+    });
+  }
+
+  return metrics;
 }

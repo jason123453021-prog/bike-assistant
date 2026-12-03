@@ -9,6 +9,8 @@ import {
 } from "../lib/settings-context";
 import { calculatePower, DEFAULT_ROAD_BIKE_MASS_KG } from "../lib/power-calc";
 
+const gpsHandlerSource = readFileSync(resolve(process.cwd(), "lib/use-gps-handler.ts"), "utf8");
+
 const projectRoot = resolve(process.cwd());
 const settingsSource = readFileSync(
   resolve(projectRoot, "app/(tabs)/settings.tsx"),
@@ -61,7 +63,7 @@ describe("自行車重量設定", () => {
     expect(settingsSource).toContain('t("settingsDetail.bikeWeight")');
     expect(settingsSource).toContain('t("settingsDetail.bikeWeightHint")');
     expect(settingsSource).toMatch(/openEdit\(\s*"bikeWeight"/);
-    expect(mapSource).toContain(
+    expect(gpsHandlerSource).toContain(
       "bikeMassKg: settings.bikeWeight ?? DEFAULT_ROAD_BIKE_MASS_KG",
     );
     expect(mapSource).toContain(

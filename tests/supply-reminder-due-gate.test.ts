@@ -21,6 +21,9 @@ const backgroundSource = readFileSync(
   "utf8",
 ).replace(/\s+/g, " ");
 
+
+const backgroundStateSource = readFileSync(resolve(process.cwd(), "lib/background-state.ts"), "utf8");
+
 const DUE_AT_MS = 1_700_000_000_000;
 
 describe("補給提醒倒數單一真相（倒數制 R43）", () => {
@@ -105,7 +108,7 @@ describe("補給提醒倒數單一真相（倒數制 R43）", () => {
     expect(mapSource).toContain(
       "void clearBackgroundSupplyIntervalPending(kind);",
     );
-    expect(backgroundSource).toContain(
+    expect(backgroundStateSource).toContain(
       "export async function clearBackgroundSupplyIntervalPending",
     );
   });
@@ -114,7 +117,7 @@ describe("補給提醒倒數單一真相（倒數制 R43）", () => {
     expect(backgroundSource).toContain(
       "const elapsedSecForInterval = state.movingTimeSec ?? elapsedSec;",
     );
-    expect(backgroundSource).toContain("Math.round(state.movingTimeSec ?? 0)");
+    expect(backgroundStateSource).toContain("Math.round(state.movingTimeSec ?? 0)");
     expect(backgroundSource).not.toContain(
       "const elapsedSec = Math.max( 0, Math.floor((Date.now() - (state.rideStartedAt",
     );

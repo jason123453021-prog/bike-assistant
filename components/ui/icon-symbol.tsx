@@ -4,7 +4,7 @@ import { ComponentProps } from "react";
 import { OpaqueColorValue, type StyleProp, type TextStyle } from "react-native";
 
 type IconMapping = Record<string, ComponentProps<typeof MaterialIcons>["name"]>;
-type IconSymbolName = keyof typeof MAPPING;
+export type IconSymbolName = keyof typeof MAPPING;
 
 const MAPPING = {
   // Navigation tabs
@@ -31,6 +31,7 @@ const MAPPING = {
   "location.fill": "my-location",
   "doc.fill": "description",
   "square.and.arrow.up": "share",
+  timer: "timer",
   // Settings
   bicycle: "directions-bike",
   "person.fill": "person",
@@ -39,6 +40,7 @@ const MAPPING = {
   "speaker.wave.2.fill": "volume-up",
   "iphone.radiowaves.left.and.right": "vibration",
   "moon.fill": "dark-mode",
+  calendar: "calendar-today",
   "chevron.right": "chevron-right",
   "chevron.left.forwardslash.chevron.right": "code",
   "paperplane.fill": "send",
@@ -102,6 +104,8 @@ const MAPPING = {
   "list.bullet.rectangle": "list-alt",
   // Running (R67)
   "figure.run": "directions-run",
+  // Clothing advisor (R114)
+  tshirt: "checkroom",
 } as IconMapping;
 
 export function IconSymbol({

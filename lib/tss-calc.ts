@@ -113,6 +113,37 @@ export function calculateTSS(
 }
 
 /**
+ * 計算跑步訓練壓力分數（rTSS，R89）
+ *
+ * 以配速為基準的訓練壓力（對應自行車 TSS 的跑步版本）：
+ *   IF = 閾值配速（秒/km） ÷ 實際配速（秒/km）
+ *   （跑得比閾值快 → 實際配速秒數較小 → IF > 1）
+ *   rTSS = (秒數 × IF²) / 3600 × 100
+ *
+ * 閾值配速來自使用者設定（`settings.thresholdPaceSecPerKm`，R67）。
+ */
+export function calculateRunningTSS(
+  durationSeconds: number,
+  avgSpeedKmh: number,
+  thresholdPaceSecPerKm: number,
+): number {
+  if (
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0 ||
+    !Number.isFinite(avgSpeedKmh) ||
+    avgSpeedKmh <= 0 ||
+    !Number.isFinite(thresholdPaceSecPerKm) ||
+    thresholdPaceSecPerKm <= 0
+  ) {
+    return 0;
+  }
+  const actualPaceSecPerKm = 3600 / avgSpeedKmh;
+  const if_ = thresholdPaceSecPerKm / actualPaceSecPerKm;
+  const tss = (durationSeconds * if_ * if_) / 3600 * 100;
+  return Math.round(tss * 10) / 10;
+}
+
+/**
  * 計算訓練效果評分（Training Effect）
  * 基於 TSS 和強度係數的綜合評分
  *

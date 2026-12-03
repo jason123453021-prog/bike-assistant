@@ -123,6 +123,18 @@ export function normalizeWorkoutSport(value: unknown): WorkoutSport {
     : "cycling";
 }
 
+/**
+ * 課表運動類型 → App 活動類型（`SportType` 的子集）。
+ *
+ * R72：按下「開始此課表」時自動切換活動類型，
+ * 避免使用者選了自行車課表卻以跑步模式記錄（或反之）。
+ */
+export function resolveWorkoutSportType(
+  sport: WorkoutSport,
+): "cycling" | "running" {
+  return sport === "running" ? "running" : "cycling";
+}
+
 /** 步驟時長正規化；非有限值回最小值，並夾在 30 秒–3 小時。 */
 export function normalizeWorkoutStepDurationSec(value: unknown): number {
   const numeric = Number(value);

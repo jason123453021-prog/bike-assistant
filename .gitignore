@@ -78,3 +78,5 @@ build/
 
 # 套件管理器：專案以 pnpm 安裝但 lock 檔不入版控（repo 內有 yarn.lock，見 .clinerules 附錄 B）
 pnpm-lock.yaml
+# 超過 GitHub 100MB 上限的設計文件 zip，不入版控（R136）
+references/智慧單車騎乘助手功能清單與設計要點.zip

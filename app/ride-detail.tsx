@@ -45,12 +45,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/use-colors";
 import { AdaptiveFormText } from "@/components/adaptive-form-text";
+import { ActivitySummaryHeader, CoreActivitySummaryGrid, DetailCell } from "@/components/ride-detail-parts";
 import { useRide, type RideRecord, type RouteStats } from "@/lib/ride-context";
 import {
   formatDuration,
   POWER_ZONE_NAMES,
   POWER_ZONE_COLORS,
 } from "@/lib/power-calc";
+import { maxOf } from "@/lib/numeric-aggregate";
+import {
+  calculatePowerToWeightWkg,
+  formatPowerToWeightWkg,
+} from "@/lib/power-to-weight";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { ShareCardModal } from "@/components/share-card-modal";
 import {
@@ -70,7 +76,13 @@ import {
   buildLocalActivityHighlights,
   calculateBestPowerEfforts,
 } from "@/lib/local-activity-insights";
-import { buildActivityStatistics } from "@/lib/activity-statistics";
+import {
+  ACTIVITY_TYPES,
+  activityTypeLabel,
+  buildStoredActivityStatistics,
+  formatPowerInterval,
+  isVideoMedia,
+} from "@/lib/ride-detail-helpers";
 import { analyzeTraining } from "@/lib/tss-calc";
 import { useSettings } from "@/lib/settings-context";
 import { writeLocalFitBackup } from "@/lib/local-fit-backup";
@@ -85,9 +97,7 @@ import { ZoomableActivityPhoto } from "@/components/zoomable-activity-photo";
 import { resolveActivityCoverPhotoUri } from "@/lib/activity-media";
 import {
   calculateGapPaceSecPerKm,
-  formatPaceFromKmh,
   formatPaceSeconds,
-  type SportType,
 } from "@/lib/sport-metrics";
 import { sampleActivityMapPolyline } from "@/lib/activity-map-presentation";
 import * as ImagePicker from "expo-image-picker";
@@ -113,68 +123,11 @@ const ACTIVITY_VIEWER_STAGE_EXPANDED_HEIGHT =
 const ACTIVITY_DETAIL_MAIN_HERO_HEIGHT =
   ACTIVITY_VIEWER_STAGE_COLLAPSED_HEIGHT + 20;
 
-function buildStoredActivityStatistics(record: RideRecord) {
-  const movingTimeSec =
-    record.movingTime ??
-    Math.max(0, record.duration - (record.totalPausedSec ?? 0));
-  const hasPowerEvidence =
-    record.powerSource !== "unavailable" &&
-    (record.avgPower > 0 ||
-      record.maxPower > 0 ||
-      (record.powerHistory?.some((power) => power > 0) ?? false));
-  const powerSampleDurationSec = hasPowerEvidence ? movingTimeSec : 0;
-  const powerWorkJ =
-    (record.totalWorkKj ?? (record.avgPower * movingTimeSec) / 1000) * 1000;
-  return buildActivityStatistics({
-    distanceM: record.distance,
-    movingTimeSec,
-    pausedTimeSec: record.totalPausedSec ?? 0,
-    totalAscentM: record.totalAscent,
-    totalDescentM: record.totalDescent ?? 0,
-    minElevationM: record.minElevation,
-    maxElevationM: record.maxElevation,
-    maxSpeedKmh: record.maxSpeed,
-    maxPowerW: record.maxPower,
-    powerWorkJ,
-    powerSampleDurationSec,
-    caloriesKcal: record.calories,
-    powerSource: record.powerSource ?? "unavailable",
-    caloriesSource: record.caloriesSource ?? "unavailable",
-  });
-}
-
 function clampActivityViewerDrawerHeight(value: number): number {
   return Math.min(
     ACTIVITY_VIEWER_DRAWER_EXPANDED_HEIGHT,
     Math.max(ACTIVITY_VIEWER_DRAWER_COLLAPSED_HEIGHT, value),
   );
-}
-const ACTIVITY_TYPES = [
-  "road",
-  "gravel",
-  "mountain",
-  "commute",
-  "indoor",
-] as const;
-
-function activityTypeLabel(
-  value: RideRecord["activityType"],
-  t: (key: string) => string,
-): string {
-  return value
-    ? t(`detail.activityTypes.${value}`)
-    : t("detail.activityTypes.other");
-}
-
-function isVideoMedia(uri: string): boolean {
-  return /\.(mp4|mov|m4v|webm)(\?|$)/i.test(uri);
-}
-
-function formatPowerInterval(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return remainder ? `${minutes}m${remainder}s` : `${minutes}m`;
 }
 
 export default function RideDetailScreen() {
@@ -948,7 +901,8 @@ export default function RideDetailScreen() {
                 (sum, power) => sum + power,
                 0,
               ) / activityEstimatePowerHistory.length,
-            maxPowerW: Math.max(...activityEstimatePowerHistory),
+            // R124：功率序列長度隨騎乘時長線性成長，不得用展開運算子聚合（超長騎乘的 RangeError 風險）。
+            maxPowerW: maxOf(activityEstimatePowerHistory) ?? 0,
             powerHistory: activityEstimatePowerHistory,
             source: "estimated" as const,
           }
@@ -1161,6 +1115,7 @@ export default function RideDetailScreen() {
               ascentM={activityStats.totalAscentM}
               movingDuration={movingDuration}
               averagePowerW={displayedPower?.averagePowerW ?? 0}
+              riderWeightKg={record.calculationProfile?.riderWeightKg ?? settings.weight}
               averageSpeedKmh={averageMovingSpeed}
               calories={activityStats.caloriesKcal}
               sportType={record.sportType ?? "cycling"}
@@ -1489,6 +1444,114 @@ export default function RideDetailScreen() {
                       );
                     })}
                   </View>
+                </View>
+              )}
+
+            {/* R120：爬坡／下坡分段複盤（Garmin ClimbPro 對標） */}
+            {record &&
+              ((record.climbs?.length ?? 0) > 0 ||
+                (record.descents?.length ?? 0) > 0) && (
+                <View
+                  style={[
+                    styles.statsPanel,
+                    { borderColor: colors.border, marginTop: 12 },
+                  ]}
+                >
+                  <Text style={[styles.panelTitle, { color: colors.foreground }]}>
+                    {t("detail.climbSegments")}
+                  </Text>
+                  <Text style={[styles.panelHint, { color: colors.muted }]}>
+                    {t("detail.climbSegmentsHint")}
+                  </Text>
+                  {(record.climbs ?? []).length > 0 && (
+                    <View style={styles.tableContainer}>
+                      <View style={styles.tableHeader}>
+                        <Text style={[styles.tableHeaderCell, { width: 28 }]}>
+                          {t("detail.climbIndex")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbLength")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbAscent")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbAvgGrade")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { width: 40 }]}>
+                          {t("detail.climbCategory")}
+                        </Text>
+                      </View>
+                      {(record.climbs ?? []).map((climb, index) => (
+                        <View
+                          key={`climb-${climb.startDistanceM}-${index}`}
+                          style={styles.tableRow}
+                        >
+                          <Text style={[styles.tableCell, { width: 28 }]}>
+                            {index + 1}
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {(climb.lengthM / 1000).toFixed(2)} km
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {climb.ascentM.toFixed(0)} m
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {climb.averageGradePct.toFixed(1)}%
+                          </Text>
+                          <Text style={[styles.tableCell, { width: 40 }]}>
+                            {climb.category}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {(record.descents ?? []).length > 0 && (
+                    <View style={styles.tableContainer}>
+                      <Text style={styles.tableTitle}>
+                        {t("detail.descentSegments")}
+                      </Text>
+                      <View style={styles.tableHeader}>
+                        <Text style={[styles.tableHeaderCell, { width: 28 }]}>
+                          {t("detail.climbIndex")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbLength")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbDescent")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { flex: 1 }]}>
+                          {t("detail.climbAvgGrade")}
+                        </Text>
+                        <Text style={[styles.tableHeaderCell, { width: 40 }]}>
+                          {t("detail.climbCategory")}
+                        </Text>
+                      </View>
+                      {(record.descents ?? []).map((descent, index) => (
+                        <View
+                          key={`descent-${descent.startDistanceM}-${index}`}
+                          style={styles.tableRow}
+                        >
+                          <Text style={[styles.tableCell, { width: 28 }]}>
+                            {index + 1}
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {(descent.lengthM / 1000).toFixed(2)} km
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {descent.descentM.toFixed(0)} m
+                          </Text>
+                          <Text style={[styles.tableCell, { flex: 1 }]}>
+                            {descent.averageGradePct.toFixed(1)}%
+                          </Text>
+                          <Text style={[styles.tableCell, { width: 40 }]}>
+                            {descent.category}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
               )}
 
@@ -1848,6 +1911,22 @@ export default function RideDetailScreen() {
                       : `${Math.round(displayedPower.averagePowerW)}`
                   }
                   unit={powerUnit}
+                  accent
+                />
+                <DetailCell
+                  label="平均推力比"
+                  value={
+                    displayedPower === undefined
+                      ? "--"
+                      : formatPowerToWeightWkg(
+                          calculatePowerToWeightWkg(
+                            displayedPower.averagePowerW,
+                            record.calculationProfile?.riderWeightKg ??
+                              settings.weight,
+                          ),
+                        )
+                  }
+                  unit="W/kg"
                   accent
                 />
                 <DetailCell
@@ -2377,6 +2456,7 @@ export default function RideDetailScreen() {
               ascentM={record.totalAscent}
               movingDuration={movingDuration}
               averagePowerW={record.avgPower}
+              riderWeightKg={record.calculationProfile?.riderWeightKg ?? settings.weight}
               averageSpeedKmh={averageMovingSpeed}
               calories={record.calories}
               sportType={record.sportType ?? "cycling"}
@@ -2723,199 +2803,6 @@ export default function RideDetailScreen() {
   );
 }
 
-// ─── 子元件 ───────────────────────────────────────────────────────────────────
-
-const DETAIL_LABEL_KEYS: Record<string, string> = {
-  距離: "share.distance",
-  總爬升: "share.elevation",
-  爬升海拔: "share.elevation",
-  移動時間: "share.movingTime",
-  平均速度: "share.averageSpeed",
-  平均功率: "share.averagePower",
-  卡路里: "share.calories",
-  最高速度: "share.maxSpeed",
-  最高功率: "detail.maxPower",
-  活動時間: "detail.elapsedTime",
-  暫停時間: "detail.pausedTime",
-  平均踏頻: "detail.avgCadence",
-  最大踏頻: "detail.maxCadence",
-  最高海拔: "detail.maxAltitude",
-  水分流失: "detail.sweatLoss",
-  補水次數: "detail.refillCount",
-  平均配速: "detail.avgPace",
-  爬升速度: "detail.climbRate",
-  自動暫停總時間: "detail.autoPausedTime",
-  總爬升高度: "detail.totalAscent",
-  總下降高度: "detail.totalDescent",
-  最小海拔: "detail.minElevation",
-  平均坡度: "detail.averageGrade",
-  最高持續坡度: "detail.maxSustainedGrade",
-  平均心率: "detail.avgHeartRate",
-  最大心率: "detail.maxHeartRate",
-  機械工作量: "detail.mechanicalWork",
-  標準化功率: "detail.normalizedPower",
-  訓練壓力分數: "detail.trainingStressScore",
-  強度係數: "detail.intensityFactor",
-  訓練效果: "detail.trainingEffect",
-  訓練負荷: "detail.trainingLoad",
-  負荷等級: "detail.loadLevel",
-  建議恢復: "detail.recommendedRecovery",
-  平均溫度: "detail.averageTemperature",
-  平均濕度: "detail.averageHumidity",
-  平均風速: "detail.averageWindSpeed",
-  計算來源: "detail.calculationSource",
-};
-
-function translatedDetailLabel(
-  t: (key: string) => string,
-  label: string,
-): string {
-  return DETAIL_LABEL_KEYS[label] ? t(DETAIL_LABEL_KEYS[label]) : label;
-}
-
-function CoreActivitySummaryGrid({
-  distanceKm,
-  ascentM,
-  movingDuration,
-  averagePowerW,
-  averageSpeedKmh,
-  calories,
-  sportType,
-  averageGrade,
-  altitudeM,
-}: {
-  distanceKm: number;
-  ascentM: number;
-  movingDuration: number;
-  averagePowerW: number;
-  averageSpeedKmh: number;
-  calories: number;
-  sportType: SportType;
-  averageGrade: number;
-  altitudeM: number;
-}) {
-  const { t } = useTranslation();
-  const pace = formatPaceFromKmh(averageSpeedKmh);
-  const gap = formatPaceSeconds(
-    calculateGapPaceSecPerKm(
-      averageSpeedKmh > 0 ? 3600 / averageSpeedKmh : 0,
-      averageGrade,
-    ),
-  );
-  const vam = movingDuration > 0 ? (ascentM / movingDuration) * 3600 : 0;
-  const entries =
-    sportType === "running"
-      ? ([
-          ["距離", `${distanceKm.toFixed(2)} 公里`],
-          ["總爬升", `${Math.round(ascentM)} 公尺`],
-          ["移動時間", formatDuration(movingDuration)],
-          ["平均配速", `${pace} /公里`],
-          ["平均速度", `${averageSpeedKmh.toFixed(1)} 公里/小時`],
-          ["卡路里", `${Math.round(calories)} 卡`],
-        ] as const)
-      : sportType === "hiking"
-        ? ([
-            ["距離", `${distanceKm.toFixed(2)} 公里`],
-            ["總爬升", `${Math.round(ascentM)} 公尺`],
-            ["移動時間", formatDuration(movingDuration)],
-            ["爬升速度", `${Math.round(vam)} 公尺/小時`],
-            ["最高海拔", `${Math.round(altitudeM)} 公尺`],
-            ["卡路里", `${Math.round(calories)} 卡`],
-          ] as const)
-        : sportType === "trail_running"
-          ? ([
-              ["距離", `${distanceKm.toFixed(2)} 公里`],
-              ["總爬升", `${Math.round(ascentM)} 公尺`],
-              ["移動時間", formatDuration(movingDuration)],
-              ["平均配速", `${pace} /公里`],
-              ["GAP", `${gap} /公里`],
-              ["卡路里", `${Math.round(calories)} 卡`],
-            ] as const)
-          : ([
-              ["距離", `${distanceKm.toFixed(2)} 公里`],
-              ["爬升海拔", `${Math.round(ascentM).toLocaleString()} 公尺`],
-              ["移動時間", formatDuration(movingDuration)],
-              ["平均功率", `${Math.round(averagePowerW)} 瓦`],
-              ["平均速度", `${averageSpeedKmh.toFixed(1)} 公里/小時`],
-              ["卡路里", `${Math.round(calories).toLocaleString()} 卡`],
-            ] as const);
-
-  return (
-    <View style={styles.coreActivitySummaryGrid}>
-      {entries.map(([label, value]) => (
-        <View key={label} style={styles.coreActivitySummaryMetric}>
-          <Text style={styles.coreActivitySummaryLabel}>
-            {translatedDetailLabel(t, label)}
-          </Text>
-          <Text style={styles.coreActivitySummaryValue}>{value}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function ActivitySummaryHeader({
-  title,
-  subtitle,
-}: {
-  title: string;
-  subtitle: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.activitySummaryHeader}>
-      <Text style={styles.activitySummaryEyebrow}>{t("detail.summary")}</Text>
-      <AdaptiveFormText
-        baseFontSize={21}
-        minFontScale={0.72}
-        maxLinesBeforeShrink={1}
-        style={styles.activitySummaryTitle}
-      >
-        {title}
-      </AdaptiveFormText>
-      <AdaptiveFormText
-        baseFontSize={12}
-        minFontScale={0.78}
-        maxLinesBeforeShrink={2}
-        style={styles.activitySummarySubtitle}
-      >
-        {subtitle}
-      </AdaptiveFormText>
-    </View>
-  );
-}
-
-function DetailCell({
-  label,
-  value,
-  unit,
-  accent,
-  color,
-}: {
-  label: string;
-  value: string;
-  unit: string;
-  accent?: boolean;
-  color?: string;
-}) {
-  const { t } = useTranslation();
-  const textColor = color ?? (accent ? "#00E676" : "#fff");
-  return (
-    <View style={detailStyles.cell}>
-      <Text style={[detailStyles.value, { color: textColor }]}>{value}</Text>
-      <Text style={detailStyles.unit}>{unit}</Text>
-      <Text style={detailStyles.label}>{translatedDetailLabel(t, label)}</Text>
-    </View>
-  );
-}
-
-const detailStyles = StyleSheet.create({
-  cell: { width: "25%", alignItems: "center", paddingVertical: 10 },
-  value: { fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  unit: { fontSize: 9, color: "rgba(255,255,255,0.4)", marginTop: 1 },
-  label: { fontSize: 9, color: "rgba(255,255,255,0.4)", marginTop: 2 },
-});
-
 // ─── 樣式 ─────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0d0d1a" },
@@ -2943,25 +2830,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.6,
     marginBottom: 5,
-  },
-  activitySummaryHeader: { width: "100%" },
-  activitySummaryEyebrow: {
-    color: "#00E676",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-  },
-  activitySummaryTitle: {
-    color: "#fff",
-    fontSize: 21,
-    fontWeight: "800",
-    marginTop: 3,
-  },
-  activitySummarySubtitle: {
-    color: "rgba(255,255,255,0.62)",
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 5,
   },
   activityMetaRow: {
     flexDirection: "row",
@@ -3634,30 +3502,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: "rgba(255,255,255,0.13)",
     overflow: "hidden",
-  },
-  coreActivitySummaryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 22,
-    rowGap: 24,
-  },
-  coreActivitySummaryMetric: {
-    width: "50%",
-    alignItems: "center",
-    paddingHorizontal: 6,
-  },
-  coreActivitySummaryLabel: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 13,
-    fontWeight: "700",
-    marginBottom: 5,
-  },
-  coreActivitySummaryValue: {
-    color: "#fff",
-    fontSize: 23,
-    fontWeight: "800",
-    fontVariant: ["tabular-nums"],
-    textAlign: "center",
   },
   activityViewerDrawerMetrics: {
     flexDirection: "row",

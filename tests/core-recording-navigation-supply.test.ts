@@ -266,14 +266,19 @@ describe("規格書智慧補給與補水守門", () => {
 
 describe("產品程式碼 GPS COG 防回退守門", () => {
   it("地圖流程不讀取硬體 heading、羅盤或裝置方向 API", () => {
+    const hookSource = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/use-gps-handler.ts"),
+      "utf8",
+    );
+    expect(hookSource).toContain("calculateCourseOverGround");
+    expect(hookSource).toContain("resolveNavigationCog");
+    expect(hookSource).not.toMatch(
+      /coords\.heading|Magnetometer|DeviceOrientation/,
+    );
     const mapSource = fs.readFileSync(
       path.resolve(process.cwd(), "app/(tabs)/map.tsx"),
       "utf8",
     );
-    expect(mapSource).toContain("calculateCourseOverGround");
-    expect(mapSource).toContain("resolveNavigationCog");
-    expect(mapSource).not.toMatch(
-      /coords\.heading|Magnetometer|DeviceOrientation/,
-    );
+    expect(mapSource).not.toMatch(/Magnetometer|DeviceOrientation/);
   });
 });

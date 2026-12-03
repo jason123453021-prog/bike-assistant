@@ -15,6 +15,11 @@ const settingsSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/settings.tsx"),
   "utf8",
 );
+// R110：設定列元件與樣式已抽離到 `components/settings-controls.tsx`。
+const controlsSource = readFileSync(
+  resolve(process.cwd(), "components/settings-controls.tsx"),
+  "utf8",
+);
 const historySource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/history.tsx"),
   "utf8",
@@ -71,8 +76,9 @@ describe("130%／200% 字體縮放可讀性守門", () => {
   });
 
   it("讓設定列標籤保有彈性寬度，且長名稱不在歷史、路線與活動詳情頁被單行截斷", () => {
-    expect(settingsSource).toMatch(/rowRight:\s*{\s*flexShrink:\s*0/);
-    expect(settingsSource).toMatch(/rowValue:\s*{\s*flexShrink:\s*1/);
+    // R110：設定列樣式已抽離至 components/settings-controls.tsx。
+    expect(controlsSource).toMatch(/rowRight:\s*{\s*flexShrink:\s*0/);
+    expect(controlsSource).toMatch(/rowValue:\s*{\s*flexShrink:\s*1/);
     expect(settingsSource).toMatch(/color:\s*colors\.foreground,\s*flex:\s*1/);
     expect(historySource).not.toContain(
       "styles.routeName, { color: colors.foreground }]} numberOfLines={1}",

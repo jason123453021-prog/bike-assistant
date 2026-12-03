@@ -31,8 +31,8 @@ afterAll(() => {
 
 describe("APK 交付複製（.clinerules §6.5）", () => {
   it("規範新增 §6.5，明定每次建置後複製 APK 到桌面工作表", () => {
-    expect(rulesSource).toContain("### 6.5 APK Delivery Copy to Desktop");
-    expect(rulesSource).toContain("C:\\Users\\YEE\\Desktop\\工作表");
+    expect(rulesSource).toContain("### 6.5 APK Delivery Copy to");
+    expect(rulesSource).toContain("D:\\工作表");
     expect(rulesSource).toContain("scripts/copy-apk-to-worksheet.cjs");
     expect(rulesSource).toContain(
       "bike_assistant-<versionName>-<versionCode>-<abi>-release.apk",
@@ -44,7 +44,7 @@ describe("APK 交付複製（.clinerules §6.5）", () => {
     expect(rulesSource).toContain("**唯一例外（寫入）**");
     expect(rulesSource).toContain("| **APK 交付複製** |");
     expect(rulesSource).toContain(
-      "**唯一例外**：每次建置出的 APK 產物須複製一份到 `C:\\Users\\YEE\\Desktop\\工作表`（見 §6.5）",
+      "**唯一例外**：每次建置出的 APK 產物須複製一份到 `D:\\工作表`（見 §6.5）",
     );
     expect(rulesSource).toContain("APK 交付複製為 §6.5 的唯一例外");
     expect(rulesSource).toContain("5. 若本次有產出 APK：已依 **§6.5** 複製一份到");
@@ -67,18 +67,19 @@ describe("APK 交付複製（.clinerules §6.5）", () => {
     }
   });
 
-  it("來源優先取 Gradle 預設輸出目錄，relocate 的 build-apk 僅為備援", () => {
-    const arrayStart = scriptSource.indexOf("const RELEASE_DIR_CANDIDATES = [");
-    const arrayEnd = scriptSource.indexOf("];", arrayStart);
-    const candidates = scriptSource.slice(arrayStart, arrayEnd);
-    const defaultDirIndex = candidates.indexOf(
-      '"android/app/build/outputs/apk/release"',
-    );
-    const fallbackDirIndex = candidates.indexOf(
-      '"android/app/build-apk/outputs/apk/release"',
-    );
-    expect(defaultDirIndex).toBeGreaterThan(-1);
-    expect(fallbackDirIndex).toBeGreaterThan(defaultDirIndex);
+  it("來源優先取各變體的 Gradle 預設輸出目錄，relocate 的 build-apk 僅為備援（R105 三變體）", () => {
+    for (const variant of ["paid", "free", "subscription"]) {
+      const start = scriptSource.indexOf(`${variant}: [`);
+      const end = scriptSource.indexOf("],", start);
+      const candidates = scriptSource.slice(start, end);
+      const defaultIndex = candidates.indexOf(
+        `"android/app/build/outputs/apk/${variant}/release"`,
+      );
+      expect(defaultIndex).toBeGreaterThan(-1);
+      expect(
+        candidates.indexOf(`"android/app/build-apk/outputs/apk/${variant}/release"`),
+      ).toBeGreaterThan(defaultIndex);
+    }
   });
 
   it("package.json 提供 pnpm copy:apk-worksheet", () => {
@@ -112,5 +113,19 @@ describe("APK 交付複製（.clinerules §6.5）", () => {
     expect(existsSync(destination)).toBe(true);
     expect(statSync(destination).size).toBe(statSync(sandboxSource).size);
     expect(sha256(destination)).toBe(sha256(sandboxSource));
+
+    // R105：預設（--variant=all）必須同時交付 free 與 subscription 變體
+    const freeDestination = resolve(
+      sandboxDestinationDir,
+      "bike_assistant-free-9.9.999-99999-arm-release.apk",
+    );
+    expect(existsSync(freeDestination)).toBe(true);
+    expect(sha256(freeDestination)).toBe(sha256(sandboxSource));
+    const subscriptionDestination = resolve(
+      sandboxDestinationDir,
+      "bike_assistant-subscription-9.9.999-99999-arm-release.apk",
+    );
+    expect(existsSync(subscriptionDestination)).toBe(true);
+    expect(sha256(subscriptionDestination)).toBe(sha256(sandboxSource));
   });
 });

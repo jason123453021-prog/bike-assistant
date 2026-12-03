@@ -30,6 +30,7 @@ describe("個人化首輪補給模型輸入", () => {
         gradePct: 4,
         weather: {
           temperature: 34,
+          apparentTemperature: 38,
           humidity: 85,
           windSpeed: 12,
           windDirection: 90,
@@ -75,6 +76,7 @@ describe("個人化首輪補給模型輸入", () => {
         speedMs: 0,
         weather: {
           temperature: 26,
+          apparentTemperature: 29,
           humidity: 88,
           windSpeed: 4,
           windDirection: 0,

@@ -17,7 +17,12 @@ import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/use-colors";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { useRide } from "@/lib/ride-context";
+import { useSettings } from "@/lib/settings-context";
 import { formatDuration } from "@/lib/power-calc";
+import {
+  calculatePowerToWeightWkg,
+  formatPowerToWeightWkg,
+} from "@/lib/power-to-weight";
 import {
   buildDailyRideAggregates,
   hasTrainingLoadData,
@@ -60,6 +65,7 @@ export default function TrainingAnalysisScreen() {
   const { isRTL } = useLanguage();
   const insets = useSafeAreaInsets();
   const { state, loadRecords } = useRide();
+  const { settings } = useSettings();
 
   useEffect(() => {
     loadRecords();
@@ -242,6 +248,11 @@ export default function TrainingAnalysisScreen() {
                   <Text style={[styles.tableValue, { color: colors.foreground }]}>
                     {t("training.powerCurveWatts", { watts: point.watts })}
                   </Text>
+                  <Text style={[styles.tableWkg, { color: colors.muted }]}>
+                    {formatPowerToWeightWkg(
+                      calculatePowerToWeightWkg(point.watts, settings.weight),
+                    )}
+                  </Text>
                   <Text style={[styles.tableSource, { color: colors.muted }]}>
                     {point.rideDateMs
                       ? new Date(point.rideDateMs).toLocaleDateString()
@@ -339,5 +350,6 @@ const styles = StyleSheet.create({
   },
   tableCell: { fontSize: 13, fontWeight: "700", minWidth: 44 },
   tableValue: { fontSize: 14, fontWeight: "800", flex: 1, textAlign: "center" },
+  tableWkg: { fontSize: 12, fontWeight: "700", minWidth: 64, textAlign: "right", fontVariant: ["tabular-nums"] },
   tableSource: { fontSize: 12, fontWeight: "600", minWidth: 72, textAlign: "right" },
 });

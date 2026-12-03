@@ -49,15 +49,13 @@ describe("R43：設定頁面邏輯最佳化", () => {
   });
 
   it("數字輸入改為本地草稿並在結束編輯時提交", () => {
-    expect(settingsSource).toContain("const [powerSavingTimeoutDraft, setPowerSavingTimeoutDraft] = useState(");
-    expect(settingsSource).toContain("const commitPowerSavingTimeout = () => {");
+    const hookSource = source("hooks/use-power-saving-settings.ts");
+    expect(hookSource).toContain("const [powerSavingTimeoutDraft, setPowerSavingTimeoutDraft] = useState(");
+    expect(hookSource).toContain("const commitPowerSavingTimeout = () => {");
     expect(settingsSource).toContain("onEndEditing={commitPowerSavingTimeout}");
-    expect(settingsSource).toContain("const [idleAutoPauseSecondsDraft, setIdleAutoPauseSecondsDraft] = useState(");
-    expect(settingsSource).toContain("const commitIdleAutoPauseSeconds = () => {");
-    expect(settingsSource).toContain("onEndEditing={commitIdleAutoPauseSeconds}");
+    // R92：自動暫停已移除——閒置秒數輸入框不得再出現。
+    expect(settingsSource).not.toContain("idleAutoPauseSecondsDraft");
     // 輸入框綁定草稿，而不是直接綁定設定值。
-    expect(settingsSource).toContain("value={idleAutoPauseSecondsDraft}");
-    expect(settingsSource).toContain("onChangeText={setIdleAutoPauseSecondsDraft}");
     expect(settingsSource).toContain("value={powerSavingTimeoutDraft}");
     expect(settingsSource).toContain("onChangeText={setPowerSavingTimeoutDraft}");
   });

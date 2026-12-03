@@ -12,8 +12,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
-import { IconSymbol } from "@/components/ui/icon-symbol";
+import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { NativeAdCard } from "@/components/native-ad-card";
 import { useRide, type RideRecord } from "@/lib/ride-context";
 import { formatDuration } from "@/lib/power-calc";
 import { calculateMonthlySportStats, calculateWeeklySportStats, filterRecordsBySport, formatStatDistanceKm, resolveRecordMovingTimeSec } from "@/lib/activity-stats";
@@ -123,7 +124,10 @@ export default function HistoryScreen() {
     router.push({ pathname: "/ride-detail", params: { id } });
   };
 
-  const renderItem = ({ item }: { item: RideRecord }) => {
+  /** R106：免費版原生廣告在記錄清單的插入位置（第三筆記錄前；付費／訂閱版渲染 null）。 */
+  const NATIVE_AD_POSITION = 2;
+
+  const renderItem = ({ item, index }: { item: RideRecord; index: number }) => {
     const date = new Date(item.date);
     const dateStr = date.toLocaleDateString(activeLanguage, { year: "numeric", month: "2-digit", day: "2-digit" });
     const timeStr = date.toLocaleTimeString(activeLanguage, { hour: "2-digit", minute: "2-digit" });
@@ -137,13 +141,16 @@ export default function HistoryScreen() {
         : { value: item.avgSpeed.toFixed(1), unit: `km/h ${t("history.movingAvgSpeedUnit")}` };
 
     return (
-      <Pressable
-        style={({ pressed }) => [
-          styles.recordCard,
-          { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.9 : 1 },
-        ]}
-        onPress={() => handleViewDetail(item.id)}
-      >
+      <View>
+        {/* R106：免費版在第三筆記錄前插入原生廣告卡片（paid／subscription／web 渲染 null） */}
+        {index === NATIVE_AD_POSITION ? <NativeAdCard /> : null}
+        <Pressable
+          style={({ pressed }) => [
+            styles.recordCard,
+            { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.9 : 1 },
+          ]}
+          onPress={() => handleViewDetail(item.id)}
+        >
         {/* 標題列：路線名稱 ＋ 運動徽章（R52 併為同一列，卡片少一列更好掃讀） */}
         <View style={styles.cardTitleRow}>
           <Text
@@ -190,6 +197,7 @@ export default function HistoryScreen() {
           </View>
         </View>
       </Pressable>
+      </View>
     );
   };
 
@@ -402,6 +410,10 @@ export default function HistoryScreen() {
         data={filteredRecords}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
+        // R124：列表視窗化——紀錄上限 100 筆，僅渲染可視範圍附近項目，
+        // 降低首屏與滾動時的渲染工作量（UI 呈現完全一致）。
+        initialNumToRender={12}
+        windowSize={7}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
           state.records.length === 0 ? (
@@ -431,10 +443,10 @@ export default function HistoryScreen() {
   );
 }
 
-function StatChip({ icon, value, color }: { icon: string; value: string; color: string }) {
+function StatChip({ icon, value, color }: { icon: IconSymbolName; value: string; color: string }) {
   return (
     <View style={styles.statChip}>
-      <IconSymbol name={icon as any} size={12} color={color} />
+      <IconSymbol name={icon} size={12} color={color} />
       <Text style={[styles.statChipText, { color }]}>{value}</Text>
     </View>
   );

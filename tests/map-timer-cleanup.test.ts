@@ -23,8 +23,8 @@ const feedbackSource = readFileSync(
   resolve(process.cwd(), "lib/feedback-service.ts"),
   "utf8",
 ).replace(/\r\n/g, "\n");
-const backgroundSource = readFileSync(
-  resolve(process.cwd(), "lib/background-location.ts"),
+const backgroundStateSource = readFileSync(
+  resolve(process.cwd(), "lib/background-state.ts"),
   "utf8",
 ).replace(/\r\n/g, "\n");
 
@@ -75,13 +75,13 @@ describe("靜默失敗改為可診斷", () => {
   });
 
   it("background-location 的背景狀態同步失敗都有回報", () => {
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 背景補給狀態寫入失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 重設背景補給提醒失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景智慧通道失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步自動計圈設定失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 背景騎乘檢查點交接失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景個人設定失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景環境摘要失敗", error);');
-    expect(backgroundSource).toContain('reportRecoverableIssue("[BackgroundLocation] 停止背景狀態失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 背景補給狀態寫入失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 重設背景補給提醒失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景智慧通道失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步自動計圈設定失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 背景騎乘檢查點交接失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景個人設定失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 同步背景環境摘要失敗", error);');
+    expect(backgroundStateSource).toContain('reportRecoverableIssue("[BackgroundLocation] 停止背景狀態失敗", error);');
   });
 });

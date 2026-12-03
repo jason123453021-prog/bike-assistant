@@ -12,8 +12,12 @@ describe("GitHub Actions Android 驗收 APK 建置守門", () => {
     expect(workflow).toContain(
       "npx expo prebuild --platform android --clean --no-install",
     );
+    // R105：三種付費模式——一次建置 paid／free／subscription 三個 APK（.clinerules §9）
     expect(workflow).toContain(
-      "./gradlew assembleRelease --no-daemon --stacktrace",
+      "./gradlew assemblePaidRelease assembleFreeRelease assembleSubscriptionRelease --no-daemon --stacktrace",
+    );
+    expect(workflow).toContain(
+      "path: android/app/build/outputs/apk/*/release/*.apk",
     );
     expect(workflow).not.toMatch(/^\s+run:\s*eas\s+build\b/im);
     expect(workflow).not.toMatch(/^\s+run:\s*\|\s*\n\s*eas\s+build\b/im);

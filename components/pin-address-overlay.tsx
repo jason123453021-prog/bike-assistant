@@ -25,6 +25,8 @@ export interface PinAddressOverlayProps {
   notice: string | null;
   candidates: RecentAddressSearch[];
   onSelectCandidate: (candidate: RecentAddressSearch) => void;
+  /** R87：開啟路線建立彈窗（多途經點）。 */
+  onOpenRouteBuilder: () => void;
 }
 
 export const PinAddressOverlay = React.memo(function PinAddressOverlay({
@@ -37,6 +39,7 @@ export const PinAddressOverlay = React.memo(function PinAddressOverlay({
   notice,
   candidates,
   onSelectCandidate,
+  onOpenRouteBuilder,
 }: PinAddressOverlayProps) {
   const { t } = useTranslation();
 
@@ -68,6 +71,16 @@ export const PinAddressOverlay = React.memo(function PinAddressOverlay({
           </Text>
         </Pressable>
       </View>
+      {/* R87：路線建立（多途經點）入口——掛勾在釘選流程內。 */}
+      <Pressable
+        style={styles.pinAddressRouteBuilderButton}
+        onPress={onOpenRouteBuilder}
+        accessibilityRole="button"
+      >
+        <Text style={styles.pinAddressRouteBuilderText}>
+          {t("routeBuilder.entry")}
+        </Text>
+      </Pressable>
       {notice && (
         <View style={styles.pinAddressNotice} accessibilityLiveRegion="polite">
           <Text style={styles.pinAddressNoticeText}>{notice}</Text>

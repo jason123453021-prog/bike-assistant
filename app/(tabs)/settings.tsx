@@ -21,7 +21,16 @@ import { router } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdaptiveFormText } from "@/components/adaptive-form-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import {
+  Divider,
+  NumberRow,
+  SectionHeader,
+  SettingsCategory,
+  TextRow,
+  ToggleRow,
+} from "@/components/settings-controls";
 import { useColors } from "@/hooks/use-colors";
+import { RewardedAdCard } from "@/components/rewarded-ad-card";
 import { useThemeContext } from "@/lib/theme-provider";
 import {
   useSettings,
@@ -31,10 +40,7 @@ import {
   type SimplifiedFieldKey,
   type SupplyItem,
 } from "@/lib/settings-context";
-import {
-  SmartPowerSavingManager,
-  type PowerSavingSettings,
-} from "@/lib/power-saving/smart-power-saving-system";
+import { usePowerSavingSettings } from "@/hooks/use-power-saving-settings";
 import { useRide } from "@/lib/ride-context";
 import { SPORT_META } from "@/lib/sport-metrics";
 import { deriveAutoPersonalMetrics } from "@/lib/auto-personal-metrics";
@@ -46,6 +52,11 @@ import { RidePermissionReadiness } from "@/components/ride-permission-readiness"
 import { TOUCH_GUARD_UNLOCK_HOLD_PRESETS } from "@/lib/live-ride-readings";
 import { resolveCarbohydrateHourlyLimit } from "@/lib/smart-supply-plan";
 import { formatPaceSecPerKm } from "@/lib/workout-builder";
+import {
+  formatPowerToWeightWkg,
+  resolveFtpWkg,
+  resolvePowerToWeightLevel,
+} from "@/lib/power-to-weight";
 import { useTranslation } from "react-i18next";
 import { LANGUAGE_NATIVE_NAMES, SUPPORTED_LOCALES } from "@/lib/i18n/i18n";
 import { useLanguage } from "@/lib/i18n/language-provider";
@@ -105,6 +116,12 @@ export default function SettingsScreen() {
   );
   const currentAge =
     calculateAgeFromBirthday(settings.birthday) ?? settings.age;
+  // R108：FTP 推力比（W/kg）與能力等級——對照 Garmin Connect 量表。
+  const effectiveFtpW = settings.autoPersonalMetricsEnabled
+    ? autoPersonalMetrics.ftpW
+    : settings.ftp;
+  const ftpWkg = resolveFtpWkg(effectiveFtpW, settings.weight);
+  const ftpLevel = resolvePowerToWeightLevel(ftpWkg);
   const supplyControlsDisabled = !settings.supplyReminderEnabled;
   const effectiveCarbohydrateHourlyLimitG = useMemo(
     () =>
@@ -128,75 +145,23 @@ export default function SettingsScreen() {
       }).gramsPerHour,
     [settings.weight],
   );
-  const powerSavingManagerRef = useRef(SmartPowerSavingManager.getInstance());
-  const [powerSavingSettings, setPowerSavingSettings] =
-    useState<PowerSavingSettings>(powerSavingManagerRef.current.getSettings());
+  const {
+    powerSavingSettings,
+    updatePowerSavingSettings,
+    resetPowerSavingSettings,
+    powerSavingTimeoutDraft,
+    setPowerSavingTimeoutDraft,
+    commitPowerSavingTimeout,
+  } = usePowerSavingSettings();
   const [languageModalVisible, setLanguageModalVisible] = useState(false);
   const selectedLanguageLabel =
     languagePreference === "system"
       ? t("settings.followSystem")
       : LANGUAGE_NATIVE_NAMES[languagePreference];
 
-  useEffect(() => {
-    let mounted = true;
-    powerSavingManagerRef.current.loadSettings().then((loaded) => {
-      if (mounted) setPowerSavingSettings(loaded);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const updatePowerSavingSettings = async (
-    patch: Partial<PowerSavingSettings>,
-  ) => {
-    const next = { ...powerSavingSettings, ...patch };
-    setPowerSavingSettings(next);
-    await powerSavingManagerRef.current.saveSettings(patch);
-  };
-
-  /**
-   * 數字輸入改為「本地草稿 + 結束編輯才提交」（R43）。
-   *
-   * 舊版每個按鍵都直接寫入設定：除了造成全頁重繪與 I/O，還讓使用者無法先清空再輸入
-   * （每按一鍵就被夾到最小值）。改為編輯期間只更新草稿，`onEndEditing`／`onBlur` 才提交。
-   */
-  const [powerSavingTimeoutDraft, setPowerSavingTimeoutDraft] = useState(
-    String(powerSavingSettings.timeoutSeconds),
-  );
-  useEffect(() => {
-    setPowerSavingTimeoutDraft(String(powerSavingSettings.timeoutSeconds));
-  }, [powerSavingSettings.timeoutSeconds]);
-  const commitPowerSavingTimeout = () => {
-    const seconds = Math.max(
-      15,
-      Math.min(3600, Number.parseInt(powerSavingTimeoutDraft || "15", 10) || 15),
-    );
-    setPowerSavingTimeoutDraft(String(seconds));
-    if (seconds !== powerSavingSettings.timeoutSeconds) {
-      void updatePowerSavingSettings({ timeoutSeconds: seconds });
-    }
-  };
-
-  const [idleAutoPauseSecondsDraft, setIdleAutoPauseSecondsDraft] = useState(
-    String(settings.idleAutoPauseSeconds),
-  );
-  useEffect(() => {
-    setIdleAutoPauseSecondsDraft(String(settings.idleAutoPauseSeconds));
-  }, [settings.idleAutoPauseSeconds]);
-  const commitIdleAutoPauseSeconds = () => {
-    const seconds = Math.max(
-      30,
-      Math.min(
-        900,
-        Number.parseInt(idleAutoPauseSecondsDraft || "30", 10) || 30,
-      ),
-    );
-    setIdleAutoPauseSecondsDraft(String(seconds));
-    if (seconds !== settings.idleAutoPauseSeconds) {
-      void updateSettings({ idleAutoPauseSeconds: seconds });
-    }
-  };
+  // R95：僅還原「閒置自動暫停」開關（idleAutoPauseEnabled）。
+  // 秒數輸入（idleAutoPauseSeconds）不還原——其原始消費者是 idle_monitor 省電監測
+  //（本輪刻意不還原以保護背景連續記錄），還原一個沒有消費者的設定是不誠實的設計。
 
   /**
    * 滑桿改為「拖曳中只更新本地草稿，放開才提交」（R43）。
@@ -379,9 +344,7 @@ export default function SettingsScreen() {
             void (async () => {
               try {
                 await resetAllSettings();
-                const defaultPowerSavingSettings =
-                  await powerSavingManagerRef.current.resetSettings();
-                setPowerSavingSettings(defaultPowerSavingSettings);
+                await resetPowerSavingSettings();
                 setCollapsedSections({});
                 setEditModal({
                   visible: false,
@@ -420,6 +383,70 @@ export default function SettingsScreen() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
+
+  // R127：熱門路線資料來源的三個文字欄位草稿（onEndEditing 才提交，與數字輸入慣例一致）。
+  const [popularSourceDrafts, setPopularSourceDrafts] = useState({
+    tdxClientId: settings.tdxClientId,
+    tdxClientSecret: settings.tdxClientSecret,
+    popularRouteCustomUrl: settings.popularRouteCustomUrl,
+  });
+  useEffect(() => {
+    setPopularSourceDrafts({
+      tdxClientId: settings.tdxClientId,
+      tdxClientSecret: settings.tdxClientSecret,
+      popularRouteCustomUrl: settings.popularRouteCustomUrl,
+    });
+  }, [
+    settings.tdxClientId,
+    settings.tdxClientSecret,
+    settings.popularRouteCustomUrl,
+  ]);
+
+  /** R127：熱門路線資料來源的文字輸入列（失焦或按確認時提交）。 */
+  const renderPopularSourceInput = (
+    key: "tdxClientId" | "tdxClientSecret" | "popularRouteCustomUrl",
+    label: string,
+    secure: boolean,
+  ) => (
+    <View>
+      <Text
+        style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}
+      >
+        {label}
+      </Text>
+      <TextInput
+        value={popularSourceDrafts[key]}
+        onChangeText={(text) =>
+          setPopularSourceDrafts((prev) => ({ ...prev, [key]: text }))
+        }
+        onEndEditing={(event) => {
+          const text = event.nativeEvent.text.trim();
+          if (text !== settings[key]) {
+            void updateSettings({ [key]: text });
+          }
+        }}
+        placeholder={t("settingsDetail.popularRoutesPlaceholder")}
+        placeholderTextColor={colors.muted}
+        secureTextEntry={secure}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoFocus={false}
+        keyboardType={key === "popularRouteCustomUrl" ? "url" : "default"}
+        style={{
+          marginTop: 4,
+          borderWidth: 1,
+          borderColor: colors.border,
+          borderRadius: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          color: colors.foreground,
+          fontSize: 14,
+          backgroundColor: colors.background,
+        }}
+      />
+    </View>
+  );
+
   const toggleCategory = (key: string) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setOpenCategories((previous) => ({ ...previous, [key]: !previous[key] }));
@@ -470,6 +497,7 @@ export default function SettingsScreen() {
     showCurrentTime: t("settingsDetail.fieldCurrentTime"),
     showGrade: t("settingsDetail.fieldGrade"),
     showPower: t("settingsDetail.fieldPower"),
+    showPowerToWeight: t("settingsDetail.fieldPowerToWeight"),
     showAvgSpeed: t("settingsDetail.fieldAvgSpeed"),
     showCalories: t("settingsDetail.fieldCalories"),
     showPausedTime: t("settingsDetail.fieldPausedTime"),
@@ -527,6 +555,7 @@ export default function SettingsScreen() {
     showDistance: t("settingsDetail.fieldDistance"),
     showGrade: t("settingsDetail.fieldGrade"),
     showPower: t("settingsDetail.fieldPower"),
+    showPowerToWeight: t("settingsDetail.fieldPowerToWeight"),
     showAvgSpeed: t("settingsDetail.fieldAvgSpeed"),
     showCalories: t("settingsDetail.fieldCalories"),
     showPausedTime: t("settingsDetail.fieldPausedTime"),
@@ -725,6 +754,7 @@ export default function SettingsScreen() {
               },
             ]}
           >
+            {/* R95：還原「閒置自動暫停」開關（僅前台生效；背景任務永遠連續記錄）。 */}
             <ToggleRow
               icon="pause.circle.fill"
               label={t("supply.autoPause")}
@@ -744,6 +774,9 @@ export default function SettingsScreen() {
               </Text>
             </View>
           </View>
+
+          {/* R106：免費版「觀看影片 → 1 小時無廣告」（paid／subscription／web 渲染 null） */}
+          <RewardedAdCard />
 
           {/* ── 個人資料 ── */}
           <SectionHeader
@@ -853,6 +886,14 @@ export default function SettingsScreen() {
                     restingHeartRate: autoPersonalMetrics.restingHeartRate,
                   })}
                 </Text>
+                {ftpWkg !== null && ftpLevel ? (
+                  <Text style={[styles.rowHint, { color: ftpLevel.color }]}>
+                    {t("settingsDetail.ftpWkg", {
+                      wkg: formatPowerToWeightWkg(ftpWkg),
+                      level: t(ftpLevel.key),
+                    })}
+                  </Text>
+                ) : null}
                 <Text style={[styles.rowHint, { color: colors.muted }]}>
                   {t("settingsDetail.rpeHint")}
                 </Text>
@@ -863,6 +904,40 @@ export default function SettingsScreen() {
                       })
                     : t("settingsDetail.metricsFallback")}
                 </Text>
+              </View>
+            </View>
+          )}
+
+          {/* ── 熱門路線資料來源（R127：TDX 金鑰與自訂資料網址）── */}
+          <SectionHeader
+            title={t("settingsDetail.popularRouteSources")}
+            colors={colors}
+            onToggle={() => toggleSection("popularRoutes")}
+            collapsed={collapsedSections["popularRoutes"]}
+          />
+          {!collapsedSections["popularRoutes"] && (
+            <View style={[styles.section, { borderColor: colors.border }]}>
+              <View
+                style={{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }}
+              >
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  {t("settingsDetail.popularRoutesHint")}
+                </Text>
+                {renderPopularSourceInput(
+                  "tdxClientId",
+                  t("settingsDetail.tdxClientId"),
+                  false,
+                )}
+                {renderPopularSourceInput(
+                  "tdxClientSecret",
+                  t("settingsDetail.tdxClientSecret"),
+                  true,
+                )}
+                {renderPopularSourceInput(
+                  "popularRouteCustomUrl",
+                  t("settingsDetail.popularCustomUrl"),
+                  false,
+                )}
               </View>
             </View>
           )}
@@ -1676,27 +1751,8 @@ export default function SettingsScreen() {
                     {t("settingsDetail.idlePowerMonitoringHint")}
                   </Text>
                 </View>
-                <TextInput
-                  style={[
-                    styles.numericInput,
-                    { color: colors.foreground, borderColor: colors.border },
-                  ]}
-                  value={idleAutoPauseSecondsDraft}
-                  onChangeText={setIdleAutoPauseSecondsDraft}
-                  onEndEditing={commitIdleAutoPauseSeconds}
-                  onBlur={commitIdleAutoPauseSeconds}
-                  keyboardType="number-pad"
-                  returnKeyType="done"
-                  editable={settings.idleAutoPauseEnabled}
-                />
-                <Text
-                  style={[
-                    styles.rowHint,
-                    { color: colors.muted, marginLeft: 6 },
-                  ]}
-                >
-                  {t("settingsDetail.seconds")}
-                </Text>
+                {/* R95：秒數輸入不還原——idle_monitor 省電監測未還原（見上方說明），
+                    避免留下沒有消費者的設定。 */}
               </View>
             </View>
           )}
@@ -3313,285 +3369,7 @@ export default function SettingsScreen() {
   );
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-function SectionHeader({
-  title,
-  colors,
-  onToggle,
-  collapsed,
-}: {
-  title: string;
-  colors: any;
-  onToggle?: () => void;
-  collapsed?: boolean;
-}) {
-  if (!onToggle) {
-    return (
-      <Text style={[styles.sectionHeader, { color: colors.muted }]}>
-        {title}
-      </Text>
-    );
-  }
-  return (
-    <Pressable
-      onPress={onToggle}
-      style={({ pressed }) => [
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          paddingVertical: 2,
-          opacity: pressed ? 0.7 : 1,
-          flex: 1,
-        },
-      ]}
-    >
-      <Text
-        style={[
-          styles.sectionHeader,
-          {
-            color: colors.muted,
-            flex: 1,
-            marginBottom: 0 /* internal spacing */,
-          },
-        ]}
-      >
-        {title}
-      </Text>
-      <Text style={{ fontSize: 12, color: colors.muted, marginRight: 4 }}>
-        {collapsed ? "▶" : "▼"}
-      </Text>
-    </Pressable>
-  );
-}
-
-function SettingsCategory({
-  icon,
-  title,
-  subtitle,
-  colors,
-  expanded,
-  onPress,
-  children,
-}: {
-  icon: string;
-  title: string;
-  subtitle: string;
-  colors: any;
-  expanded: boolean;
-  onPress: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <View
-      style={[
-        styles.categoryCard,
-        { borderColor: colors.border, backgroundColor: colors.surface },
-      ]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.categoryTrigger,
-          { opacity: pressed ? 0.72 : 1 },
-        ]}
-      >
-        <View
-          style={[
-            styles.categoryIcon,
-            { backgroundColor: `${colors.accent}18` },
-          ]}
-        >
-          <IconSymbol name={icon as any} size={20} color={colors.accent} />
-        </View>
-        <View style={styles.categoryCopy}>
-          <Text
-            style={[styles.categoryTitle, { color: colors.foreground }]}
-            allowFontScaling
-          >
-            {title}
-          </Text>
-          <Text
-            style={[styles.categorySubtitle, { color: colors.muted }]}
-            allowFontScaling
-          >
-            {subtitle}
-          </Text>
-        </View>
-        <IconSymbol
-          name="chevron.right"
-          size={20}
-          color={colors.muted}
-          style={{ transform: [{ rotate: expanded ? "90deg" : "0deg" }] }}
-        />
-      </Pressable>
-      {expanded ? <View style={styles.categoryContent}>{children}</View> : null}
-    </View>
-  );
-}
-
-function Divider({ colors }: { colors: any }) {
-  return <View style={[styles.divider, { backgroundColor: colors.border }]} />;
-}
-
-function NumberRow({
-  icon,
-  label,
-  value,
-  unit,
-  colors,
-  iconColor,
-  hint,
-  onPress,
-  disabled = false,
-}: {
-  icon: string;
-  label: string;
-  value: number;
-  unit: string;
-  colors: any;
-  iconColor?: string;
-  hint?: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.row,
-        { opacity: disabled ? 0.45 : pressed ? 0.7 : 1 },
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-    >
-      <IconSymbol
-        name={icon as any}
-        size={18}
-        color={iconColor ?? colors.muted}
-      />
-      <View style={styles.rowCopy}>
-        <Text
-          style={[styles.rowLabel, { color: colors.foreground }]}
-          allowFontScaling
-        >
-          {label}
-        </Text>
-        {hint && (
-          <Text
-            style={[styles.rowHint, { color: colors.muted }]}
-            allowFontScaling
-          >
-            {hint}
-          </Text>
-        )}
-      </View>
-      <View style={styles.rowRight}>
-        <Text style={[styles.rowValue, { color: colors.accent }]}>
-          {value} {unit}
-        </Text>
-        <IconSymbol name="chevron.right" size={16} color={colors.muted} />
-      </View>
-    </Pressable>
-  );
-}
-
-function TextRow({
-  icon,
-  label,
-  value,
-  colors,
-  hint,
-  onPress,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  colors: any;
-  hint?: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
-      onPress={onPress}
-    >
-      <IconSymbol name={icon as any} size={18} color={colors.muted} />
-      <View style={styles.rowCopy}>
-        <Text
-          style={[styles.rowLabel, { color: colors.foreground }]}
-          allowFontScaling
-        >
-          {label}
-        </Text>
-        {hint ? (
-          <Text
-            style={[styles.rowHint, { color: colors.muted }]}
-            allowFontScaling
-          >
-            {hint}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.rowRight}>
-        <Text style={[styles.rowValue, { color: colors.accent }]}>{value}</Text>
-        <IconSymbol name="chevron.right" size={16} color={colors.muted} />
-      </View>
-    </Pressable>
-  );
-}
-
-function ToggleRow({
-  testID,
-  icon,
-  label,
-  value,
-  colors,
-  isRtl = false,
-  onToggle,
-  disabled = false,
-}: {
-  testID?: string;
-  icon: string;
-  label: string;
-  value: boolean;
-  colors: any;
-  isRtl?: boolean;
-  onToggle: (v: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <View
-      testID={testID}
-      style={[
-        styles.row,
-        { flexDirection: isRtl ? "row-reverse" : "row" },
-        disabled && { opacity: 0.45 },
-      ]}
-    >
-      <IconSymbol name={icon as any} size={18} color={colors.muted} />
-      <Text
-        style={[
-          styles.rowLabel,
-          styles.rowCopy,
-          { color: colors.foreground, textAlign: isRtl ? "right" : "left" },
-        ]}
-        allowFontScaling
-      >
-        {label}
-      </Text>
-      <Switch
-        value={value}
-        onValueChange={onToggle}
-        disabled={disabled}
-        trackColor={{ false: "#767577", true: "#34C759" }}
-        thumbColor="#fff"
-        ios_backgroundColor="#767577"
-      />
-    </View>
-  );
-}
+// ─── Sub-components：已抽離至 components/settings-controls.tsx（R110） ───────
 
 const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 40 /* internal spacing */ },
@@ -3600,46 +3378,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: -0.5,
     marginBottom: 24 /* internal spacing */,
-  },
-  categoryCard: {
-    borderWidth: 1,
-    borderRadius: 18,
-    marginBottom: 14,
-    overflow: "hidden",
-  },
-  categoryTrigger: {
-    minHeight: 76,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  categoryIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  categoryCopy: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
-  categoryTitle: {
-    fontSize: 17,
-    fontWeight: "900",
-    lineHeight: 22,
-    flexShrink: 1,
-  },
-  categorySubtitle: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-  categoryContent: {
-    paddingHorizontal: 12,
-    paddingBottom: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "rgba(128,128,128,0.24)",
   },
   lapSettingsCard: {
     borderWidth: 1,
@@ -3690,15 +3428,6 @@ const styles = StyleSheet.create({
     marginTop: 14,
     marginBottom: 2,
   },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.7,
-    marginBottom: 8 /* internal spacing */,
-    marginTop: 20,
-    paddingHorizontal: 4,
-  },
   section: {
     borderWidth: 1,
     borderRadius: 16,
@@ -3719,20 +3448,6 @@ const styles = StyleSheet.create({
   },
   rowLabel: { fontSize: 16, fontWeight: "600", lineHeight: 21 },
   rowHint: { fontSize: 13, lineHeight: 18, marginTop: 3 },
-  rowRight: {
-    flexShrink: 0,
-    maxWidth: "42%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  rowValue: {
-    flexShrink: 1,
-    fontSize: 16,
-    fontWeight: "700",
-    lineHeight: 22,
-    textAlign: "right",
-  },
   intervalGroupHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -3759,7 +3474,6 @@ const styles = StyleSheet.create({
   autoMetricValues: { paddingHorizontal: 16, paddingVertical: 13, gap: 4 },
   ftpApplyButton: { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 7 },
   ftpApplyButtonText: { color: "#fff", fontSize: 11, fontWeight: "700" },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 46 },
   aboutRow: {
     flexDirection: "row",
     flexWrap: "wrap",

@@ -13,6 +13,7 @@ import {
   buildActivityChartAxis,
   type ActivityChartAxisBasis,
 } from "@/lib/activity-chart-axis";
+import { maxOf, minOf } from "@/lib/numeric-aggregate";
 import { useTranslation } from "react-i18next";
 
 export type ActivityChartMetric = "speed" | "power" | "heartRate" | "cadence";
@@ -127,8 +128,10 @@ export function SpeedCurveChart({
     () => buildActivityChartAxis(data, axisBasis),
     [axisBasis, data],
   );
-  const minimum = Math.min(...values, 0);
-  const maximum = Math.max(...values, 1);
+  // R124：values 長度隨紀錄取樣數成長，不可用展開運算子（RangeError 風險）。
+  // 語意等價：Math.min(...values, 0) ≡ Math.min(minOf(values) ?? +∞, 0)。
+  const minimum = Math.min(minOf(values) ?? Number.POSITIVE_INFINITY, 0);
+  const maximum = Math.max(maxOf(values) ?? Number.NEGATIVE_INFINITY, 1);
   const range = Math.max(1, maximum - minimum);
   const plotTop = 14;
   const plotBottom = height - 28;

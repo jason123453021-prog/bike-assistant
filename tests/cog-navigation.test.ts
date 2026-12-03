@@ -14,6 +14,7 @@ function sourceMatchCount(source: string, needle: string): number {
   return source.split(needle).length - 1;
 }
 
+
 describe("純 GPS COG 軌跡導航", () => {
   it("使用最近三秒的 GPS 軌跡計算 COG，而非硬體 heading", () => {
     const cog = calculateCourseOverGround([
@@ -84,12 +85,17 @@ describe("純 GPS COG 軌跡導航", () => {
     expect(shouldWakeForUpcomingTurn(rightTurn)).toBe(true);
   });
 
+
   it("地圖頁僅以 GPS COG 與 GPX 幾何進行旋轉及導航，不讀取硬體羅盤航向", () => {
+    const hookSource = readFileSync("lib/use-gps-handler.ts", "utf8");
+    expect(hookSource).toContain("calculateCourseOverGround");
+    expect(hookSource).toContain("resolveNavigationCog");
+    expect(hookSource).toContain("stabilizeCogHeading");
+    expect(hookSource).not.toContain("coords.heading");
+    expect(hookSource).not.toContain("Magnetometer");
+    expect(hookSource).not.toContain("DeviceOrientation");
+    // 畫面層不得直接讀取硬體航向。
     const mapSource = readFileSync("app/(tabs)/map.tsx", "utf8");
-    expect(mapSource).toContain("calculateCourseOverGround");
-    expect(mapSource).toContain("resolveNavigationCog");
-    expect(mapSource).toContain("stabilizeCogHeading");
-    expect(mapSource).not.toContain("coords.heading");
     expect(mapSource).not.toContain("Magnetometer");
     expect(mapSource).not.toContain("DeviceOrientation");
   });
@@ -111,6 +117,7 @@ describe("純 GPS COG 軌跡導航", () => {
     );
   });
 
+
   it("沿線滾動提示時，視窗搜尋每一步都與完整掃描一致（R20）", () => {
     const route = Array.from({ length: 500 }, (_, index) => ({
       lat: 25 + index * 0.0002,
@@ -129,6 +136,7 @@ describe("純 GPS COG 軌跡導航", () => {
       hint = windowed?.index ?? null;
     }
   });
+
 
   it("resolveNavigationCog 接受提示索引，仍能判定在線／偏離（R20）", () => {
     const route = Array.from({ length: 300 }, (_, index) => ({
@@ -155,18 +163,25 @@ describe("純 GPS COG 軌跡導航", () => {
 
   it("地圖頁每個取樣的路線掃描都帶入提示索引，不再整條 GPX 重掃（R20）", () => {
     const mapSource = readFileSync("app/(tabs)/map.tsx", "utf8");
-    // 兩個呼叫點：COG 導航與 GPX 路線進度。
+    const hookSource = readFileSync("lib/use-gps-handler.ts", "utf8");
+    // 兩個呼叫點：GPS 回呼的 COG 導航（hook）與 GPX 路線進度（map 的 updateRouteProgress）。
+    expect(
+      sourceMatchCount(hookSource, "hintIndex: refs.nearestRouteIndexRef.current"),
+    ).toBe(1);
     expect(
       sourceMatchCount(mapSource, "hintIndex: nearestRouteIndexRef.current"),
-    ).toBe(2);
-    expect(mapSource).toContain(
-      "nearestRouteIndexRef.current = routeCog.nearestIndex;",
+    ).toBe(1);
+    expect(hookSource).toContain(
+      "refs.nearestRouteIndexRef.current = routeCog.nearestIndex;",
     );
     expect(mapSource).toContain(
       "nearestRouteIndexRef.current = nearest?.index ?? null;",
     );
     // 不得留下未帶提示的整條路線掃描。
     expect(mapSource).not.toContain(
+      "findNearestRoutePoint({ lat, lon }, points);",
+    );
+    expect(hookSource).not.toContain(
       "findNearestRoutePoint({ lat, lon }, points);",
     );
   });

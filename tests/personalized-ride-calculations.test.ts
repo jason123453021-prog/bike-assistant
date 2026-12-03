@@ -17,7 +17,7 @@ describe("personalized ride calculations", () => {
     expect(lowerFtp.tss).toBeGreaterThan(higherFtp.tss);
   });
 
-  it("raises calorie estimation under hotter, more humid and sunnier conditions while retaining a safe offline fallback", () => {
+  it("raises calorie estimation under hotter, more humid and sunnier conditions only via the MET fallback while retaining a safe offline fallback", () => {
     const coolInput = {
       powerW: 180,
       hasMeasuredPower: true,
@@ -49,7 +49,19 @@ describe("personalized ride calculations", () => {
       intervalSec: 600,
     });
 
-    expect(hotHumid.kcal).toBeGreaterThan(cool.kcal);
+    // R100：功率路徑對標 Strava（kcal ≈ kJ × 1.14）——不再乘熱環境因子，
+    // 涼爽與濕熱的功率卡路里必須相同（Strava 不加計熱調節成本）。
+    expect(hotHumid.kcal).toBe(cool.kcal);
+    expect(hotHumid.source).toBe("power");
+    // R100：有功率估計值（hasMeasuredPower）時功率 0（下坡滑行／靜止）＝0 kcal，
+    // 不得落入速度 MET 回退（舊版下坡滑行誤走 12 MET，卡路里比 Strava 高 ~40%）。
+    const coasting = calculatePersonalizedCalories({
+      ...coolInput,
+      powerW: 0,
+      speedKmh: 35,
+    });
+    expect(coasting.kcal).toBe(0);
+    expect(coasting.source).toBe("power");
     expect(offlineFallback.kcal).toBeGreaterThan(0);
     expect(offlineFallback.source).toBe("met-fallback");
   });

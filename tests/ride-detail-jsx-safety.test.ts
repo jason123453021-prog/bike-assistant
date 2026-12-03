@@ -45,10 +45,17 @@ describe("ride detail JSX safety", () => {
     expect(source).toContain("activityInitialSummary");
     expect(source).toContain("activityDetailsAfterInitial");
     expect(source).toMatch(/activityInitialSummary[\s\S]*activityDetailsAfterInitial[\s\S]*CoreActivitySummaryGrid/);
-    expect(source).toContain("爬升海拔");
+    // R132：核心摘要格文案抽離至 components/ride-detail-parts.tsx 的 CoreActivitySummaryGrid。
+    const partsSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ride-detail-parts.tsx"),
+      "utf8",
+    );
+    expect(partsSource).toContain("爬升海拔");
+    expect(partsSource).toContain("平均功率");
+    expect(partsSource).toContain("平均速度");
+    expect(partsSource).toContain("卡路里");
+    // 主檔仍保留進階面板 DetailCell 的統計格文案。
     expect(source).toContain("平均功率");
-    expect(source).toContain("平均速度");
-    expect(source).toContain("卡路里");
     expect(source).not.toContain("styles.activityViewerDrawerHandle");
     expect(source).not.toContain("styles.activityViewerDrawerHint");
     expect(source).toContain("activityViewerRoutePhotoMeta");

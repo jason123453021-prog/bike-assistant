@@ -6,7 +6,11 @@
     "cancel": "Annuleren",
     "close": "Sluiten",
     "save": "Opslaan",
-    "done": "Gereed"
+    "done": "Gereed",
+    "km": "km",
+    "m": "m",
+    "dismiss": "Sluiten",
+    "gotIt": "Begrepen"
   },
   "tabs": {
     "navigation": "Navigatie",

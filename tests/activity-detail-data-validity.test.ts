@@ -10,7 +10,12 @@ describe("活動詳情資料有效性守門", () => {
       resolve(projectRoot, "app/ride-detail.tsx"),
       "utf8",
     );
-    expect(source).toContain('最高功率: "detail.maxPower"');
+    // R71：`DETAIL_LABEL_KEYS` 已抽到 `lib/ride-detail-helpers.ts`。
+    const helpersSource = readFileSync(
+      resolve(projectRoot, "lib/ride-detail-helpers.ts"),
+      "utf8",
+    );
+    expect(helpersSource).toContain('最高功率: "detail.maxPower"');
     expect(source).toContain("unit={powerUnit}");
     expect(source).toContain('displayedPower?.source === "estimated"');
   });

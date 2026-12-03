@@ -38,21 +38,26 @@ function thermalEnvironmentFactor(input: PersonalizedCalorieInput): number {
 }
 
 /**
- * 在有功率資料時以功率／機械效率為主；缺乏功率時以體重、速度與坡度的 MET 回退。
- * 高溫、濕度與日照只反映額外熱調節代謝，不重複計入已由功率量測到的爬坡或逆風工作。
+ * 在有功率資料時以功率／機械效率為主；缺乏功率資料時以體重、速度與坡度的 MET 回退。
+ *
+ * R100（對標 Strava）：
+ * 1. 功率路徑不再乘「熱環境因子」——Strava 的功率卡路里＝機械功 kJ × ~1.1，不加計
+ *    熱調節成本；先前在台灣夏季高溫高濕會多 +10~22%。
+ * 2. `hasMeasuredPower` 為 true（自行車虛擬功率永遠有估計值）時，功率 0（下坡滑行／
+ *    靜止）直接 kcal＝0，**不得**落入速度 MET 回退——舊版下坡滑行（功率 0、速度高）
+ *    誤走 12 MET 回退，是卡路里比 Strava 高約 40% 的主因。
  */
 export function calculatePersonalizedCalories(input: PersonalizedCalorieInput): PersonalizedCalorieResult {
   const ftpW = Math.max(1, input.ftpW || input.riderWeightKg * 3.5);
   const intensityFactor = clamp(Math.max(0, input.powerW) / ftpW, 0, 1.5);
   const environmentFactor = thermalEnvironmentFactor(input);
-  const hasUsablePower = input.hasMeasuredPower && input.powerW > 0;
 
-  if (hasUsablePower) {
-    // 本機預設以 21% 機械效率由外部作功反推代謝能量；避免對未量測的熱調節成本重複計入坡度或風阻。
+  if (input.hasMeasuredPower) {
+    // 本機以 21% 機械效率由外部作功反推代謝能量（kcal ≈ kJ × 1.14，與 Strava 一致）。
     const efficiency = 0.21;
-    const baseKcal = calculateCalories(input.powerW, input.intervalSec, efficiency);
+    const baseKcal = calculateCalories(Math.max(0, input.powerW), input.intervalSec, efficiency);
     return {
-      kcal: baseKcal * environmentFactor,
+      kcal: baseKcal,
       source: "power",
       intensityFactor,
       environmentFactor,

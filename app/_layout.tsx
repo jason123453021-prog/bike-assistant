@@ -28,6 +28,7 @@ import {
 import { RideProvider } from "@/lib/ride-context";
 import { GpxProvider, useGpx } from "@/lib/gpx-context";
 import { isExternalGpxUri } from "@/lib/external-gpx-import";
+import { EXTERNAL_GPX_FALLBACK_PATH } from "@/lib/external-gpx-route-redirect";
 import { SettingsProvider } from "@/lib/settings-context";
 import { LanguageProvider } from "@/lib/i18n/language-provider";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -79,6 +80,8 @@ function InnerLayout() {
           <Stack.Screen name="route-builder" options={{ headerShown: false }} />
           <Stack.Screen name="segments" options={{ headerShown: false }} />
           <Stack.Screen name="workouts" options={{ headerShown: false }} />
+          <Stack.Screen name="eta-plan" options={{ headerShown: false }} />
+          <Stack.Screen name="group-ride" options={{ headerShown: false }} />
           <Stack.Screen name="+not-found" />
         </Stack>
         <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
@@ -97,6 +100,10 @@ function ExternalGpxReceiver() {
       if (!uri || !isExternalGpxUri(uri) || handledUris.current.has(uri))
         return;
       handledUris.current.add(uri);
+      // R117 雙保險：`app/+native-intent.ts` 的 redirectSystemPath 已把外部 GPX URI
+      // 改寫成根路徑（R115）；此處在匯入前再主動回到根路徑，即使 router 因任何原因
+      // 落到 +not-found（「找不到網頁」）也會在同一帧被修正，使用者不會看到錯誤畫面。
+      router.replace(EXTERNAL_GPX_FALLBACK_PATH);
       try {
         await importExternalRoute(uri);
         router.replace("/navigate");

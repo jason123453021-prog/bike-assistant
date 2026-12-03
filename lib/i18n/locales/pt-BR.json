@@ -6,7 +6,11 @@
     "cancel": "Cancelar",
     "close": "Fechar",
     "save": "Salvar",
-    "done": "Concluído"
+    "done": "Concluído",
+    "km": "km",
+    "m": "m",
+    "dismiss": "Fechar",
+    "gotIt": "Entendido"
   },
   "tabs": {
     "navigation": "Navegação",

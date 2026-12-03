@@ -77,6 +77,7 @@ export function buildInitialSupplyPlanInput(context: InitialSupplyPlanContext): 
     gradePct,
     intervalSec: 60,
     temperatureC: weather?.temperature ?? 20,
+    apparentTemperatureC: weather?.apparentTemperature,
     humidityPct: weather?.humidity ?? 60,
     weatherCode: weather?.weatherCode ?? 3,
     isDaylight: now.getHours() >= 6 && now.getHours() < 18,

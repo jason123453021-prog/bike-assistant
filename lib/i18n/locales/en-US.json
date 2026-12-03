@@ -6,7 +6,11 @@
     "cancel": "Cancel",
     "close": "Close",
     "save": "Save",
-    "done": "Done"
+    "done": "Done",
+    "km": "km",
+    "m": "m",
+    "dismiss": "Dismiss",
+    "gotIt": "Got it"
   },
   "tabs": {
     "navigation": "Navigation",
@@ -455,6 +459,15 @@
     "time": "Time",
     "pace": "Pace",
     "ascentDescent": "Up / down",
+    "climbSegments": "Climb segments",
+    "descentSegments": "Descent segments",
+    "climbSegmentsHint": "Detected from the saved track using the three Garmin ClimbPro conditions (length ≥500 m, average grade ≥3%, difficulty score).",
+    "climbIndex": "#",
+    "climbLength": "Length",
+    "climbAscent": "Ascent",
+    "climbDescent": "Descent",
+    "climbAvgGrade": "Avg grade",
+    "climbCategory": "Category",
     "elevationBandDistribution": "Elevation band distribution",
     "elevationBandsHint": "Built from this activity's saved GPS elevation and route distance; no external terrain data is used.",
     "timeInBand": "Time",
@@ -492,7 +505,8 @@
     "averageTemperature": "Avg temperature",
     "averageHumidity": "Avg humidity",
     "averageWindSpeed": "Avg wind speed",
-    "calculationSource": "Calculation source"
+    "calculationSource": "Calculation source",
+    "avgPowerToWeight": "Avg power-to-weight"
   },
   "share": {
     "title": "Share Card",

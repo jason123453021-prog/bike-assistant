@@ -6,6 +6,10 @@ const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
 );
+const gpsHandlerSource = readFileSync(
+  resolve(process.cwd(), "lib/use-gps-handler.ts"),
+  "utf8",
+);
 const leafletSource = readFileSync(
   resolve(process.cwd(), "components/leaflet-map.tsx"),
   "utf8",
@@ -58,6 +62,7 @@ describe("ride runtime performance guards", () => {
     expect(mapSource).toContain("RECOVERY_BACKUP_INTERVAL_MS = 60_000");
   });
 
+
   it("每秒時鐘不再由地圖頁面持有 state，避免全頁每秒重繪", () => {
     expect(mapSource).not.toContain("setCurrentClock");
     expect(mapSource).not.toContain("currentClock");
@@ -70,6 +75,8 @@ describe("ride runtime performance guards", () => {
       "<LiveClockText style={styles.weatherItem} />",
     );
     expect(clockSource).toContain("setInterval(() => setNow(new Date()), 1_000)");
+    // R131：葉節點契約——時鐘元件必須 memo，父層（WeatherStrip／MapScreen）重繪時整棵跳過。
+    expect(clockSource).toContain("export const LiveClockText = memo(function LiveClockText");
   });
 
   it("智慧補給讀值的更新留在葉節點，地圖頁不再多一次全頁重繪", () => {
@@ -94,6 +101,7 @@ describe("ride runtime performance guards", () => {
     expect(mapSource).toContain("const timer = setInterval(checkDue, 1_000);");
   });
 
+
   it("騎乘進度快照 interval 不再隨每秒的 state 變更被重建", () => {
     expect(mapSource).toContain("const saveSnapshotRef = useRef(saveSnapshot);");
     expect(mapSource).toContain("void saveSnapshotRef.current();");
@@ -109,8 +117,8 @@ describe("ride runtime performance guards", () => {
   });
 
   it("相同的補給計畫內容不再每秒觸發一次 state 變更", () => {
-    expect(mapSource).toContain("createSupplyPlanSignature(supplyPlan)");
-    expect(mapSource).toContain("activeSupplyPlanSignatureRef.current");
+    expect(gpsHandlerSource).toContain("createSupplyPlanSignature(supplyPlan)");
+    expect(gpsHandlerSource).toContain("activeSupplyPlanSignatureRef.current");
   });
 
   it("開始按鈕 busy 狀態隔離於 MapScreen，避免初始化前觸發大型根畫面 render（R31）", () => {
@@ -192,8 +200,8 @@ describe("ride runtime performance guards", () => {
   it("騎乘鏡頭命令只由 RN 節流後下達，WebView 不再自行跟隨（R19）", () => {
     // 同一次 GPS 取樣若 RN 與 WebView 各啟動一個鏡頭動畫，兩者會互相 cancel，
     // 造成按下開始後畫面抖動與持續卡頓。
-    expect(mapSource).toContain("shouldCommandCameraMove({");
-    expect(mapSource).toContain("shouldCommandBearingChange({");
+    expect(gpsHandlerSource).toContain("shouldCommandCameraMove({");
+    expect(gpsHandlerSource).toContain("shouldCommandBearingChange({");
     expect(mapSource).not.toContain("if (movementSinceCamera >= 8)");
     expect(leafletSource).not.toContain("if (msg.follow)");
     expect(leafletSource).not.toContain("followUserRef");
@@ -216,24 +224,20 @@ describe("ride runtime performance guards", () => {
     expect(mapSource).not.toContain("Animated.timing(waterAnim");
     // R22：setValue 仍會讓 Animated.View 重繪，因此改為量化後才推送，
     // 由 lib/supply-progress.ts 的純函式決定（可單獨單元測試）。
-    expect(mapSource).toContain(
+    expect(gpsHandlerSource).toContain(
       'import { resolveSupplyProgressUpdate } from "@/lib/supply-progress";',
     );
-    expect(mapSource).toContain(
+    expect(gpsHandlerSource).toContain(
       "const nextCalorieBar = resolveSupplyProgressUpdate(",
     );
-    expect(mapSource).toContain(
+    expect(gpsHandlerSource).toContain(
       "const nextWaterBar = resolveSupplyProgressUpdate(",
     );
-    expect(mapSource).toContain("calorieAnim.setValue(nextCalorieBar);");
-    expect(mapSource).toContain("waterAnim.setValue(nextWaterBar);");
-    // 守衛與實際值必須同步：兩處 setValue(0) 都同時把 last ref 歸零。
-    expect(
-      sourceMatchCount(mapSource, "lastCalorieAnimTargetRef.current = 0;"),
-    ).toBe(2);
-    expect(
-      sourceMatchCount(mapSource, "lastWaterAnimTargetRef.current = 0;"),
-    ).toBe(2);
+    expect(gpsHandlerSource).toContain("refs.calorieAnim.setValue(nextCalorieBar);");
+    expect(gpsHandlerSource).toContain("refs.waterAnim.setValue(nextWaterBar);");
+    // setValue 與 last ref 必須同步更新（兩個方向都是）。
+    expect(gpsHandlerSource).toContain("refs.lastCalorieAnimTargetRef.current = nextCalorieBar;");
+    expect(gpsHandlerSource).toContain("refs.lastWaterAnimTargetRef.current = nextWaterBar;");
     // 插值節點不得在 render 內重建，否則每個取樣都重新掛一次監聽器。
     expect(mapSource).toContain("const calorieWidth = useMemo(");
     expect(mapSource).toContain("const waterWidth = useMemo(");
@@ -316,12 +320,12 @@ describe("ride runtime performance guards", () => {
   });
 
   it("顯示用的即時定位與軌跡以 transition 提交，不阻塞當下操作（R23）", () => {
-    expect(mapSource).toContain("startTransition(() => {");
-    expect(mapSource).toContain(
+    expect(gpsHandlerSource).toContain("startTransition(() => {");
+    expect(gpsHandlerSource).toContain(
       "startTransition(() => setCurrentGrade(nextGrade));",
     );
-    // 定位＋偏離路線、軌跡、坡度三處都要走低優先更新。
-    expect(sourceMatchCount(mapSource, "startTransition(")).toBe(3);
+    // 定位＋偏離路線、軌跡、坡度三處都要走低優先更新（hook 3 處）。
+    expect(sourceMatchCount(gpsHandlerSource, "startTransition(")).toBe(3);
   });
 
   it("按下開始的繁重初始化延遲到 UI 回饋之後，且不再重複觸發整頁重繪（R29）", () => {

@@ -16,6 +16,7 @@ import {
   normalizeWorkoutTargetType,
   normalizeWorkoutTargetValue,
   normalizeWorkoutTolerance,
+  resolveWorkoutSportType,
   resolveWorkoutStepProgress,
   resolveWorkoutTargetPaceSecPerKm,
   resolveWorkoutTargetPowerW,
@@ -388,6 +389,20 @@ describe("結構化課表（workout-builder）", () => {
     expect(normalizeWorkoutSport(undefined)).toBe("cycling");
     expect(normalizeWorkoutSport(null)).toBe("cycling");
     expect(normalizeWorkoutSport(42)).toBe("cycling");
+  });
+
+  it("R72：resolveWorkoutSportType 將課表運動類型對應到活動類型", () => {
+    expect(resolveWorkoutSportType("cycling")).toBe("cycling");
+    expect(resolveWorkoutSportType("running")).toBe("running");
+  });
+
+  it("R72：自行車課表一律對應 cycling、跑步課表一律對應 running", () => {
+    for (const template of WORKOUT_TEMPLATES) {
+      expect(resolveWorkoutSportType(template.sport)).toBe("cycling");
+    }
+    for (const template of RUNNING_WORKOUT_TEMPLATES) {
+      expect(resolveWorkoutSportType(template.sport)).toBe("running");
+    }
   });
 
   it("R66：createStructuredWorkout 保留 sport，舊資料預設 cycling", () => {

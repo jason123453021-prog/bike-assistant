@@ -6,7 +6,11 @@
     "cancel": "취소",
     "close": "닫기",
     "save": "저장",
-    "done": "완료"
+    "done": "완료",
+    "km": "km",
+    "m": "m",
+    "dismiss": "닫기",
+    "gotIt": "확인"
   },
   "tabs": {
     "navigation": "내비",

@@ -1,6 +1,176 @@
-## 本機建置路徑與方法（權威版：`.clinerules` §8；展開版：`memory-bank/build-and-release.md`）
+## 本機建置路徑與方法（權威版：`.clinerules` §8／§9；展開版：`memory-bank/build-and-release.md`）
 
-### 最新實際產物（R69：1.0.153／10153，2026-10-10）
+### 最新實際產物（R109：三變體 APK＋AAB 1.0.187／10187，2026-10-29）
+
+- 腳本 `.tmp\build-apk-1.0.187.cmd`（分離啟動）→ 六任務 `BUILD SUCCESSFUL in 28m 55s`、`GRADLE_EXIT=0`（heap 4096m 下六任務一次建置成功）；凍結複核 `.tmp\build-apk-1.0.187-recheck.cmd`：1m22s、`GRADLE_EXIT=0`、六任務關鍵任務全 `UP-TO-DATE`。
+- **產物（1.0.187／10187，全部 V2 憑證 `51766319dfd24ed0...`／AAB SHA1 `1C:8E:BA:...`）**：paid APK 57,480,476（`52bb84eae325c2ba`）／AAB 51,821,530（`ad83a3969d371b6d`）；free APK 57,480,476（`3fd7ff061f381fb3`）／AAB 51,821,527（`8f4bfbea63ac6d8c`）；subscription APK 57,480,492（`d7253c981b40c625`）／AAB 51,821,601（`5629ead360418cdf`）。
+- **驗證**：`.tmp\r108-verify-apks.cjs`（版號斷言已更新 10187）→ `VERIFY_ALL_OK=1`；pika ×3 `PIKA_GUARD_OK=1`。
+- **交付**：APK COPY OK ×3＋zip ZIP OK ×3（26,653,303／26,653,265／26,653,568 bytes）＋AAB COPY OK ×3。
+- **本輪重點**：四項優化（磁碟 6.4 GB／推力比延伸／ClimbProModal／維護 Hook 抽離）；詳 `.clinerules` §8.73。
+
+### 最新實際產物（R108：三變體 APK＋AAB 1.0.186／10186，2026-10-29——已被 R109 取代）
+
+- 腳本 `.tmp\build-apk-1.0.186.cmd`（分離啟動）——首次六任務在 `:app:packagePaidReleaseBundle` **Java heap space** 失敗（22m23s）→ `android\gradle.properties` heap 2048m→**4096m** 後分兩段重跑：`.tmp\build-aab-1.0.186.cmd`（三個 bundle，`GRADLE_EXIT=0`）＋`.tmp\build-apk2-1.0.186.cmd`（三個 assemble，1m8s，補齊 free／subscription 舊殘留）。
+- 凍結複核 `.tmp\build-apk-1.0.186-recheck.cmd`：`BUILD SUCCESSFUL in 1m 1s`，`:app:packagePaidRelease`／`:app:assemblePaidRelease`／`:app:packagePaidReleaseBundle`／`:app:bundlePaidRelease`（與 free／subscription 對應任務）全 `UP-TO-DATE`。
+- **產物（1.0.186／10186，全部 V2 憑證 `51766319dfd24ed0...`／AAB SHA1 `1C:8E:BA:...`）**：paid APK 57,475,376（`7ebc0ff2b0641905`）／AAB 51,819,185（`b700d186587530ec`）；free APK 57,475,380（`81f38d393f6d21d2`）／AAB 51,819,181（`659414608f519050`）；subscription APK 57,475,396（`84ebd768ddac0699`）／AAB 51,819,258（`8a98ee62d4165c03`）。
+- **驗證**：`.tmp\r108-verify-apks.cjs` → `VERIFY_ALL_OK=1`；pika ×3 `PIKA_GUARD_OK=1`。
+- **交付**：`copy-apk-to-worksheet.cjs` → COPY OK ×3；`compress-apk-for-line-keep.cjs` → ZIP OK ×3（26,649,562／26,649,529／26,649,478 bytes）；`copy-aab-to-worksheet.cjs` → COPY OK ×3。
+- **本輪重點**：推力比（W/kg）功能；詳 `.clinerules` §8.72。
+
+### 最新實際產物（R107：三變體 APK＋AAB 1.0.185／10185，2026-10-21——已被 R108 取代）
+
+- 腳本 `.tmp\build-apk-1.0.185.cmd`（分離啟動），log `.tmp\build-1.0.185.log`（`BUILD SUCCESSFUL in 29m 12s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-1.0.185-recheck.log`（1m5s 全 UP-TO-DATE）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位產物：APK＝`android\app\build\outputs\apk\<variant>\release\app-<variant>-release.apk`；**AAB＝`android\app\build\outputs\bundle\<variant>Release\app-<variant>-release.aab`（⚠️ 目錄結構與 APK 不同）**。
+- 桌面交付（9 檔）：`bike_assistant-1.0.185-10185-arm-release.apk`＋`bike_assistant-free-...`＋`bike_assistant-subscription-...`（COPY OK ×3）；zip ×3（ZIP OK ×3）；AAB ×3（COPY OK ×3）。
+- **驗證**：`.tmp\r107-verify-apks.cjs` → `VERIFY_ALL_OK=1`（含 `ADMOB_APP_ID=PROD OK` ×3）；pika ×3 FOUND。
+- **本輪重點**：正式 AdMob ID（App ID＋四單元 ID）替換——`lib\app-variant.ts`／plugin／manifest 三處同步；詳 `.clinerules` §8.71。
+
+### 最新實際產物（R106：三變體 APK＋AAB 1.0.184／10184，2026-10-21——已被 R107 取代）
+
+- 腳本 `.tmp\build-apk-1.0.184.cmd`（分離啟動），log `.tmp\build-1.0.184.log`（`BUILD SUCCESSFUL in 25m 19s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-1.0.184-recheck.log`（1m12s 全 UP-TO-DATE）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位產物：APK＝`android\app\build\outputs\apk\<variant>\release\app-<variant>-release.apk`；**AAB＝`android\app\build\outputs\bundle\<variant>Release\app-<variant>-release.aab`（⚠️ 目錄結構與 APK 不同）**。
+- 桌面交付（9 檔）：`bike_assistant-1.0.184-10184-arm-release.apk`＋`bike_assistant-free-...`＋`bike_assistant-subscription-...`（COPY OK ×3）；zip ×3（ZIP OK ×3）；AAB ×3（COPY OK ×3）。
+- **驗證**：`.tmp\r106-verify-apks.cjs` → `VERIFY_ALL_OK=1`；pika ×3 FOUND。
+- **四種廣告格式工作流**：見 `.clinerules` §9.2（橫幅／插頁／獎勵／原生——只有 free 變體；插頁絕不在騎乘中）。
+
+### 最新實際產物（R105：三變體 APK＋AAB 1.0.183／10183，2026-10-20——已被 R106 取代）
+
+- 腳本 `.tmp\build-apk-1.0.183.cmd`（分離啟動），log `.tmp\build-1.0.183.log`（`BUILD SUCCESSFUL in 16m 57s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-1.0.183-recheck.log`（1m 六任務全 UP-TO-DATE）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位產物：APK＝`android\app\build\outputs\apk\<variant>\release\app-<variant>-release.apk`；**AAB＝`android\app\build\outputs\bundle\<variant>Release\app-<variant>-release.aab`（⚠️ 目錄結構與 APK 不同）**。
+- 桌面交付（9 檔）：`bike_assistant-1.0.183-10183-arm-release.apk`＋`bike_assistant-free-...`＋`bike_assistant-subscription-...`（COPY OK ×3）；zip ×3（ZIP OK ×3）；AAB ×3（`copy-aab-to-worksheet.cjs` → COPY OK ×3）。
+- **驗證**：`.tmp\r105-verify-apks.cjs` → `VERIFY_ALL_OK=1`；pika ×3 FOUND（`.tmp\r55-pika-check.cjs <apk>`）。
+- **三變體工作流**：見 `.clinerules` §9（一份程式碼 → 六任務一次建置 → 驗證 ×3 → 交付 APK／zip／AAB 各 ×3）。
+
+### 最新實際產物（R104：雙變體 APK 1.0.182／10182，2026-10-20——已被 R105 取代）
+
+- 腳本 `.tmp\build-apk-1.0.182.cmd`（分離啟動），log `.tmp\build-1.0.182.log`（`BUILD SUCCESSFUL in 13m 46s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-1.0.182-recheck.log`（1m49s 全 UP-TO-DATE）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位 APK：`android\app\build\outputs\apk\standard\release\app-standard-release.apk`＝57,442,712 bytes、`82823590cf784f39`；`android\app\build\outputs\apk\ad\release\app-ad-release.apk`＝57,442,732 bytes、`9b6061b530614019`。
+- 桌面交付：`bike_assistant-1.0.182-10182-arm-release.apk`＋`bike_assistant-ad-1.0.182-10182-arm-release.apk`（`COPY OK ×2`）；LINE Keep zip ×2（`ZIP OK ×2`）。
+- **驗證**：`.tmp\r104-verify-apks.cjs` → `VERIFY_ALL_OK=1`；pika ×2 FOUND（`.tmp\r55-pika-check.cjs <apk>`）。
+- **雙變體工作流**：見 `.clinerules` §9（一份程式碼 → `assembleStandardRelease assembleAdRelease` → 驗證兩個 → 交付兩個）。
+
+### 最新實際產物（R103：Play 上傳 AAB 1.0.181／10181，2026-10-20）
+
+- 腳本 `.tmp\build-aab-1.0.181.cmd`（分離啟動 `.tmp\r103-launch-aab.cmd`），log `.tmp\build-aab-1.0.181.log`（`BUILD SUCCESSFUL in 5m 29s`、末行 `GRADLE_EXIT=0`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位 AAB `android\app\build\outputs\bundle\release\app-release.aab`＝**47,166,866 bytes**、SHA-256[:16] `aaee44ef9b666c1a`；備份 `.tmp\app-release-1.0.181.aab`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.181-10181-release.aab`（`.tmp\r103-copy-aab.cjs` → `COPY OK`）。
+- **版號落地**：`BuildConfig.java` → `VERSION_CODE = 10181`／`VERSION_NAME = "1.0.181"`；**簽章**：`jar verified.`、SHA1 `1C:8E:BA:...` ✓（驗證工具 `.tmp\r102-verify-aab.cjs`）。
+- **上傳**：上傳 1.0.181-10181 的 AAB（versionCode 10179、10180 皆已被 Play 占用）；⚠️ R99 上傳金鑰重設核准前上傳仍會被拒。
+
+### 最新實際產物（R102：Play 上傳 AAB 1.0.180／10180，2026-10-19——已被 R103 取代）
+
+- 腳本 `.tmp\build-aab-1.0.180.cmd`（分離啟動 `.tmp\r102-launch-aab.cmd`），log `.tmp\build-aab-1.0.180.log`（`BUILD SUCCESSFUL in 12m 1s`、末行 `GRADLE_EXIT=0`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**，再輪詢 log。
+- 原位 AAB `android\app\build\outputs\bundle\release\app-release.aab`＝**47,166,868 bytes**、SHA-256[:16] `a79d320d4dee6a5b`；備份 `.tmp\app-release-1.0.180.aab`；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.180-10180-release.aab`（`.tmp\r102-copy-aab.cjs` → `COPY OK`）。
+- **版號落地**：`BuildConfig.java` → `VERSION_CODE = 10180`／`VERSION_NAME = "1.0.180"`；**簽章**：`jar verified.`、SHA1 `1C:8E:BA:...` ✓（驗證工具 `.tmp\r102-verify-aab.cjs`）。
+- **上傳**：上傳 1.0.180-10180 的 AAB（versionCode 10179 已被 Play 占用）；⚠️ R99 上傳金鑰重設核准前上傳仍會被拒。
+
+### 最新實際產物（R92：1.0.175／10175，2026-10-14）
+
+- 腳本 `.tmp\build-apk-1.0.175.cmd`，log `.tmp\build-1.0.175.log`（`BUILD SUCCESSFUL in 5m 28s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.175-recheck.cmd`／`.tmp\build-1.0.175-recheck.log`（`BUILD SUCCESSFUL in 47s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r92-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,587,448 bytes、SHA-256[:16] `619de56c8e5d54fd`；備份 `.tmp\app-release-1.0.175-arm.apk`（`.tmp\r92-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.175-10175-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.175-10175-release.zip`（24,399,206 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r92-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、**`REMOVED_OK=1`**（App 層自動暫停字串已消失）、`KEPT_OK=1`、`STILL_REMOVED_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（229 檔／1256 tests）**。
+
+### R91 實際產物（1.0.174／10174，2026-10-14）
+
+- 腳本 `.tmp\build-apk-1.0.174.cmd`，log `.tmp\build-1.0.174.log`（`BUILD SUCCESSFUL in 7m 31s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.174-recheck.cmd`／`.tmp\build-1.0.174-recheck.log`（`BUILD SUCCESSFUL in 1m 11s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r91-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,604,472 bytes、SHA-256[:16] `505a29609ed8a1f1`；備份 `.tmp\app-release-1.0.174-arm.apk`（`.tmp\r91-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.174-10174-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.174-10174-release.zip`（24,407,797 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r91-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、**`REMOVED_OK=1`**（`setRouteWaypoints`／`route-waypoint-marker` 已消失）、`KEPT_OK=1`、`STILL_REMOVED_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（229 檔／1256 tests）**。
+
+### R90 實際產物（1.0.173／10173，2026-10-14）
+
+- 腳本 `.tmp\build-apk-1.0.173.cmd`，log `.tmp\build-1.0.173.log`（`BUILD SUCCESSFUL in 7m 46s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.173-recheck.cmd`／`.tmp\build-1.0.173-recheck.log`（`BUILD SUCCESSFUL in 1m 1s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r90-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,615,992 bytes、SHA-256[:16] `6bb759345850f575`；備份 `.tmp\app-release-1.0.173-arm.apk`（`.tmp\r90-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.173-10173-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.173-10173-release.zip`（24,411,806 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r90-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`KEPT_OK=1`、`STILL_REMOVED_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（229 檔／1255 tests）**。
+
+### R89 實際產物（1.0.172／10172，2026-10-14）
+
+- 腳本 `.tmp\build-apk-1.0.172.cmd`，log `.tmp\build-1.0.172.log`（`BUILD SUCCESSFUL in 7m 9s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.172-recheck.cmd`／`.tmp\build-1.0.172-recheck.log`（`BUILD SUCCESSFUL in 1m 38s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r89-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,615,856 bytes、SHA-256[:16] `ae4f1d21868d3635`；備份 `.tmp\app-release-1.0.172-arm.apk`（`.tmp\r89-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.172-10172-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.172-10172-release.zip`（24,411,783 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r89-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ADDED_OK=1`（10 個 R89 標記）、`STILL_REMOVED_OK=1`、`KEPT_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（228 檔／1253 tests）**。
+
+### R88 實際產物（1.0.171／10171，2026-10-13）
+
+- 腳本 `.tmp\build-apk-1.0.171.cmd`，log `.tmp\build-1.0.171.log`（`BUILD SUCCESSFUL in 6m 18s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.171-recheck.cmd`／`.tmp\build-1.0.171-recheck.log`（`BUILD SUCCESSFUL in 56s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r86-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,571,452 bytes、SHA-256[:16] `83a3bb7e6d14e69b`；備份 `.tmp\app-release-1.0.171-arm.apk`（`.tmp\r85-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.171-10171-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.171-10171-release.zip`（24,390,540 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r85-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`KEPT_OK=1`（10 個既有標記全 FOUND——純邏輯優化無新字串，落地證據＝守衛測試＋凍結複核）、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（221 檔／1213 tests）**。
+
+### 前次實際產物（R87：1.0.170／10170，2026-10-13）
+
+- 腳本 `.tmp\build-apk-1.0.170.cmd`，log `.tmp\build-1.0.170.log`（`BUILD SUCCESSFUL in 6m 2s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.170-recheck.cmd`／`.tmp\build-1.0.170-recheck.log`（`BUILD SUCCESSFUL in 56s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r86-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,566,256 bytes、SHA-256[:16] `cdcf00f079fe0c11`；備份 `.tmp\app-release-1.0.170-arm.apk`（`.tmp\r85-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.170-10170-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.170-10170-release.zip`（24,389,213 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r85-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ADDED_OK=1`（`setRouteWaypoints`／`nav.offRouteSuppress`／`nav.turnRight`／`本次騎乘暫停偏離提醒`）、`STILL_REMOVED_OK=1`、`KEPT_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（220 檔／1207 tests）**。
+
+### 前次實際產物（R86：1.0.169／10169，2026-10-13）
+
+- 腳本 `.tmp\build-apk-1.0.169.cmd`，log `.tmp\build-1.0.169.log`（`BUILD SUCCESSFUL in 5m 44s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.169-recheck.cmd`／`.tmp\build-1.0.169-recheck.log`（`BUILD SUCCESSFUL in 45s`，三關鍵任務全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r86-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,549,032 bytes、SHA-256[:16] `033b6137bcbe2569`；備份 `.tmp\app-release-1.0.169-arm.apk`（`.tmp\r85-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.169-10169-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.169-10169-release.zip`（24,381,932 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r85-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ADDED_OK=1`（`setPinnedDestination`／`setPinRoutePolyline` FOUND）、`STILL_REMOVED_OK=1`、`KEPT_OK=1`、`ZIP_PRESENT=1`）。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（219 檔／1196 tests）**。
+
+### 前次實際產物（R85：1.0.168／10168，2026-10-13）
+
+- 腳本 `.tmp\build-apk-1.0.168.cmd`，log `.tmp\build-1.0.168.log`（`BUILD SUCCESSFUL in 1m 25s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.168-recheck.cmd`／`.tmp\build-1.0.168-recheck.log`（`BUILD SUCCESSFUL in 45s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r85-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,545,868 bytes、SHA-256[:16] `04a5573b87106fce`；備份 `.tmp\app-release-1.0.168-arm.apk`（`.tmp\r85-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.168-10168-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.168-10168-release.zip`（24,381,167 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r85-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`STILL_REMOVED_OK=1`、`KEPT_OK=1`、`ZIP_PRESENT=1`）。R85 為純邏輯修正（無新增使用者可見字串），識別字被 Hermes 壓縮不可搜尋；落地證據＝守衛測試＋凍結複核 `UP-TO-DATE`。
+- **本輪 `tsc --noEmit` 0 錯、ESLint 0 errors 0 warnings、全量 Vitest 0 failed（218 檔／1191 tests）**。
+
+### 前次實際產物（R76：1.0.159／10159，2026-10-11）
+
+- 腳本 `.tmp\build-apk-1.0.159.cmd`，log `.tmp\build-1.0.159.log`（`BUILD SUCCESSFUL in 5m 39s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.159-recheck.cmd`／`.tmp\build-1.0.159-recheck.log`（`BUILD SUCCESSFUL in 1m 3s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r76-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,541,716 bytes、SHA-256[:16] `4512257a1df9999f`；備份 `.tmp\app-release-1.0.159-arm.apk`（`.tmp\r76-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.159-10159-arm-release.apk`（`COPY OK`）；**LINE Keep zip** `bike_assistant-1.0.159-10159-release.zip`（24,377,774 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r76-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ZIP_PRESENT=1`）。R76 為純結構修改（無新增使用者可見字串），識別字被 Hermes 壓縮不可搜尋；落地證據＝守衛測試＋凍結複核 `UP-TO-DATE`＋bundle +136 bytes。
+- **本輪 `tsc --noEmit` 0 錯、改動檔 ESLint 0 errors 0 warnings、全量 Vitest 0 failed（212 檔／1148 tests）**。
+
+### 前次實際產物（R75：1.0.158／10158，2026-10-11）
+
+- 腳本 `.tmp\build-apk-1.0.158.cmd`，log `.tmp\build-1.0.158.log`（`BUILD SUCCESSFUL in 11m 50s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.158-recheck.cmd`／`.tmp\build-1.0.158-recheck.log`（`BUILD SUCCESSFUL in 2m 36s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r75-launch-build.cmd`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`＝54,541,576 bytes、SHA-256[:16] `8b170d5bb74ed20b`；備份 `.tmp\app-release-1.0.158-arm.apk`（`.tmp\r75-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.158-10158-arm-release.apk`（`COPY OK`，舊 1.0.157 已刪）；**LINE Keep zip** `bike_assistant-1.0.158-10158-release.zip`（24,377,261 bytes，`ZIP OK`，§6.6）。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r75-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ZIP_PRESENT=1`）；`.tmp\r75-bundle-check.cjs`（R75 標記 `restoreSystemBrightnessAsync` 等 `FOUND(utf8)`）。
+- **本輪 `tsc --noEmit` 0 錯、改動檔 ESLint 0 errors、全量 Vitest 0 failed（212 檔／1145 tests）**。
+
+### 前次實際產物（R74：1.0.157／10157，2026-10-11）
+
+- 腳本 `.tmp\build-apk-1.0.157.cmd`，log `.tmp\build-1.0.157.log`（`BUILD SUCCESSFUL in 7m 4s`、末行 `GRADLE_EXIT=0`）；凍結複核 `.tmp\build-apk-1.0.157-recheck.cmd`／`.tmp\build-1.0.157-recheck.log`（`BUILD SUCCESSFUL in 1m 4s`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
+- **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`；**長時建置必須分離啟動**（`.tmp\r74-launch-build.cmd` 的 `start … /min cmd /c`），再輪詢 log。
+- 原位 APK `android\app\build\outputs\apk\release\app-release.apk`；備份 `.tmp\app-release-1.0.157-arm.apk`（`.tmp\r74-promote-apk.cjs` → `PROMOTE OK`）；桌面 `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.157-10157-arm-release.apk`（`COPY OK`，舊 1.0.156 已刪）；**LINE Keep zip** `C:\Users\YEE\Desktop\工作表\bike_assistant-1.0.157-10157-release.zip`（24,377,422 bytes，`ZIP OK`，§6.6）。
+- APK 54,541,228 bytes、SHA-256[:16] `4aa5ebae09862050`；`versionName=1.0.157`／`versionCode=10157`；arm64-v8a＋armeabi-v7a（各 26 個原生庫）、minSdk 24／targetSdk 36；V2 憑證 SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`。
+- **dex 驗證（必做）**：`.tmp\r55-pika-check.cjs` → `PIKA_GUARD_OK=1`。
+- 一致性工具：`.tmp\r74-delivery-check.cjs`（三份副本 `DISTINCT_SHA=1`、`ZIP_PRESENT=1`）；`.tmp\r74-bundle-check2.cjs`（R74 標記 `FOUND(utf16le)`；**中文標記檢查必須用純 Node 腳本，cmd 代碼頁會亂碼**）。
+- **本輪 `tsc --noEmit` 0 錯、改動檔 ESLint 0 errors、全量 Vitest 0 failed（212 檔／1143 tests）**。
+- 注意：本輪**未**使用 relocate（原位輸出成功）。
+
+### 前次實際產物（R69：1.0.153／10153，2026-10-10）
 
 - 腳本 `.tmp\build-apk-1.0.153.cmd`，log `.tmp\build-1.0.153.log`（`BUILD SUCCESSFUL in 5m 46s`、末行 `GRADLE_EXIT=0`）；凍結複核腳本 `.tmp\build-apk-1.0.153-recheck.cmd`，log `.tmp\build-1.0.153-recheck.log`（`BUILD SUCCESSFUL in 1m`，`:app:createBundleReleaseJsAndAssets`／`:app:packageRelease`／`:app:assembleRelease` 全 `UP-TO-DATE`）。
 - **建置前必做**：`set "PATH=C:\nvm4w\nodejs;%PATH%"`（本機 PATH 內 `%NVM_HOME%`／`%NVM_SYMLINK%` 未展開，否則 Gradle 以 `A problem occurred starting process 'command 'node''` 失敗；**`node_modules\.bin\vitest.cmd` 同樣需要**）。

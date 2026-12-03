@@ -17,6 +17,7 @@ import Svg, { G, Path, Circle } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/use-colors";
+import type { ThemeColorPalette } from "@/constants/theme";
 import { useRide } from "@/lib/ride-context";
 import { persistRideMedia } from "@/lib/local-ride-media";
 import {
@@ -718,7 +719,7 @@ function StatCell({
   label: string;
   value: string;
   unit: string;
-  colors: any;
+  colors: ThemeColorPalette;
   large?: boolean;
   accent?: boolean;
 }) {
@@ -754,7 +755,7 @@ function LapMetric({
 }: {
   label: string;
   value: string;
-  colors: any;
+  colors: ThemeColorPalette;
 }) {
   return (
     <View style={styles.lapMetric}>

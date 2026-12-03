@@ -125,11 +125,13 @@ describe("background supply reminder recovery（倒數制 R43）", () => {
       resolve(process.cwd(), "lib/background-location.ts"),
       "utf8",
     );
-    expect(backgroundSource).toContain("mutateBackgroundSupplyState");
+
+    const backgroundStateSource = readFileSync(resolve(process.cwd(), "lib/background-state.ts"), "utf8");
+    expect(backgroundStateSource).toContain("mutateBackgroundSupplyState");
     expect(backgroundSource).toContain(
       "persistBackgroundStatePreservingSupplyMutations",
     );
-    expect(backgroundSource).toContain("supplyReminderMutationVersion");
+    expect(backgroundStateSource).toContain("supplyReminderMutationVersion");
   });
 
   it("維持 Android 高優先級補給頻道、通知原生設定與定位前景服務", () => {

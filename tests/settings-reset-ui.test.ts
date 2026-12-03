@@ -29,7 +29,8 @@ describe("reset all settings", () => {
     expect(settingsScreenSource).toContain('Alert.alert(\n      t("settingsActions.resetTitle")');
     expect(settingsScreenSource).toContain('t("settingsActions.resetBody")');
     expect(settingsScreenSource).toContain("await resetAllSettings()");
-    expect(settingsScreenSource).toContain("powerSavingManagerRef.current.resetSettings()");
+    // R132：電源管理偏好抽離至 hooks/use-power-saving-settings.ts——重設走 hook 的 resetPowerSavingSettings。
+    expect(settingsScreenSource).toContain("await resetPowerSavingSettings()");
     expect(settingsScreenSource).toContain('t("settingsActions.resetAllLabel")');
   });
 });

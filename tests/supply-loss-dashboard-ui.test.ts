@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+const gpsHandlerSource = readFileSync(resolve(process.cwd(), "lib/use-gps-handler.ts"), "utf8").replace(/\s+/g, " ");
+
 const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
@@ -33,6 +35,8 @@ const backgroundSource = readFileSync(
   resolve(process.cwd(), "lib/background-location.ts"),
   "utf8",
 );
+
+const backgroundStateSource = readFileSync(resolve(process.cwd(), "lib/background-state.ts"), "utf8");
 const hydrationRecalculationSource = readFileSync(
   resolve(process.cwd(), "lib/hydration-recalculation.ts"),
   "utf8",
@@ -75,9 +79,8 @@ describe("smart supply loss dashboard", () => {
     expect(mapSource).toContain(
       'type === "calorie" ? smartEnergySupplyEnabled : smartWaterSupplyEnabled',
     );
-    expect(mapSource).toContain(
-      "currentRound ?? createSupplyCountdownRound(supplyPlan, currentState.elapsed)",
-    );
+    // 在 use-gps-handler.ts 中：`currentRound ?? createSupplyCountdownRound(supplyPlan, currentState.elapsed)`
+    expect(gpsHandlerSource).toContain("currentRound ?? createSupplyCountdownRound(supplyPlan, currentState.elapsed)");
     // 舊版（R25 門檻制）的 API 不得再出現在地圖頁。
     expect(mapSource).not.toContain("createSmartSupplyCountdown");
     expect(mapSource).not.toContain("restartSmartSupplyCountdown");
@@ -163,11 +166,12 @@ describe("smart supply loss dashboard", () => {
   });
 
   it("renders energy and water together when both thresholds are reached, then allows either confirmation to keep the other pending", () => {
+    // map.tsx 中的實際代碼包含 smartEnergySupplyEnabled 和 isSupplyCountdownDue
     expect(mapSource).toContain(
-      "if (calorieDue && !calorieReminderSentRef.current && !pendingCalorieRef.current)",
+      "smartEnergySupplyEnabled && isSupplyCountdownDue(round, \"calorie\", nowMs) && !calorieReminderSentRef.current && !pendingCalorieRef.current",
     );
     expect(mapSource).toContain(
-      "if (waterDue && !waterReminderSentRef.current && !pendingWaterRef.current)",
+      "smartWaterSupplyEnabled && isSupplyCountdownDue(round, \"water\", nowMs) && !waterReminderSentRef.current && !pendingWaterRef.current",
     );
     expect(mapSource).toContain(
       "pendingCalorieRef.current = true; setCalorieAlert(true);",
@@ -175,8 +179,8 @@ describe("smart supply loss dashboard", () => {
     expect(mapSource).toContain(
       "pendingWaterRef.current = true; setWaterAlert(true);",
     );
-    expect(mapSource).toContain('isSupplyCountdownDue(nextRound, "calorie")');
-    expect(mapSource).toContain('isSupplyCountdownDue(nextRound, "water")');
+    expect(gpsHandlerSource).toContain('isSupplyCountdownDue(nextRound, "calorie")');
+    expect(gpsHandlerSource).toContain('isSupplyCountdownDue(nextRound, "water")');
     expect(mapSource).toContain(
       'restartSupplyCountdownRound(supplyCountdownRoundRef.current, "calorie"',
     );
@@ -253,7 +257,7 @@ describe("smart supply loss dashboard", () => {
     expect(mapSource).toContain(
       "settings.supplyReminderEnabled && bgState && bgState.supplyReminderEnabled !== false",
     );
-    expect(backgroundSource).toContain("supplyReminderEnabled?: boolean");
+    expect(backgroundStateSource).toContain("supplyReminderEnabled?: boolean");
     expect(backgroundSource).toContain(
       "const supplyReminderEnabled = state.supplyReminderEnabled !== false",
     );

@@ -18,20 +18,31 @@ const DRIVETRAIN_LOSS = 0.97; // 傳動效率（鏈條損耗約 3%）
 // 加速阻力：含旋轉質量修正（輪組等效質量 ≈ 總質量 × 1.05）
 const ROTATING_MASS_FACTOR = 1.05;
 /**
- * 依溫度與濕度計算空氣密度（考慮水蒸氣影響）
- * 溫度越高 → 空氣密度越低；濕度越高 → 空氣密度略降
+ * 依溫度、濕度與氣壓計算空氣密度（考慮水蒸氣影響）
+ * 溫度越高 → 空氣密度越低；濕度越高 → 空氣密度略降；
+ * R94：氣壓越低（海拔越高）→ 空氣密度越低（先前硬編海平面 101325 Pa，
+ * 高海拔騎乘會高估空氣阻力功率）。
  */
-export function calcAirDensity(tempC: number, humidityPct = 60): number {
+export function calcAirDensity(
+  tempC: number,
+  humidityPct = 60,
+  pressurePa = 101325,
+): number {
   // R41：Magnus 公式的分母 (237.3 + tempC) 在 tempC = -237.3 時為 0 → Infinity → NaN，
   // 會讓整條功率／卡路里鏈變成 NaN。先夾到地表可能出現的溫度與濕度範圍。
   const safeTempC = Number.isFinite(tempC) ? Math.min(60, Math.max(-60, tempC)) : 20;
   const safeHumidityPct = Number.isFinite(humidityPct)
     ? Math.min(100, Math.max(0, humidityPct))
     : 60;
+  // R94：實際氣壓（Open-Meteo surface_pressure）；夾到地表合理範圍
+  // （約 4000 m 高山 ～ 海平面以下），非有限值回海平面標準。
+  const safePressurePa = Number.isFinite(pressurePa)
+    ? Math.min(108_000, Math.max(60_000, pressurePa))
+    : 101_325;
   // 飽和水蒸氣壓（Magnus 公式）
   const Psat = 6.1078 * Math.pow(10, (7.5 * safeTempC) / (237.3 + safeTempC)) * 100; // Pa
   const Pv = (safeHumidityPct / 100) * Psat;
-  const Pd = 101325 - Pv; // 乾空氣分壓
+  const Pd = safePressurePa - Pv; // 乾空氣分壓
   const rho = (Pd * 0.028964 + Pv * 0.018016) / (8.314 * (273.15 + safeTempC));
   return Math.max(0.9, Math.min(1.4, rho)); // 合理範圍限制
 }

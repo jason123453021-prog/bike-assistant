@@ -9,7 +9,7 @@
  * `elapsedSec` 驅動，避免與主畫面的計時器重複）。
  */
 import React, { memo, useCallback, useEffect, useRef } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useColors } from "@/hooks/use-colors";
 import { speakWorkoutStep } from "@/lib/feedback-service";
@@ -58,6 +58,20 @@ export interface WorkoutProgressPanelProps {
   thresholdPaceSecPerKm: number;
   /** 語音提示開關（`settings.ttsEnabled`）。 */
   ttsEnabled: boolean;
+  /**
+   * R72：關閉課表模式（訓練中途不想跟課表時使用）。
+   * 由 `MapScreen` 提供，會清除課表工作階段並隱藏本面板。
+   */
+  onDismiss: () => void;
+  /**
+   * R89：課表時間軸位移（秒）；「跳到下一步」＝正數、「延長」＝負數。
+   * 進度以 `elapsed + offsetSec` 為準。
+   */
+  offsetSec: number;
+  /** R89：跳到下一步（帶入目前步驟剩餘秒數）。 */
+  onSkipStep: (remainingInStepSec: number) => void;
+  /** R89：延長目前步驟 5 分鐘。 */
+  onExtendStep: () => void;
 }
 
 function WorkoutProgressPanelInner({
@@ -65,6 +79,10 @@ function WorkoutProgressPanelInner({
   ftpW,
   thresholdPaceSecPerKm,
   ttsEnabled,
+  onDismiss,
+  offsetSec,
+  onSkipStep,
+  onExtendStep,
 }: WorkoutProgressPanelProps) {
   const colors = useColors();
   const { t } = useTranslation();
@@ -75,7 +93,10 @@ function WorkoutProgressPanelInner({
     INITIAL_WORKOUT_VOICE_GUIDE_STATE,
   );
 
-  const progress = resolveWorkoutStepProgress(workout, live.elapsed, ftpW);
+  // R89：課表時間軸位移後的有效秒數。
+  const effectiveElapsedSec = Math.max(0, live.elapsed + offsetSec);
+
+  const progress = resolveWorkoutStepProgress(workout, effectiveElapsedSec, ftpW);
 
   // R67：配速目標（跑步課表）。
   const paceRange = progress
@@ -119,7 +140,7 @@ function WorkoutProgressPanelInner({
     const result = resolveWorkoutVoiceEvents({
       state: voiceStateRef.current,
       progress,
-      elapsedSec: live.elapsed,
+      elapsedSec: effectiveElapsedSec,
       cue,
       stepCount: workout.steps.length,
     });
@@ -178,7 +199,7 @@ function WorkoutProgressPanelInner({
       }
     }
   }, [
-    live.elapsed,
+    effectiveElapsedSec,
     live.currentSpeed,
     live.currentPower,
     cue,
@@ -223,6 +244,21 @@ function WorkoutProgressPanelInner({
         <Text style={[styles.kindLabel, { color: colors.primary }]}>
           {t(STEP_KIND_I18N_KEY[progress.step.kind])}
         </Text>
+        {/* R72：訓練中途可關閉課表模式，回到自由騎乘。 */}
+        <Pressable
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel={t("workouts.dismissWorkout")}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.dismissBtn,
+            { borderColor: colors.border, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[styles.dismissText, { color: colors.muted }]}>
+            {t("workouts.dismissWorkout")}
+          </Text>
+        </Pressable>
       </View>
 
       <View style={styles.metricRow}>
@@ -260,6 +296,46 @@ function WorkoutProgressPanelInner({
         />
       </View>
 
+      {/* R89：課表中途調整——跳到下一步／延長目前步驟 5 分鐘。 */}
+      <View style={styles.adjustRow}>
+        <Pressable
+          onPress={() => onSkipStep(progress.remainingInStepSec)}
+          disabled={progress.isComplete}
+          accessibilityRole="button"
+          accessibilityLabel={t("workouts.skipStep")}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.adjustBtn,
+            {
+              borderColor: colors.border,
+              opacity: progress.isComplete || pressed ? 0.5 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.adjustText, { color: colors.muted }]}>
+            {t("workouts.skipStep")}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={onExtendStep}
+          disabled={progress.isComplete}
+          accessibilityRole="button"
+          accessibilityLabel={t("workouts.extendStep")}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.adjustBtn,
+            {
+              borderColor: colors.border,
+              opacity: progress.isComplete || pressed ? 0.5 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.adjustText, { color: colors.muted }]}>
+            {t("workouts.extendStep")}
+          </Text>
+        </Pressable>
+      </View>
+
       <Text style={[styles.cue, { color: cueColor }]}>
         {progress.isComplete
           ? t("workouts.complete")
@@ -291,11 +367,35 @@ const styles = StyleSheet.create({
   },
   stepLabel: { fontSize: 12, fontWeight: "700" },
   kindLabel: { fontSize: 13, fontWeight: "800" },
+  dismissBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    minHeight: 24,
+    justifyContent: "center",
+  },
+  dismissText: { fontSize: 11, fontWeight: "700" },
   metricRow: { flexDirection: "row", gap: 16 },
   metric: { flex: 1, gap: 2 },
   metricLabel: { fontSize: 11, fontWeight: "600" },
   metricValue: { fontSize: 18, fontWeight: "800" },
   progressTrack: { height: 6, borderRadius: 3, overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 3 },
+  adjustRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
+  adjustBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    minHeight: 24,
+    justifyContent: "center",
+  },
+  adjustText: { fontSize: 11, fontWeight: "700" },
   cue: { fontSize: 13, fontWeight: "800", textAlign: "center" },
 });

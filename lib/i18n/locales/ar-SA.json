@@ -6,7 +6,11 @@
     "cancel": "إلغاء",
     "close": "إغلاق",
     "save": "حفظ",
-    "done": "تم"
+    "done": "تم",
+    "km": "كم",
+    "m": "م",
+    "dismiss": "إغلاق",
+    "gotIt": "فهمت"
   },
   "tabs": {
     "navigation": "التنقل",

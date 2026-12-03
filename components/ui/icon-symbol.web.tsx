@@ -9,6 +9,7 @@ const WEB_GLYPHS: Record<string, string> = {
   "house.fill": "⌂", "map.fill": "⌖", "clock.fill": "◷", "gearshape.fill": "⚙",
   "battery.100": "▰", "play.fill": "▶", "pause.fill": "Ⅱ", "pause.circle.fill": "Ⅱ",
   "stop.fill": "■", "bolt.fill": "ϟ", "wind": "≋", "thermometer": "♨", "drop.fill": "●",
+  "tshirt": "👕",
   "flame.fill": "♨", "arrow.up": "↑", "arrow.down": "↓", "arrow.left": "←", "arrow.right": "→",
   "location.fill": "⌖", "doc.fill": "▤", "square.and.arrow.up": "↗", "bicycle": "♧",
   "person.fill": "●", "bell.fill": "♩", "bell.badge.fill": "♩", "speaker.wave.2.fill": "⌁",

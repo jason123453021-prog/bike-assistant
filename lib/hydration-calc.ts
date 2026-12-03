@@ -32,6 +32,12 @@ export interface HydrationInput {
   intervalSec: number;
   /** 環境溫度 °C */
   temperatureC: number;
+  /**
+   * R85：體感溫度 °C（Open-Meteo apparent_temperature）。
+   * 高於環境溫度（悶熱）時汗率與環境熱負荷上調；低於環境溫度（風寒）時下調。
+   * 未提供時以環境溫度代替，行為與舊版完全一致。
+   */
+  apparentTemperatureC?: number;
   /** 相對濕度 % (0-100)，無資料時預設 60 */
   humidityPct?: number;
   /** 天氣代碼（WMO），用於判斷日照強度 */
@@ -186,6 +192,7 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
     gradePct = 0,
     intervalSec,
     temperatureC,
+    apparentTemperatureC,
     humidityPct = 60,
     weatherCode = 1,
     isDaylight = true,
@@ -199,6 +206,12 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
 
   const usesOfflineBaseline = environmentSource === "offline-baseline";
   const resolvedTemperatureC = usesOfflineBaseline ? 20 : temperatureC;
+  // R85：體感溫度（離線基準＝中性 20°C；未提供時以環境溫度代替）。
+  const resolvedApparentTemperatureC = usesOfflineBaseline
+    ? 20
+    : Number.isFinite(apparentTemperatureC)
+      ? (apparentTemperatureC as number)
+      : temperatureC;
   const resolvedHumidityPct = usesOfflineBaseline ? 60 : humidityPct;
   const resolvedWeatherCode = usesOfflineBaseline ? 3 : weatherCode;
   const resolvedDaylight = usesOfflineBaseline ? false : isDaylight;
@@ -218,6 +231,15 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
 
   // 各環境修正係數
   const tFactor = tempFactor(resolvedTemperatureC);
+  // R85：體感溫度修正——體感高於環境（悶熱）時汗率上調、低於環境（風寒）時下調；
+  // 每差 1°C 調整 1.2%，上調夾 +10%、下調夾 −6%（濕度與風的效應已由 Open-Meteo 體感模型反映）。
+  const apparentTempFactor =
+    1 +
+    clamp(
+      (resolvedApparentTemperatureC - resolvedTemperatureC) * 0.012,
+      -0.06,
+      0.1,
+    );
   const hFactor = humidityFactor(resolvedHumidityPct);
   const sFactor = solarFactor(resolvedWeatherCode, resolvedDaylight);
   const aBonusFactor = 1 + ascentBonus(ascentPerInterval, intervalSec);
@@ -235,7 +257,7 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
 
   // 最終汗液流失率 ml/h（移除 intFactor，使用 hrFactor 作為強度代理）
   let sweatRatePerHour = Math.round(
-    BASE_RATE_LPH * 1000 * bsaFactor * hrFactor * tFactor * hFactor * sFactor * aBonusFactor * gFactor * headwindWorkFactor * windCoolingFactor * rainCoolingFactor
+    BASE_RATE_LPH * 1000 * bsaFactor * hrFactor * tFactor * apparentTempFactor * hFactor * sFactor * aBonusFactor * gFactor * headwindWorkFactor * windCoolingFactor * rainCoolingFactor
   );
   sweatRatePerHour = Math.round(sweatRatePerHour * Math.max(0.75, Math.min(1.25, calibrationMultiplier)));
   
@@ -253,7 +275,13 @@ export function calculateSweatLoss(input: HydrationInput): HydrationResult {
   const recommendedRefillMl = Math.min(250, Math.max(150, Math.round(sweatRatePerHour * (12.5 / 60))));
   // 補水倒數的環境負荷應把「高濕、暖熱」視為疊加的體感壓力。
   // 26°C／88% 等暖熱高濕組合不一定需要晴天日照才增加出汗，因此濕度權重不可被夜間日照因子抵銷。
-  const temperatureLoad = clamp((resolvedTemperatureC - 20) / 12, 0, 1) * 0.45;
+  // R85：溫度負荷改用環境溫度與體感溫度的較高者——悶熱天（體感 > 環境）以體感為準，
+  // 風寒天（體感 < 環境）仍以環境溫度為準（輻射熱負荷不因風寒消失）。
+  const thermalStressTemperatureC = Math.max(
+    resolvedTemperatureC,
+    resolvedApparentTemperatureC,
+  );
+  const temperatureLoad = clamp((thermalStressTemperatureC - 20) / 12, 0, 1) * 0.45;
   const humidityLoad = clamp((resolvedHumidityPct - 60) / 30, 0, 1) * 0.45;
   const solarLoad = resolvedWeatherCode <= 2 && resolvedDaylight ? 0.1 : 0;
   const environmentLoad = clamp(temperatureLoad + humidityLoad + solarLoad, 0, 1);

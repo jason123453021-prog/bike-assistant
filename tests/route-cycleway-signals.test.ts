@@ -54,15 +54,20 @@ describe("自行車道優先與一般車道紅綠燈判斷", () => {
     expect(CYCLEWAY_EXTREME_DETOUR_RATIO).toBe(1.6);
   });
 
-  it("沒有號誌資料時維持原本的保守規則", () => {
+  it("沒有號誌資料時維持原本的保守規則（R87：繞路必須沒有換到更快才改走道路）", () => {
+    // 距離比 1.25 且時間比 1.125（沒有變快）→ R87 門檻 1.15 下屬無謂繞路，改走一般車道。
     const cycleway = route({ distanceM: 1250, durationSec: 360 });
     const road = route({ distanceM: 1000, durationSec: 320 });
 
-    expect(selectBikeRouteCandidate(cycleway, road, null)).toBe(cycleway);
-    expect(selectBikeRouteCandidate(cycleway, road)).toBe(cycleway);
+    expect(selectBikeRouteCandidate(cycleway, road, null)).toBe(road);
+    expect(selectBikeRouteCandidate(cycleway, road)).toBe(road);
 
     const longCycleway = route({ distanceM: 1400, durationSec: 420 });
     expect(selectBikeRouteCandidate(longCycleway, road, null)).toBe(road);
+
+    // 繞路 25% 但明顯更快（時間比 0.8）→ 有時間效益的繞路，維持自行車道。
+    const fasterCycleway = route({ distanceM: 1250, durationSec: 256 });
+    expect(selectBikeRouteCandidate(fasterCycleway, road, null)).toBe(fasterCycleway);
   });
 
   it("明顯更遠又更慢時改採一般車道", () => {
@@ -84,7 +89,7 @@ describe("自行車道優先與一般車道紅綠燈判斷", () => {
   it("號誌密度與低號誌判斷使用每公里門檻", () => {
     expect(trafficSignalDensityPerKm(6, 3000)).toBeCloseTo(2, 5);
     expect(LOW_TRAFFIC_SIGNAL_DENSITY_PER_KM).toBe(1.2);
-    expect(CYCLEWAY_MAX_DETOUR_RATIO).toBe(1.3);
+    expect(CYCLEWAY_MAX_DETOUR_RATIO).toBe(1.15);
 
     expect(isLowTrafficSignalRoute(route({ distanceM: 5000, trafficSignalCount: 5 }))).toBe(true);
     expect(isLowTrafficSignalRoute(route({ distanceM: 5000, trafficSignalCount: 12 }))).toBe(false);

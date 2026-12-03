@@ -12,6 +12,8 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +30,7 @@ import { useLanguage } from "@/lib/i18n/language-provider";
 import { useGpx } from "@/lib/gpx-context";
 import { reportRecoverableIssue } from "@/lib/release-safe-log";
 import { formatRouteDistance, formatRouteDuration, fetchBikeRouteViaWaypoints, type RouteResult } from "@/lib/route-service";
+import { ClimbProPreview } from "@/components/climb-pro-preview";
 import {
   appendRouteWaypoint,
   buildGpxRouteFromResult,
@@ -271,10 +274,17 @@ export default function RouteBuilderScreen() {
         <View style={styles.backBtn} />
       </View>
 
+      {/* R91：鍵盤避讓（與 navigate.tsx 同慣例）——地址／路線名稱輸入時
+          內容不被輸入法遮蓋；鍵盤開啟時按鈕第一下直接生效。 */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
           {t("routeBuilder.waypoints")}
@@ -492,6 +502,18 @@ export default function RouteBuilderScreen() {
                   {result.steps.length}
                 </Text>
               </View>
+{/* ClimbPro 爬坡預覽 */}
+              {result.elevations && result.elevations.length > 0 && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{t("insight.climbLabel")}</Text>
+                  <ClimbProPreview
+                    profilePoints={result.coordinates.map((coord, index) => ({
+                      distanceM: (index / Math.max(1, result.coordinates.length - 1)) * result.distanceM,
+                      elevationM: result.elevations![index] ?? null,
+                    }))}
+                  />
+                </View>
+              )}
               {/* R63：路線命名與本機儲存 */}
               <Text style={[styles.metricLabel, { color: colors.muted, marginTop: 12 }]}>
                 {t("routeBuilder.routeNameLabel")}
@@ -619,6 +641,7 @@ export default function RouteBuilderScreen() {
           </>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

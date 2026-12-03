@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0f172a; }
+  .head { height: 400px; background: linear-gradient(160deg, #7c3aed, #8b5cf6); display: flex; flex-direction: column; justify-content: center; padding: 0 72px; }
+  .head h1 { color: #fff; font-size: 88px; font-weight: 900; }
+  .head p { color: #ede9fe; font-size: 40px; margin-top: 20px; font-weight: 700; }
+  .body { height: 1520px; background: #f1f5f9; padding: 40px 48px; display: flex; flex-direction: column; gap: 36px; }
+  .card { background: #fff; border-radius: 24px; padding: 36px 40px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+  .card h3 { font-size: 36px; color: #0f172a; font-weight: 900; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+  .stat { background: #fff; border-radius: 24px; padding: 30px 24px; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+  .stat .v { font-size: 56px; font-weight: 900; color: #7c3aed; }
+  .stat .l { font-size: 28px; color: #64748b; font-weight: 700; margin-top: 8px; }
+  .legend { display: flex; gap: 36px; margin-top: 18px; font-size: 28px; font-weight: 700; color: #475569; }
+  .dot { display: inline-block; width: 22px; height: 22px; border-radius: 6px; margin-right: 8px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>專業訓練分析</h1>
+    <p>CTL · ATL · TSB · 功率曲線</p>
+  </div>
+  <div class="body">
+    <div class="stats">
+      <div class="stat"><div class="v">86</div><div class="l">TSS</div></div>
+      <div class="stat"><div class="v">58</div><div class="l">體能 CTL</div></div>
+      <div class="stat"><div class="v">42</div><div class="l">疲勞 ATL</div></div>
+      <div class="stat"><div class="v">+16</div><div class="l">狀態 TSB</div></div>
+    </div>
+    <div class="card">
+      <h3>訓練負荷趨勢（42 天）</h3>
+      <div class="legend"><span><span class="dot" style="background:#2563eb;"></span>體能 CTL</span><span><span class="dot" style="background:#f59e0b;"></span>疲勞 ATL</span><span><span class="dot" style="background:#16a34a;"></span>狀態 TSB</span></div>
+      <svg width="940" height="420" viewBox="0 0 940 420" style="margin-top: 14px;">
+        <line x1="0" y1="210" x2="940" y2="210" stroke="#cbd5e1" stroke-width="3" stroke-dasharray="10 10"/>
+        <path d="M0 320 C 120 310, 200 290, 300 270 C 400 250, 480 230, 580 210 C 680 190, 780 170, 940 140" stroke="#2563eb" stroke-width="10" fill="none"/>
+        <path d="M0 340 C 100 330, 160 280, 240 250 C 320 220, 380 280, 460 300 C 540 320, 600 260, 700 230 C 800 200, 870 190, 940 180" stroke="#f59e0b" stroke-width="10" fill="none"/>
+        <path d="M0 300 C 100 310, 160 340, 240 360 C 320 380, 380 320, 460 290 C 540 260, 600 300, 700 330 C 800 360, 870 340, 940 320" stroke="#16a34a" stroke-width="10" fill="none"/>
+      </svg>
+    </div>
+    <div class="card">
+      <h3>功率曲線（最佳平均功率）</h3>
+      <svg width="940" height="380" viewBox="0 0 940 380" style="margin-top: 14px;">
+        <g>
+          <rect x="40"  y="80"  width="90" height="260" rx="12" fill="#8b5cf6"/>
+          <rect x="180" y="110" width="90" height="230" rx="12" fill="#a78bfa"/>
+          <rect x="320" y="140" width="90" height="200" rx="12" fill="#a78bfa"/>
+          <rect x="460" y="170" width="90" height="170" rx="12" fill="#c4b5fd"/>
+          <rect x="600" y="200" width="90" height="140" rx="12" fill="#c4b5fd"/>
+          <rect x="740" y="230" width="90" height="110" rx="12" fill="#ddd6fe"/>
+          <rect x="840" y="60"  width="90" height="280" rx="12" fill="#f59e0b"/>
+        </g>
+        <g font-size="28" font-weight="700" fill="#475569" text-anchor="middle">
+          <text x="85" y="370">5s</text><text x="225" y="370">30s</text><text x="365" y="370">1m</text>
+          <text x="505" y="370">5m</text><text x="645" y="370">20m</text><text x="785" y="370">1h</text><text x="885" y="370">峰值</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

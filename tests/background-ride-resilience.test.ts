@@ -28,7 +28,11 @@ describe("背景騎乘提醒、峰值功率與亮度生命週期", () => {
 
     expect(brightnessSource).toContain("private rideSessionActive = false");
     expect(brightnessSource).toContain("if (!this.rideSessionActive) return;");
-    expect(backgroundSource).toContain('if (executionInfo?.appState === "active") return;');
+    // R74：前景提前 return 前必須先落盤軌跡快取（尾端不得遺失）。
+    expect(backgroundSource).toContain(
+      'if (executionInfo?.appState === "active") {',
+    );
+    expect(backgroundSource).toContain("await flushBackgroundTrackCache();");
     expect(backgroundSource).toContain("syncBackgroundRideCheckpoint");
   });
 });

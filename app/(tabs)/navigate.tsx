@@ -10,6 +10,7 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Platform,
+  TextInput,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
@@ -21,8 +22,9 @@ import Svg, {
   Text as SvgText,
 } from "react-native-svg";
 import { ScreenContainer } from "@/components/screen-container";
-import { IconSymbol } from "@/components/ui/icon-symbol";
+import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import type { ThemeColorPalette } from "@/constants/theme";
 import { useSettings } from "@/lib/settings-context";
 import { useRide } from "@/lib/ride-context";
 import { deriveAutoPersonalMetrics } from "@/lib/auto-personal-metrics";
@@ -37,13 +39,31 @@ import {
   formatDistance,
   calcAirDensity,
 } from "@/lib/power-calc";
+import { maxOf, minOf } from "@/lib/numeric-aggregate";
 import {
   fetchWeather,
-  getCompassLabel,
+  getRelativeWindInfo,
+  isRainyWeatherCode,
   type WeatherData,
 } from "@/lib/weather-service";
+import {
+  clothingAdviceKey,
+  clothingLevelLabelKey,
+  resolveClothingLevel,
+} from "@/lib/clothing-advisor";
+import { routeLookaheadHeading } from "@/lib/cog-navigation";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
+import { parseGpx } from "@/lib/gpx-parser";
+import {
+  searchPopularRoutesAllSources,
+  popularRouteToGpxXml,
+} from "@/lib/popular-route-sources";
+import {
+  filterPopularRoutesByName,
+  type PopularRoute,
+  type PopularRouteSource,
+} from "@/lib/popular-routes";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CHART_WIDTH = SCREEN_WIDTH - 48;
@@ -75,11 +95,22 @@ export default function NavigateScreen() {
   const [route, setRoute] = useState<GpxRoute | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // R127：熱門路線搜尋（單車／登山；名稱搜尋後載入為導航路線）
+  const [popularSport, setPopularSport] = useState<"cycling" | "hiking">("cycling");
+  const [popularQueryDraft, setPopularQueryDraft] = useState("");
+  const [popularResults, setPopularResults] = useState<PopularRoute[]>([]);
+  const [popularLoading, setPopularLoading] = useState(false);
+  const [popularError, setPopularError] = useState<string | null>(null);
   // 即時天氣（進入頁面即自動取得）
   const [routeWeather, setRouteWeather] = useState<WeatherData | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
   // 是否已將天氣連結到路線起點（GPX 匯入後更新）
   const [weatherLinkedToRoute, setWeatherLinkedToRoute] = useState(false);
+  // R114：依體感溫度的穿搭建議等級（四季／寒流；無天氣資料時為 null 不顯示）。
+  const clothingLevel = useMemo(
+    () => resolveClothingLevel(routeWeather?.apparentTemperature),
+    [routeWeather],
+  );
 
   // 使用設定頁的體重與自行車重量，以及 App 本機推定的訓練數據。
   const riderKg = settings.weight || 70;
@@ -114,6 +145,7 @@ export default function NavigateScreen() {
     if (!hours.length)
       return {
         temperature: 25,
+        apparentTemperature: 25,
         humidity: 60,
         windSpeed: 0,
         windDirection: 0,
@@ -121,7 +153,12 @@ export default function NavigateScreen() {
         precipitationProb: 0,
       };
     const average = (
-      key: "temperature" | "humidity" | "windSpeed" | "precipitationProb",
+      key:
+        | "temperature"
+        | "apparentTemperature"
+        | "humidity"
+        | "windSpeed"
+        | "precipitationProb",
     ) => hours.reduce((sum, hour) => sum + hour[key], 0) / hours.length;
     const directionX = hours.reduce(
       (sum, hour) => sum + Math.cos((hour.windDirection * Math.PI) / 180),
@@ -133,6 +170,7 @@ export default function NavigateScreen() {
     );
     return {
       temperature: average("temperature"),
+      apparentTemperature: average("apparentTemperature"),
       humidity: average("humidity"),
       windSpeed: average("windSpeed"),
       windDirection:
@@ -149,7 +187,21 @@ export default function NavigateScreen() {
   const routeAirDensity = calcAirDensity(
     routeWeather?.temperature ?? routeTempC,
     routeWeather?.humidity ?? forecastEnvironment.humidity,
+    routeWeather?.pressurePa ?? 101_325,
   );
+  // 導航路線起點的行進方向；有路線時風向以順風／逆風呈現。
+  const routeHeadingDeg = useMemo(
+    () => (route ? routeLookaheadHeading(route.points, 0) : null),
+    [route],
+  );
+  const routeRelativeWind = useMemo(() => {
+    if (!routeWeather || routeHeadingDeg == null) return null;
+    return getRelativeWindInfo(
+      routeHeadingDeg,
+      routeWeather.windDirection,
+      routeWeather.windSpeed,
+    );
+  }, [routeWeather, routeHeadingDeg]);
   const routeEstimate = useMemo(() => {
     if (!route) return null;
     return buildRouteEstimateSnapshot({
@@ -160,6 +212,7 @@ export default function NavigateScreen() {
       heightCm: settings.height,
       ageYears: calculateAgeFromBirthday(settings.birthday) ?? settings.age,
       temperatureC: routeTempC,
+      apparentTemperatureC: forecastEnvironment.apparentTemperature,
       humidityPct: forecastEnvironment.humidity,
       windSpeedKmh: forecastEnvironment.windSpeed,
       windDirection: forecastEnvironment.windDirection,
@@ -283,15 +336,78 @@ export default function NavigateScreen() {
     if (firstPoint) void fetchRouteWeather(firstPoint.lat, firstPoint.lon);
   }, [sharedRoute]);
 
+  // R127：搜尋熱門路線（Overpass／TDX／自訂 URL 併行；單一來源失敗不影響其他）。
+  const handleSearchPopularRoutes = async () => {
+    if (popularLoading) return;
+    setPopularLoading(true);
+    setPopularError(null);
+    try {
+      const results = await searchPopularRoutesAllSources({
+        query: popularQueryDraft,
+        sport: popularSport,
+        tdxClientId: settings.tdxClientId,
+        tdxClientSecret: settings.tdxClientSecret,
+        customUrl: settings.popularRouteCustomUrl,
+      });
+      const merged = results.flatMap((sourceResult) =>
+        filterPopularRoutesByName(sourceResult.routes, popularQueryDraft),
+      );
+      setPopularResults(merged);
+      if (!merged.length) {
+        const failedSources = results.filter((r) => r.error).length;
+        setPopularError(
+          failedSources >= 2 ? t("routes.popularFailed") : null,
+        );
+      }
+    } catch {
+      setPopularError(t("routes.popularFailed"));
+    } finally {
+      setPopularLoading(false);
+    }
+  };
+
+  // R127：把熱門路線轉成 GPX 字串後走既有 parseGpx 匯入路徑（預覽＋導航）。
+  const handleUsePopularRoute = async (popular: PopularRoute) => {
+    const xml = popularRouteToGpxXml(popular);
+    if (!xml) {
+      setPopularError(t("routes.popularFailed"));
+      return;
+    }
+    try {
+      const parsed = parseGpx(xml);
+      if (!parsed) {
+        setPopularError(t("routes.popularFailed"));
+        return;
+      }
+      setRoute(parsed);
+      setSharedRoute(parsed);
+      setError(null);
+      const firstPoint = parsed.points[0];
+      if (firstPoint) fetchRouteWeather(firstPoint.lat, firstPoint.lon);
+    } catch (importError) {
+      setError(
+        importError instanceof Error ? importError.message : t("routes.popularFailed"),
+      );
+    }
+  };
+
+  const popularSourceLabel = (source: PopularRouteSource) =>
+    source === "tdx"
+      ? t("routes.popularSourceTdx")
+      : source === "custom"
+        ? t("routes.popularSourceCustom")
+        : t("routes.popularSourceOverpass");
+
   // ─── 高度剖面圖 ──────────────────────────────────────────────────────────────
   const renderElevationChart = () => {
     if (!route || route.elevationProfile.length < 2) return null;
 
     const elevations = route.elevationProfile.map((p) => p.elevation);
     const distances = route.elevationProfile.map((p) => p.distance);
-    const minEle = Math.min(...elevations);
-    const maxEle = Math.max(...elevations);
-    const maxDist = Math.max(...distances);
+    // R124：剖面點數隨路線長度成長，不得用展開運算子聚合（RangeError 風險＋N 份複製）。
+    const minEle = minOf(elevations) ?? 0;
+    const maxEle = maxOf(elevations) ?? 0;
+    const maxDist = maxOf(distances) ?? 0;
     const eleRange = maxEle - minEle || 1;
 
     const PAD = { top: 10, bottom: 24, left: 36, right: 8 };
@@ -400,7 +516,8 @@ export default function NavigateScreen() {
             </Text>
           </View>
 
-          {/* 快速動作（R59：路線建立與匯入 GPX 並排，減少首屏佔用） */}
+          {/* 快速動作（R91：路線建立主要功能在 /route-builder 頁，與匯入 GPX 並排；
+              釘選的「路線建立」按鈕只負責跳轉到本頁） */}
           <View style={styles.quickActions}>
             <Pressable
               style={({ pressed }) => [
@@ -412,8 +529,10 @@ export default function NavigateScreen() {
                 },
               ]}
               onPress={() => router.push("/route-builder")}
+              accessibilityRole="button"
+              accessibilityLabel={t("routeBuilder.entry")}
             >
-              <IconSymbol name="mappin.circle.fill" size={26} color={colors.accent} />
+              <IconSymbol name="map.fill" size={26} color={colors.accent} />
               <Text style={[styles.quickActionTitle, { color: colors.foreground }]}>
                 {t("routeBuilder.entry")}
               </Text>
@@ -424,7 +543,6 @@ export default function NavigateScreen() {
                 {t("routeBuilder.entryHint")}
               </Text>
             </Pressable>
-
             <Pressable
               style={({ pressed }) => [
                 styles.quickAction,
@@ -454,6 +572,199 @@ export default function NavigateScreen() {
                 </>
               )}
             </Pressable>
+            <Pressable
+              style={({ pressed }) => [
+                styles.quickAction,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+              onPress={() => router.push("/eta-plan")}
+              accessibilityRole="button"
+              accessibilityLabel={t("eta.entry")}
+            >
+              <IconSymbol name="timer" size={26} color={colors.accent} />
+              <Text style={[styles.quickActionTitle, { color: colors.foreground }]}>
+                {t("eta.entry")}
+              </Text>
+              <Text
+                style={[styles.quickActionHint, { color: colors.muted }]}
+                numberOfLines={2}
+              >
+                {t("eta.entryHint")}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [
+                styles.quickAction,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+              onPress={() => router.push("/group-ride")}
+              accessibilityRole="button"
+              accessibilityLabel={t("groupRide.entry")}
+            >
+              <IconSymbol name="person.2.fill" size={26} color={colors.accent} />
+              <Text style={[styles.quickActionTitle, { color: colors.foreground }]}>
+                {t("groupRide.entry")}
+              </Text>
+              <Text
+                style={[styles.quickActionHint, { color: colors.muted }]}
+                numberOfLines={2}
+              >
+                {t("groupRide.entryHint")}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* ── 熱門路線搜尋（R127：單車／登山熱門路線名稱搜尋 → 載入導航） ── */}
+          <View
+            style={[
+              styles.weightCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text
+              style={[styles.weightCardTitle, { color: colors.foreground }]}
+            >
+              {t("routes.popularTitle")}
+            </Text>
+            <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+              {(["cycling", "hiking"] as const).map((sport) => {
+                const active = popularSport === sport;
+                return (
+                  <Pressable
+                    key={sport}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      backgroundColor: active ? colors.primary : colors.background,
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      opacity: pressed ? 0.8 : 1,
+                    })}
+                    onPress={() => setPopularSport(sport)}
+                  >
+                    <Text
+                      style={{
+                        textAlign: "center",
+                        fontSize: 13,
+                        fontWeight: "700",
+                        color: active ? colors.onAccent : colors.foreground,
+                      }}
+                    >
+                      {sport === "cycling"
+                        ? t("routes.popularCycling")
+                        : t("routes.popularHiking")}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <TextInput
+                value={popularQueryDraft}
+                onChangeText={setPopularQueryDraft}
+                placeholder={t("routes.popularSearchPlaceholder")}
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                onSubmitEditing={() => void handleSearchPopularRoutes()}
+                style={{
+                  flex: 1,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  color: colors.foreground,
+                  fontSize: 14,
+                  backgroundColor: colors.background,
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("routes.popularSearch")}
+                disabled={popularLoading}
+                style={({ pressed }) => ({
+                  paddingHorizontal: 14,
+                  borderRadius: 8,
+                  backgroundColor: colors.accent,
+                  justifyContent: "center",
+                  opacity: pressed || popularLoading ? 0.7 : 1,
+                })}
+                onPress={() => void handleSearchPopularRoutes()}
+              >
+                {popularLoading ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 14 }}>
+                    {t("routes.popularSearch")}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+            {popularError ? (
+              <Text style={{ color: colors.error, fontSize: 12, marginTop: 8 }}>
+                {popularError}
+              </Text>
+            ) : null}
+            {popularResults.length > 0 && (
+              <View style={{ marginTop: 10, gap: 8 }}>
+                {popularResults.map((popular) => (
+                  <Pressable
+                    key={popular.id}
+                    accessibilityRole="button"
+                    style={({ pressed }) => ({
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      backgroundColor: colors.background,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                    onPress={() => void handleUsePopularRoute(popular)}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          flex: 1,
+                          flexShrink: 1,
+                          color: colors.foreground,
+                          fontSize: 14,
+                          fontWeight: "700",
+                        }}
+                        numberOfLines={2}
+                      >
+                        {popular.name}
+                      </Text>
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>
+                        {(popular.distanceM / 1000).toFixed(1)} km
+                      </Text>
+                    </View>
+                    <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>
+                      {popularSourceLabel(popular.source)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
 
           {/* ── 自動騎乘條件 ─────────────────────────────────────────────────── */}
@@ -556,7 +867,10 @@ export default function NavigateScreen() {
                   <WeatherCell
                     icon="thermometer"
                     label={t("routes.temperature")}
-                    value={`${routeWeather.temperature}°C`}
+                    // R114：體感溫度恆顯示（原本「與氣溫相同則隱藏」會讓使用者以為功能不存在）。
+                    value={`${routeWeather.temperature}°C · ${t("dashboard.feelsLike", {
+                      temp: Math.round(routeWeather.apparentTemperature),
+                    })}`}
                     colors={colors}
                   />
                   <WeatherCell
@@ -572,11 +886,13 @@ export default function NavigateScreen() {
                     colors={colors}
                   />
                   <WeatherCell
-                    icon="arrow.up"
+                    icon={routeRelativeWind?.icon ?? "arrow.up"}
                     label={t("routes.windDirection")}
-                    value={`${routeWeather.windDirection}° ${getCompassLabel(
-                      routeWeather.windDirection,
-                    )}`}
+                    value={
+                      routeRelativeWind
+                        ? routeRelativeWind.label
+                        : `${routeWeather.windSpeed} km/h`
+                    }
                     colors={colors}
                   />
                 </View>
@@ -605,6 +921,35 @@ export default function NavigateScreen() {
                     precipitation: routeWeather.precipitationProb,
                   })}
                 </Text>
+                {clothingLevel && (
+                  <View
+                    style={[
+                      styles.clothingCard,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <IconSymbol name="tshirt" size={18} color={colors.accent} />
+                    <View style={styles.clothingBody}>
+                      <Text
+                        style={[styles.clothingTitle, { color: colors.foreground }]}
+                      >
+                        {t("clothing.title")} ·{" "}
+                        {t(clothingLevelLabelKey(clothingLevel))}
+                      </Text>
+                      <Text style={[styles.clothingAdvice, { color: colors.muted }]}>
+                        {t(clothingAdviceKey(clothingLevel))}
+                      </Text>
+                      {isRainyWeatherCode(routeWeather.weatherCode) && (
+                        <Text style={[styles.clothingRain, { color: colors.warning }]}>
+                          {t("clothing.rainGear")}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                )}
               </>
             ) : (
               !weatherLoading && (
@@ -1177,14 +1522,17 @@ export default function NavigateScreen() {
 
 // ─── 子元件 ───────────────────────────────────────────────────────────────────
 
-function RoutePreview({ route, colors }: { route: GpxRoute; colors: any }) {
+function RoutePreview({ route, colors }: { route: GpxRoute; colors: ThemeColorPalette }) {
   const { t } = useTranslation();
   const lats = route.points.map((point) => point.lat);
   const lons = route.points.map((point) => point.lon);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLon = Math.min(...lons);
-  const maxLon = Math.max(...lons);
+  // R124：GPX 匯入路線點數無上限（環島／長途路線可達數萬點），
+  // `Math.min(...lats)` 超出引擎參數上限會直接拋 RangeError 讓導航頁崩潰。
+  // 改用 lib/numeric-aggregate 的單次迴圈聚合（零額外配置、無參數上限）。
+  const minLat = minOf(lats) ?? 0;
+  const maxLat = maxOf(lats) ?? 0;
+  const minLon = minOf(lons) ?? 0;
+  const maxLon = maxOf(lons) ?? 0;
   const width = CHART_WIDTH;
   const height = 170;
   const pad = 18;
@@ -1272,7 +1620,7 @@ function RouteStatCell({
 }: {
   label: string;
   value: string;
-  colors: any;
+  colors: ThemeColorPalette;
   accent?: boolean;
 }) {
   return (
@@ -1304,7 +1652,7 @@ function BreakdownItem({
   value: number;
   pct: number;
   color: string;
-  colors: any;
+  colors: ThemeColorPalette;
   unit?: string;
 }) {
   return (
@@ -1340,14 +1688,14 @@ function WeatherCell({
   value,
   colors,
 }: {
-  icon: string;
+  icon: IconSymbolName;
   label: string;
   value: string;
-  colors: any;
+  colors: ThemeColorPalette;
 }) {
   return (
     <View style={styles.weatherCellWrap}>
-      <IconSymbol name={icon as any} size={14} color={colors.accent} />
+      <IconSymbol name={icon} size={14} color={colors.accent} />
       <View>
         <Text style={[styles.weatherCellLabel, { color: colors.muted }]}>
           {label}
@@ -1730,6 +2078,20 @@ const styles = StyleSheet.create({
   airDensityValue: { fontSize: 13, fontWeight: "700" },
   weatherDesc: { fontSize: 12, marginTop: 4 },
   weatherNoData: { fontSize: 12, marginTop: 4 },
+  // ── 穿搭建議卡（R114：依體感溫度的四季／寒流建議） ─────────────────────────────
+  clothingCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  clothingBody: { flex: 1, flexShrink: 1, gap: 3 },
+  clothingTitle: { fontSize: 13, fontWeight: "700" },
+  clothingAdvice: { fontSize: 12, lineHeight: 17 },
+  clothingRain: { fontSize: 12, fontWeight: "600", lineHeight: 17 },
   // ── 坡度分析卡片 ──────────────────────────────────────────────────────────────
   gradientCard: {
     borderWidth: StyleSheet.hairlineWidth,

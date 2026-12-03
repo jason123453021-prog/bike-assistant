@@ -1,0 +1,17 @@
+{
+  "name": "bike-assistant-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "單車助手團騎 WebSocket relay 伺服器（房間制位置共享＋文字聊天＋SOS 轉發＋唯讀追蹤頁）",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

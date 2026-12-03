@@ -4,6 +4,7 @@ export type NavigationDashboardFieldKey =
   | "showDistance"
   | "showGrade"
   | "showPower"
+  | "showPowerToWeight"
   | "showAvgSpeed"
   | "showCalories"
   | "showPausedTime"
@@ -22,6 +23,7 @@ export const DEFAULT_NAVIGATION_PRIMARY_FIELDS: NavigationDashboardFieldKey[] = 
 
 export const DEFAULT_NAVIGATION_FIELD_ORDER: NavigationDashboardFieldKey[] = [
   ...DEFAULT_NAVIGATION_PRIMARY_FIELDS,
+  "showPowerToWeight",
   "showAvgSpeed",
   "showCalories",
   "showPausedTime",

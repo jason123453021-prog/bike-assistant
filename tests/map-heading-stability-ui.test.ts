@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const gpsHandlerSource = readFileSync(resolve(process.cwd(), "lib/use-gps-handler.ts"), "utf8");
+
 const mapScreenSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
@@ -22,17 +24,18 @@ const simplifiedNavigationSource = readFileSync(
 
 describe("導航頁使用者地圖方向守門", () => {
   it("僅以最近 GPS COG 與 GPX 前視航向平滑地圖朝前，不使用硬體羅盤", () => {
-    expect(mapScreenSource).toContain("calculateCourseOverGround");
-    expect(mapScreenSource).toContain("resolveNavigationCog");
-    expect(mapScreenSource).toContain("stabilizeCogHeading");
-    expect(mapScreenSource).toContain(
-      "shouldApplyCogRotation(locationCameraModeRef.current)",
+    expect(gpsHandlerSource).toContain("calculateCourseOverGround");
+    expect(gpsHandlerSource).toContain("resolveNavigationCog");
+    expect(gpsHandlerSource).toContain("stabilizeCogHeading");
+    expect(gpsHandlerSource).toContain(
+      "shouldApplyCogRotation(refs.locationCameraModeRef.current)",
     );
-    expect(mapScreenSource).toContain(
+    expect(gpsHandlerSource).toContain(
       'applyBearingForLocationMode("heading-up", hdg)',
     );
     expect(mapScreenSource).not.toContain("coords.heading");
     expect(mapScreenSource).not.toContain("stabilizeMapHeading(");
+    expect(gpsHandlerSource).not.toContain("stabilizeMapHeading(");
   });
 
   it("目前位置以高可見度圓形標記呈現，航向不再改變定位圖示形狀", () => {
@@ -42,6 +45,7 @@ describe("導航頁使用者地圖方向守門", () => {
     );
     expect(leafletSource).not.toContain('d="M16 2 L28 28 L16 22 L4 28 Z"');
   });
+
 
   it("提供 COG 朝前、自由角度與正北置中三種定位模式，手動操作後依現行模式歸位", () => {
     // 旋轉結束的處理必須是穩定身分的 callback（地圖 props 需維持穩定，React.memo 才有效）。
@@ -60,8 +64,13 @@ describe("導航頁使用者地圖方向守門", () => {
     expect(mapScreenSource).toContain(
       'selectLocationCameraMode("heading-up", { deferRecenter: true });',
     );
+    // R81：deferRecenter 以外的呼叫會把 resetZoom 傳遞給 recenterForLocationMode
+    // （只有指北／車頭朝前按鈕帶 resetZoom: true）。
     expect(mapScreenSource).toContain(
-      "if (!options?.deferRecenter) recenterForLocationMode(nextMode);",
+      "recenterForLocationMode(nextMode, {",
+    );
+    expect(mapScreenSource).toContain(
+      "resetZoom: options?.resetZoom }",
     );
     expect(mapScreenSource).toContain(
       "locationCameraModeRef.current = nextMode;",
@@ -89,15 +98,23 @@ describe("導航頁使用者地圖方向守門", () => {
     expect(leafletSource).toContain("map.setBearing(currentBearing)");
   });
 
-  it("完全移除預測轉彎橫幅與轉向語音，只保留路線進度與 COG 旋轉", () => {
+
+  it("R87 恢復岔路語音與轉彎偵醒，但仍不得使用舊的導航轉向語音與轉彎橫幅", () => {
+    // R45 契約：舊的導航轉向語音與預測轉彎橫幅不得回歸。
     expect(mapScreenSource).not.toContain("speakNavigationGuidance");
-    expect(mapScreenSource).not.toContain("findNextRouteTurn");
     expect(mapScreenSource).not.toContain("{isNavigating && turnDirection");
     expect(mapScreenSource).not.toContain("{isNavigating && !turnDirection");
-    expect(mapScreenSource).toContain("updateRouteProgress");
     expect(simplifiedNavigationSource).not.toContain("directionPlaceholder");
     expect(simplifiedNavigationSource).not.toContain("directionIcon");
     expect(simplifiedNavigationSource).toContain("showDirection: false");
+    // R87：岔路語音走獨立函式（speakTurnAlert／speakOffRouteAlert），
+    // 轉彎偵測重用 cog-navigation 的 findNextRouteTurn／shouldWakeForUpcomingTurn。
+    expect(gpsHandlerSource).toContain("findNextRouteTurn");
+    expect(gpsHandlerSource).toContain("shouldWakeForUpcomingTurn");
+    expect(gpsHandlerSource).toContain("speakTurnAlert");
+    expect(gpsHandlerSource).toContain("speakOffRouteAlert");
+    expect(gpsHandlerSource).toContain("refs.offRouteAlertSuppressedRef");
+    expect(gpsHandlerSource).toContain("updateRouteProgress");
   });
 
   it("本機儲存成功後清除當次路線、標記與即時軌跡圖層", () => {

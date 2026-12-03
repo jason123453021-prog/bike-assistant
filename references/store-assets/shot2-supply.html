@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0f172a; }
+  .head { height: 400px; background: linear-gradient(160deg, #047857, #059669); display: flex; flex-direction: column; justify-content: center; padding: 0 72px; }
+  .head h1 { color: #fff; font-size: 88px; font-weight: 900; }
+  .head p { color: #d1fae5; font-size: 40px; margin-top: 20px; font-weight: 700; }
+  .body { height: 1520px; background: #f1f5f9; padding: 40px 48px; display: flex; flex-direction: column; gap: 36px; }
+  .card { background: #fff; border-radius: 24px; padding: 36px 40px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+  .card h3 { font-size: 36px; color: #0f172a; font-weight: 900; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px; }
+  .big { font-size: 72px; font-weight: 900; color: #059669; }
+  .sub { font-size: 30px; color: #64748b; font-weight: 700; }
+  .bar { height: 26px; background: #e2e8f0; border-radius: 999px; margin-top: 22px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 999px; }
+  .chart { margin-top: 10px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>智慧補給提醒</h1>
+    <p>依流汗率 · 天氣 · 坡度個人化計算</p>
+  </div>
+  <div class="body">
+    <div class="card">
+      <h3>⚡ 能量補給</h3>
+      <div class="row"><span class="big">08:32</span><span class="sub">建議 45 g 醣類</span></div>
+      <div class="bar"><div class="fill" style="width: 72%; background: linear-gradient(90deg, #f59e0b, #fbbf24);"></div></div>
+      <div class="row" style="margin-top: 16px;"><span class="sub">已流失 218 kcal</span><span class="sub">間隔 30 分鐘</span></div>
+    </div>
+    <div class="card">
+      <h3>💧 水分補給</h3>
+      <div class="row"><span class="big">05:14</span><span class="sub">建議 180 ml</span></div>
+      <div class="bar"><div class="fill" style="width: 55%; background: linear-gradient(90deg, #0284c7, #38bdf8);"></div></div>
+      <div class="row" style="margin-top: 16px;"><span class="sub">已流失 420 ml</span><span class="sub">汗率 0.92 L/h</span></div>
+    </div>
+    <div class="card">
+      <h3>⛰️ 爬坡剖面 · ClimbPro</h3>
+      <svg class="chart" width="940" height="330" viewBox="0 0 940 330">
+        <path d="M0 300 L120 296 L200 280 L300 240 L380 190 L460 150 L560 130 L660 100 L760 120 L860 160 L940 180 L940 330 L0 330 Z" fill="#bbf7d0"/>
+        <path d="M0 300 L120 296 L200 280 L300 240 L380 190 L460 150 L560 130 L660 100 L760 120 L860 160 L940 180" stroke="#059669" stroke-width="8" fill="none"/>
+        <circle cx="660" cy="100" r="14" fill="#dc2626"/>
+        <text x="700" y="80" font-size="30" font-weight="900" fill="#dc2626">5.2%</text>
+      </svg>
+    </div>
+    <div class="card">
+      <h3>🎯 訓練即時資訊</h3>
+      <div class="row" style="margin-top: 20px;">
+        <span class="sub">TSS 86</span><span class="sub">NP 168 W</span><span class="sub">IF 0.88</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

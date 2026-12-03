@@ -11,10 +11,7 @@ const settingsScreenSource = readFileSync(
   resolve(root, "app/(tabs)/settings.tsx"),
   "utf8",
 );
-const backgroundSource = readFileSync(
-  resolve(root, "lib/background-location.ts"),
-  "utf8",
-);
+const backgroundStateSource = readFileSync(resolve(process.cwd(), "lib/background-state.ts"), "utf8");
 
 describe("hourly carbohydrate limit setting integration", () => {
   it("persists scientific/manual mode and a bounded manual backup value", () => {
@@ -62,12 +59,12 @@ describe("hourly carbohydrate limit setting integration", () => {
   });
 
   it("sends the limit through the background rider profile for lock-screen continuity", () => {
-    expect(backgroundSource).toContain(
+    expect(backgroundStateSource).toContain(
       'energyCarbohydrateHourlyLimitMode?: "science" | "manual"',
     );
-    expect(backgroundSource).toContain(
+    expect(backgroundStateSource).toContain(
       "energyCarbohydrateHourlyLimitG?: number",
     );
-    expect(backgroundSource).toContain("updateBackgroundRiderProfile");
+    expect(backgroundStateSource).toContain("updateBackgroundRiderProfile");
   });
 });

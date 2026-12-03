@@ -89,9 +89,11 @@ describe("背景自動暫停與前景一致性", () => {
     expect(result).toEqual({ paused: false, accumulatedLowSpeedSec: 0, movingTimeIncrementSec: 10 });
   });
 
-  it("背景任務以同一狀態機凍結距離與功率，且只在可信樣本累加流失量", () => {
+  it("R92：背景任務不再自動暫停——時間永遠累積，漂移閘門保留", () => {
     const source = readFileSync(resolve(__dirname, "../lib/background-location.ts"), "utf8");
-    expect(source).toContain("advanceBackgroundAutoPause");
+    // 自動暫停狀態機已從背景任務移除（修正「背景執行時中斷紀錄與軌跡」）。
+    expect(source).not.toContain("advanceBackgroundAutoPause");
+    // hasReliableMovement 仍作為 GPS 漂移閘門：不可信樣本不寫入距離與軌跡。
     expect(source).toContain("if (!isReliablyMoving)");
     expect(source).toMatch(
       /state\.movingTimeSec\s*=\s*\(state\.movingTimeSec\s*\?\?\s*0\)\s*\+\s*statisticsIntervalSec/,

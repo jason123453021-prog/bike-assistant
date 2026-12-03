@@ -1,6 +1,10 @@
 /**
  * 團騎（GroupRide）資料層 — R45
  *
+ * @internal 目前**無 UI 消費者**（後端 relay 未導入，使用者 2026-10-07 決定維持本機版）。
+ * 依「門面移除、底層保留」慣例保留純邏輯與型別，僅供 `tests/group-ride.test.ts` 驗證；
+ * 未來接上後端時再實作 `GroupRideTransport` 並接線 UI。
+ *
  * ⚠️ **重要範圍說明（請務必先讀）**
  *
  * 「即時看到隊友位置」與「車對車訊息發送」**需要後端 relay 服務**（帳號、房間、
@@ -23,9 +27,28 @@ export const GROUP_RIDE_MESSAGE_MAX_LENGTH = 200;
 /** 房間代碼長度。 */
 export const GROUP_RIDE_ROOM_CODE_LENGTH = 6;
 
+export type GroupRideRole = "leader" | "mid" | "sweep" | "support";
+
+/** 合法角色清單（領騎／中間／壓隊／保障車）。 */
+export const GROUP_RIDE_ROLES: readonly GroupRideRole[] = [
+  "leader",
+  "mid",
+  "sweep",
+  "support",
+];
+
+/** 正規化角色；未知值回 "mid"。 */
+export function normalizeGroupRideRole(value: unknown): GroupRideRole {
+  return typeof value === "string" && (GROUP_RIDE_ROLES as readonly string[]).includes(value)
+    ? (value as GroupRideRole)
+    : "mid";
+}
+
 export interface GroupRideMember {
   id: string;
   name: string;
+  /** 隊伍角色（本輪新增；舊資料缺此欄位視為 "mid"）。 */
+  role: GroupRideRole;
   latitude: number;
   longitude: number;
   /** 目前速度（km/h）。 */
@@ -36,18 +59,23 @@ export interface GroupRideMember {
   updatedAtMs: number;
 }
 
+export type GroupRideMessageKind = "text" | "sos";
+
 export interface GroupRideMessage {
   id: string;
   senderId: string;
   senderName: string;
   text: string;
   sentAtMs: number;
+  /** 訊息類型（本輪新增）；"sos" 為緊急求助，接收端需彈窗警示。 */
+  kind: GroupRideMessageKind;
 }
+
 
 /** 傳輸層介面；實作需接上後端 relay（WebSocket／HTTP 輪詢皆可）。 */
 export interface GroupRideTransport {
-  /** 連線到指定房間。 */
-  connect(roomCode: string, selfId: string): Promise<void>;
+  /** 連線到指定房間（self 為自己的狀態）。 */
+  connect(roomCode: string, self: GroupRideSelfState): Promise<void>;
   /** 斷線並釋放資源。 */
   disconnect(): Promise<void>;
   /** 廣播自己的狀態。 */
@@ -60,6 +88,17 @@ export interface GroupRideTransport {
     onMessage: (message: GroupRideMessage) => void;
     onError: (error: unknown) => void;
   }): () => void;
+}
+
+/** 加入房間時的自我狀態（transport 與伺服器協定共用）。 */
+export interface GroupRideSelfState {
+  id: string;
+  name?: string;
+  role?: string;
+  latitude?: number;
+  longitude?: number;
+  speedKmh?: number;
+  distanceM?: number;
 }
 
 function finiteOr(value: unknown, fallback: number): number {
@@ -96,6 +135,7 @@ export function normalizeGroupRideMembers(value: unknown): GroupRideMember[] {
     result.push({
       id,
       name: typeof record.name === "string" ? record.name : id,
+      role: normalizeGroupRideRole(record.role),
       latitude,
       longitude,
       speedKmh: finiteOr(record.speedKmh, 0),
@@ -146,6 +186,7 @@ export function createGroupRideMessage(input: {
   senderName: string;
   text: string;
   sentAtMs: number;
+  kind?: unknown;
 }): GroupRideMessage | null {
   const text = input.text.trim().slice(0, GROUP_RIDE_MESSAGE_MAX_LENGTH);
   if (!text) return null;
@@ -155,6 +196,7 @@ export function createGroupRideMessage(input: {
     senderName: input.senderName,
     text,
     sentAtMs: finiteOr(input.sentAtMs, 0),
+    kind: input.kind === "sos" ? "sos" : "text",
   };
 }
 
@@ -171,6 +213,7 @@ export function normalizeGroupRideMessages(value: unknown): GroupRideMessage[] {
       senderName: typeof record.senderName === "string" ? record.senderName : "",
       text: typeof record.text === "string" ? record.text : "",
       sentAtMs: Number(record.sentAtMs),
+      kind: record.kind,
     });
     if (message && message.id) result.push(message);
   }

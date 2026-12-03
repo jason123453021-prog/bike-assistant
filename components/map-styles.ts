@@ -84,6 +84,21 @@ export const styles = StyleSheet.create({
   },
   pinAddressSearchButtonDisabled: { opacity: 0.58 },
   pinAddressSearchText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  pinAddressRouteBuilderButton: {
+    marginTop: 8,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: "rgba(7,18,11,0.98)",
+    borderWidth: 1,
+    borderColor: "rgba(255,214,10,0.62)",
+  },
+  pinAddressRouteBuilderText: {
+    color: "#FFD60A",
+    fontSize: 14,
+    fontWeight: "800",
+  },
   pinAddressNotice: {
     marginTop: 8,
     borderRadius: 12,
@@ -355,11 +370,6 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
   },
   weatherSep: { color: "rgba(255,255,255,0.78)", fontSize: 13 },
-  weatherIntensity: {
-    color: "rgba(255,255,255,0.62)",
-    fontSize: 12,
-    fontWeight: "700",
-  },
   pausedBadge: {
     backgroundColor: "rgba(245,158,11,0.2)",
     borderRadius: 6,

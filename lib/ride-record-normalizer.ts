@@ -20,7 +20,10 @@ import {
   createLiveElevationFilterState,
 } from "./live-elevation-filter";
 import { hasReliableRideMovement } from "./live-ride-readings";
-import { MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC } from "./activity-statistics";
+import {
+  MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC,
+  resolveMovingGapIntervalSec,
+} from "./activity-statistics";
 
 import { clampHaversineTerm } from "./geo-distance";
 import { maxOfOr, minOfOr } from "./numeric-aggregate";
@@ -164,11 +167,17 @@ export function calculateRouteMovingTime(route: LocationPoint[]): number {
     if (
       !Number.isFinite(elapsedSec) ||
       elapsedSec <= 0 ||
-      elapsedSec > MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC ||
       !Number.isFinite(distanceM)
     )
       continue;
-    const derivedSpeedKmh = (distanceM / elapsedSec) * 3.6;
+    // R85：長區間（鎖屏期間 OS 節流成數分鐘一筆）以位移速度判定是否計入，
+    // 對標 Strava moving time 語意；否則稀疏軌跡會重建出塌縮的移動時間。
+    const resolvedElapsedSec =
+      elapsedSec <= MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC
+        ? elapsedSec
+        : resolveMovingGapIntervalSec({ intervalSec: elapsedSec, distanceM });
+    if (resolvedElapsedSec <= 0) continue;
+    const derivedSpeedKmh = (distanceM / resolvedElapsedSec) * 3.6;
     const speedKmh =
       current.speed !== null && Number.isFinite(current.speed)
         ? Math.max(0, current.speed * 3.6)
@@ -176,7 +185,7 @@ export function calculateRouteMovingTime(route: LocationPoint[]): number {
     if (derivedSpeedKmh > MAX_ROUTE_SPEED_KMH && speedKmh > MAX_ROUTE_SPEED_KMH)
       continue;
     if (hasReliableRideMovement({ speedKmh, distanceM, accuracyM: 0 })) {
-      movingSeconds += elapsedSec;
+      movingSeconds += resolvedElapsedSec;
     }
   }
   return Math.round(movingSeconds);
@@ -338,11 +347,17 @@ function deriveEstimatedPowerHistory(
     if (
       !Number.isFinite(elapsedSec) ||
       elapsedSec <= 0 ||
-      elapsedSec > MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC ||
       !Number.isFinite(distanceM)
     )
       continue;
-    const derivedSpeedKmh = (distanceM / elapsedSec) * 3.6;
+    // R85：長區間以位移速度判定是否納入功率重建（與移動時間同一套語意），
+    // 讓稀疏軌跡（鎖屏節流）也能重建出覆蓋全程的虛擬功率史。
+    const resolvedElapsedSec =
+      elapsedSec <= MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC
+        ? elapsedSec
+        : resolveMovingGapIntervalSec({ intervalSec: elapsedSec, distanceM });
+    if (resolvedElapsedSec <= 0) continue;
+    const derivedSpeedKmh = (distanceM / resolvedElapsedSec) * 3.6;
     const reportedSpeedMs =
       current.speed !== null && Number.isFinite(current.speed)
         ? Math.max(0, current.speed)
@@ -355,7 +370,7 @@ function deriveEstimatedPowerHistory(
     const speedMs =
       reportedSpeedMs > 0 && derivedSpeedKmh > MAX_ROUTE_SPEED_KMH
         ? reportedSpeedMs
-        : Math.max(0, distanceM / elapsedSec);
+        : Math.max(0, distanceM / resolvedElapsedSec);
     cumulativeDistanceM += distanceM;
 
     let gradePct = 0;
@@ -393,7 +408,7 @@ function deriveEstimatedPowerHistory(
       calculatePower({
         speedMs,
         prevSpeedMs: previousSpeedMs,
-        intervalSec: elapsedSec,
+        intervalSec: resolvedElapsedSec,
         gradePct,
         windSpeedMs: headwindMs,
         riderMassKg: profile.riderWeightKg,
@@ -643,9 +658,18 @@ export function normalizeRideRecord(
     duration > 0 &&
     routeTimestampSpanSec >= duration * 0.5 &&
     routeTimestampSpanSec <= duration * 1.2;
-  const movingTime = routeTimingIsComparable
-    ? routeMovingTime
-    : declaredMovingTime;
+  // R85：declared moving time 塌縮修復——鎖屏期間前景區間被 30 秒閘門整段丟棄的
+  // 歷史紀錄，時間帳與距離帳脫鉤（均速暴衝、移動時間只剩數十秒）。軌跡可信重建
+  // 遠大於 declared 值（≥2 倍）且軌跡時間覆蓋合理時，以重建值為準。
+  const declaredMovingTimeCollapsed =
+    routeMovingTime >= 60 &&
+    declaredMovingTime > 0 &&
+    routeMovingTime >= declaredMovingTime * 2 &&
+    routeTimestampSpanSec >= routeMovingTime * 0.5;
+  const movingTime =
+    routeTimingIsComparable || declaredMovingTimeCollapsed
+      ? routeMovingTime
+      : declaredMovingTime;
   const totalPausedSec = routeTimingIsComparable
     ? Math.max(0, duration - movingTime)
     : Math.max(declaredPausedSec, Math.max(0, duration - movingTime));
@@ -804,8 +828,11 @@ export function normalizeRideRecord(
     : storedDescent;
   const averageSpeedKmh =
     movingTime > 0
-      ? distanceM / 1000 / (movingTime / 3600)
-      : nonNegative(source.avgSpeed);
+      ? Math.min(
+          MAX_ROUTE_SPEED_KMH,
+          distanceM / 1000 / (movingTime / 3600),
+        )
+      : Math.min(MAX_ROUTE_SPEED_KMH, nonNegative(source.avgSpeed));
   const storedCalories = nonNegative(source.calories);
   const fallbackCalories = calculateCaloriesMET(
     averageSpeedKmh,
@@ -941,6 +968,8 @@ export function normalizeRideRecord(
     segmentAchievements: Array.isArray(source.segmentAchievements)
       ? source.segmentAchievements
       : undefined,
+    climbs: Array.isArray(source.climbs) ? source.climbs : undefined,
+    descents: Array.isArray(source.descents) ? source.descents : undefined,
     laps: normalizeLaps(source.laps),
   };
 }

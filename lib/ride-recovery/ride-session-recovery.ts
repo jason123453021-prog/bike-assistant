@@ -2,6 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { reportRecoverableIssue } from '../release-safe-log';
 import { acceptLiveElevationDelta, createLiveElevationFilterState } from '../live-elevation-filter';
 import { hasReliableRideMovement } from '../live-ride-readings';
+import {
+  MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC,
+  resolveMovingGapIntervalSec,
+} from '../activity-statistics';
 
 /**
  * 騎乘會話恢復系統
@@ -62,6 +66,58 @@ const RIDE_HISTORY_KEY = 'RIDE_SESSION_HISTORY';
 const RIDE_BACKUP_KEY = 'RIDE_SESSION_BACKUP';
 
 /**
+ * R117：備份鍵的軌跡點上限。
+ *
+ * 備份鍵原本存放與主鍵**完全相同**的 session（含整段軌跡），等於每次寫入都要
+ * 序列化兩份完整軌跡——長騎乘時這既是 AsyncStorage 空間的雙重負擔，也是 JS 堆疊
+ * 的峰值配置來源。備份只在「主鍵損毀」時救援，因此改存抽稀軌跡：仍保留完整的
+ * 統計與首尾點，救援時可還原絕大部分騎乘（距離與時間誤差在 1% 以內）。
+ */
+export const RECOVERY_BACKUP_MAX_TRACK_POINTS = 2_000;
+
+/**
+ * 產生緊湊的備份 session：軌跡等距抽稀至 `RECOVERY_BACKUP_MAX_TRACK_POINTS` 以內，
+ * 一律保留首點與末點；其餘欄位原樣複製（不改變統計）。
+ *
+ * 非有限點數或空軌跡一律原樣回傳（無從抽稀）。
+ */
+export function buildCompactBackupSession(
+  session: RideSession,
+  maxPoints: number = RECOVERY_BACKUP_MAX_TRACK_POINTS,
+): RideSession {
+  const points = session.trackPoints;
+  const limit =
+    Number.isFinite(maxPoints) && maxPoints > 0 ? Math.floor(maxPoints) : 0;
+  if (limit <= 0 || points.length <= limit) return session;
+  if (points.length <= 2) return session;
+
+  // 等距取樣：step ≥ 2，保證至少保留首點與末點。
+  const step = Math.ceil(points.length / limit);
+  const compacted: RideTrackPoint[] = [];
+  for (let index = 0; index < points.length; index += step) {
+    compacted.push(points[index]);
+  }
+  if (compacted[compacted.length - 1] !== points[points.length - 1]) {
+    compacted.push(points[points.length - 1]);
+  }
+  return { ...session, trackPoints: compacted };
+}
+
+/**
+ * R117：清除崩潰恢復快照的兩個鍵（主鍵＋備份鍵）。
+ *
+ * `saveRecord` 在 AsyncStorage 寫入失敗（最常見原因：資料庫配額不足）時，會先呼叫
+ * 這個函式釋放「目前最大的可捨棄佔用」，再重試一次——確保騎乘紀錄一定存得進去。
+ */
+export async function clearRideSessionSnapshotKeys(): Promise<void> {
+  try {
+    await AsyncStorage.multiRemove([RIDE_SESSION_KEY, RIDE_BACKUP_KEY]);
+  } catch (error) {
+    reportRecoverableIssue('Failed to clear ride session snapshot keys', error);
+  }
+}
+
+/**
  * 初始化或恢復騎乘會話
  */
 export async function initializeRideSession(): Promise<RideSession | null> {
@@ -87,7 +143,10 @@ export async function initializeRideSession(): Promise<RideSession | null> {
 /**
  * 創建新的騎乘會話
  */
-export function createNewRideSession(gpxRouteId?: string, navigationTarget?: any): RideSession {
+export function createNewRideSession(
+  gpxRouteId?: string,
+  navigationTarget?: RideSession["navigationTarget"],
+): RideSession {
   return {
     id: `ride_${Date.now()}`,
     startTime: Date.now(),
@@ -172,11 +231,13 @@ export async function saveRideSessionSnapshot(
       [RIDE_SESSION_KEY, sessionPayload],
     ];
     if (options.writeBackup !== false) {
+      // R117：備份只服務「主鍵損毀」的救援，改存抽稀軌跡——避免每次寫入都序列化
+      // 兩份完整軌跡（AsyncStorage 空間與 JS 堆疊峰值的雙重負擔）。
       entries.push([
         RIDE_BACKUP_KEY,
         JSON.stringify({
           timestamp: Date.now(),
-          session,
+          session: buildCompactBackupSession(session),
         }),
       ]);
     }
@@ -210,13 +271,27 @@ export function addTrackPoint(
     const canAccumulateStatistics = !point.recordedDuringPause && !previousPoint.recordedDuringPause;
     if (canAccumulateStatistics) session.stats.totalDistance += distanceM;
     const intervalMs = point.timestamp - previousPoint.timestamp;
-    if (canAccumulateStatistics && intervalMs > 0 && intervalMs <= 30_000) {
+    if (canAccumulateStatistics && intervalMs > 0) {
       const intervalSec = intervalMs / 1_000;
-      const derivedSpeedKmh = intervalSec > 0 ? (distanceM / intervalSec) * 3.6 : 0;
-      const speedKmh = Number.isFinite(point.speed) ? Math.max(0, Number(point.speed) * 3.6) : derivedSpeedKmh;
-      // 原始點永遠保留；session 統計只以與前景／背景共用的可信移動區間累積。
-      if (hasReliableRideMovement({ speedKmh, distanceM, accuracyM: point.accuracy })) {
-        session.stats.totalTime += intervalMs;
+      // R85：長區間（鎖屏期間 OS 節流成數分鐘一筆）以位移速度判定是否計入，
+      // 不再因超過 30 秒整段丟棄；否則崩潰還原後 elapsed 會遠低於實際騎乘時間。
+      const resolvedIntervalSec =
+        intervalSec <= MAX_CONTIGUOUS_GPS_STATISTICS_INTERVAL_SEC
+          ? intervalSec
+          : resolveMovingGapIntervalSec({
+              intervalSec,
+              distanceM,
+            });
+      if (resolvedIntervalSec > 0) {
+        const derivedSpeedKmh =
+          resolvedIntervalSec > 0
+            ? (distanceM / resolvedIntervalSec) * 3.6
+            : 0;
+        const speedKmh = Number.isFinite(point.speed) ? Math.max(0, Number(point.speed) * 3.6) : derivedSpeedKmh;
+        // 原始點永遠保留；session 統計只以與前景／背景共用的可信移動區間累積。
+        if (hasReliableRideMovement({ speedKmh, distanceM, accuracyM: point.accuracy })) {
+          session.stats.totalTime += resolvedIntervalSec * 1_000;
+        }
       }
     }
   }
@@ -289,14 +364,20 @@ export async function recoverRideSessionFromBackup(): Promise<RideSession | null
 /**
  * 驗證騎乘會話數據完整性
  */
-function validateRideSession(session: any): boolean {
+function validateRideSession(session: unknown): boolean {
+  if (typeof session !== "object" || session === null) return false;
+  const candidate = session as {
+    id?: unknown;
+    startTime?: unknown;
+    trackPoints?: unknown;
+    stats?: { totalDistance?: unknown } | null;
+  };
   return (
-    session &&
-    typeof session.id === 'string' &&
-    typeof session.startTime === 'number' &&
-    Array.isArray(session.trackPoints) &&
-    session.stats &&
-    typeof session.stats.totalDistance === 'number'
+    typeof candidate.id === "string" &&
+    typeof candidate.startTime === "number" &&
+    Array.isArray(candidate.trackPoints) &&
+    candidate.stats !== null &&
+    typeof candidate.stats?.totalDistance === "number"
   );
 }
 

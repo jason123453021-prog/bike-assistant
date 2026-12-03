@@ -28,10 +28,20 @@ function createDefaultBrightnessAdapter(): BrightnessAdapter {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- 動態載入以避免測試環境缺少原生模組時失敗
     const brightness = require("expo-brightness");
+    // R75：expo-brightness v57（SDK 52+）已將 `useSystemBrightnessAsync` 改名為
+    // `restoreSystemBrightnessAsync`（撤銷 activity 亮度覆寫、交還系統控制）。
+    // 舊名在新版不存在：直接映射會拿到 undefined，呼叫即拋 TypeError，
+    // 落入 fallback 的 `setBrightnessAsync(restoreTarget)` —— 畫面雖然亮回來，
+    // 但視窗覆寫仍在，系統亮度滑桿與自動亮度從此失效（使用者需求：
+    // 「亮度恢復時將亮度控制交還給手機系統」）。優先取新名；舊名僅供
+    // 舊版 expo-brightness 回退。
+    const restoreSystemBrightness =
+      brightness.restoreSystemBrightnessAsync ??
+      brightness.useSystemBrightnessAsync;
     return {
       setBrightnessAsync: brightness.setBrightnessAsync,
       getBrightnessAsync: brightness.getBrightnessAsync,
-      useSystemBrightnessAsync: brightness.useSystemBrightnessAsync,
+      useSystemBrightnessAsync: restoreSystemBrightness,
       getSystemBrightnessAsync: brightness.getSystemBrightnessAsync,
     };
   } catch {
@@ -69,7 +79,13 @@ export class SmartPowerSavingManager {
   private settings: PowerSavingSettings = DEFAULT_SETTINGS;
   private inactivityTimer: ReturnType<typeof setTimeout> | null = null;
   private isInPowerSavingMode: boolean = false;
-  private originalBrightness = 1;
+  /**
+   * 調暗前的原始亮度。
+   *
+   * `null` 表示尚未記錄（每次騎乘開始時重新記錄）。
+   * **絕不可在已調暗時覆寫**，否則會把最低亮度誤記為原始亮度，導致之後永遠無法還原。
+   */
+  private originalBrightness: number | null = null;
   private brightnessSession = 0;
   /** 亮度覆寫僅限於實際開始或暫停中的騎乘活動。 */
   private rideSessionActive = false;
@@ -157,7 +173,11 @@ export class SmartPowerSavingManager {
     const session = ++this.brightnessSession;
     this.isInPowerSavingMode = true;
     try {
-      this.originalBrightness = await this.brightness.getBrightnessAsync();
+      // 只在尚未記錄時補記原始亮度（例如 `start()` 當下讀取失敗）。
+      // 已有值時**不得覆寫**：連續調暗循環若重新讀取，會把已調暗的亮度誤記為原始亮度。
+      if (this.originalBrightness === null) {
+        await this.captureOriginalBrightness();
+      }
       // 若手勢或補給彈窗在讀取亮度期間已喚醒，不能再把螢幕調暗。
       if (!this.isInPowerSavingMode || session !== this.brightnessSession)
         return;
@@ -171,20 +191,58 @@ export class SmartPowerSavingManager {
     }
   }
 
+  /** 記錄調暗前的原始亮度；只在尚未記錄時寫入，避免覆寫成已調暗的值。 */
+  private async captureOriginalBrightness(): Promise<void> {
+    if (this.originalBrightness !== null) return;
+    try {
+      const current = await this.brightness.getBrightnessAsync();
+      if (Number.isFinite(current) && current > 0) {
+        this.originalBrightness = current;
+      }
+    } catch (error) {
+      reportRecoverableIssue(
+        "[PowerSaving] Failed to read original brightness",
+        error,
+      );
+    }
+  }
+
   private async exitPowerSavingMode() {
     if (!this.isInPowerSavingMode) return;
     ++this.brightnessSession;
     this.isInPowerSavingMode = false;
     this.notifyListeners(false);
+    // 還原目標：調暗前記錄的亮度；若從未記錄成功，退回設定的正常亮度。
+    const restoreTarget = this.originalBrightness ?? this.settings.normalBrightness;
     try {
       if (Platform.OS === "android") {
-        // 先讀取系統目前亮度，再撤銷 activity 覆寫；若使用者開啟自動亮度，環境光感測器會立刻重新接管。
-        await this.brightness.getSystemBrightnessAsync();
+        // 撤銷 activity 亮度覆寫，讓系統（含自動亮度）重新接管。
         await this.brightness.useSystemBrightnessAsync();
       } else {
-        await this.brightness.setBrightnessAsync(this.originalBrightness);
+        await this.brightness.setBrightnessAsync(restoreTarget);
       }
     } catch (error) {
+      // 撤銷覆寫失敗時，明確還原到調暗前的亮度，避免畫面卡在最低亮度。
+      try {
+        await this.brightness.setBrightnessAsync(restoreTarget);
+      } catch (fallbackError) {
+        reportRecoverableIssue(
+          "[PowerSaving] Failed to restore brightness",
+          fallbackError,
+        );
+      }
+      // R75：fallback 只是讓畫面先亮回來；亮度控制權仍應交還系統，再嘗試一次。
+      // 再失敗時視窗覆寫會殘留（亮度已還原、不影響使用），下次喚醒會再嘗試。
+      if (Platform.OS === "android") {
+        try {
+          await this.brightness.useSystemBrightnessAsync();
+        } catch (retryError) {
+          reportRecoverableIssue(
+            "[PowerSaving] Failed to return brightness control to system",
+            retryError,
+          );
+        }
+      }
       reportRecoverableIssue(
         "[PowerSaving] Failed to exit power saving mode",
         error,
@@ -193,10 +251,11 @@ export class SmartPowerSavingManager {
   }
 
   async wakeUp() {
-    // 即使騎乘已停止（rideSessionActive=false）仍必須還原亮度，避免停止後殘留調暗；
-    // resetInactivityTimer 會自行判斷是否要重新起算調暗倒數。
-    await this.exitPowerSavingMode();
+    // 先同步重新起算調暗倒數，再還原亮度。
+    // 亮度 API 可能延遲或失敗；若先 await 還原，倒數就不會重啟（使用者觸控／補給彈窗後仍會被調暗）。
     this.resetInactivityTimer();
+    // 即使騎乘已停止（rideSessionActive=false）仍必須還原亮度，避免停止後殘留調暗。
+    await this.exitPowerSavingMode();
   }
 
   /** 保持亮屏並暫停調暗計時；多個流程可各自持有。 */
@@ -241,6 +300,8 @@ export class SmartPowerSavingManager {
   start() {
     this.rideSessionActive = true;
     if (!this.settings.enabled) return;
+    // 在尚未調暗前先記錄原始亮度，作為之後還原的依據。
+    void this.captureOriginalBrightness();
     this.resetInactivityTimer();
   }
 
@@ -251,6 +312,8 @@ export class SmartPowerSavingManager {
       this.inactivityTimer = null;
     }
     this.brightnessHolds.clear();
+    // 下次騎乘重新記錄原始亮度（此時畫面必為正常亮度）。
+    this.originalBrightness = null;
     this.exitPowerSavingMode();
   }
 }

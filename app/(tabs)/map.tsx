@@ -16,7 +16,6 @@
  */
 
 import React, {
-  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -43,11 +42,15 @@ import LeafletMapView, {
   type NavigationRouteOverlay,
 } from "@/components/leaflet-map";
 import { RideInsightPanel } from "@/components/ride-insight-panel";
+import { ClimbProBanner } from "@/components/climb-pro-banner";
+import { TurnIndicatorBanner } from "@/components/turn-indicator-banner";
+import { ClimbProModal } from "@/components/climb-pro-modal";
+import { EtaPacingBanner } from "@/components/eta-pacing-banner";
+import { LiveSegmentBanner } from "@/components/live-segment-banner";
 import { RideDashboardPanel } from "@/components/ride-dashboard-panel";
 import { SupplyProgressPanel } from "@/components/supply-progress-panel";
 import { WorkoutProgressPanel } from "@/components/workout-progress-panel";
 import * as Location from "expo-location";
-import * as Battery from "expo-battery";
 import { Accelerometer } from "expo-sensors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeepAwake } from "expo-keep-awake";
@@ -58,8 +61,6 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 
 import { useRide } from "@/lib/ride-context";
 import {
-  calculateVamMPerHour,
-  estimateSportCalories,
   getSportTrackingPolicy,
   SPORT_META,
   type SportType,
@@ -74,6 +75,7 @@ import {
   useSettings,
   DEFAULT_FIELD_ORDER,
   type NormalFieldKey,
+  type SupplyItem,
 } from "@/lib/settings-context";
 import { useGpx } from "@/lib/gpx-context";
 
@@ -91,12 +93,14 @@ import {
   scheduleSmartSupplyDueNotification,
   showRidingNotification,
   cancelRidingNotification,
-  requestNotificationPermission,
   setRideSpeechSuppressed,
   stopSpeech,
+  speakRainAlert,
+  speakTurnAlert,
+  speakOffRouteAlert,
+  speakArrivalAlert,
 } from "@/lib/feedback-service";
 import {
-  calculatePower,
   calcAirDensity,
   DEFAULT_ROAD_BIKE_MASS_KG,
   haversineDistance,
@@ -106,14 +110,24 @@ import {
   fetchWeather,
   getHeadwindMs,
   getRelativeWindInfo,
+  fetchRainForecast,
+  resolveRainAlertMinutes,
+  isRainyWeatherCode,
   type WeatherData,
 } from "@/lib/weather-service";
 import { fetchBikeRoute } from "@/lib/route-service";
 import {
   clearActiveWorkout,
   loadActiveWorkout,
+  adjustActiveWorkoutOffset,
+  WORKOUT_EXTEND_STEP_SEC,
   type ActiveWorkoutSession,
 } from "@/lib/workout-session";
+import {
+  buildSegmentBestTimes,
+  loadRideSegments,
+  type RideSegment,
+} from "@/lib/segments";
 import {
   type RecentAddressSearch,
 } from "@/lib/address-search-history";
@@ -121,7 +135,7 @@ import {
   calculateSweatLoss,
   DEFAULT_HYDRATION_THRESHOLD_ML,
 } from "@/lib/hydration-calc";
-import { calculatePersonalizedCalories } from "@/lib/personalized-ride-calculations";
+
 import {
   createSupplyPlan,
   createSupplyPlanSignature,
@@ -134,18 +148,16 @@ import {
   type HydrationSensorSnapshot,
 } from "@/lib/hydration-recalculation";
 import { resolveSmartSupplyChannels } from "@/lib/smart-supply-channels";
-import { resolveSupplyProgressUpdate } from "@/lib/supply-progress";
+
 import {
   createSupplyCountdownRound,
   isSupplyCountdownDue,
   restartSupplyCountdownRound,
   seedSupplyCountdownRoundFromBackground,
-  supplyCountdownDurationSec,
   supplyCountdownRemainingSec,
   type SupplyCountdownRound,
 } from "@/lib/supply-countdown-round";
 import {
-  accumulateRoundEffort,
   EMPTY_ROUND_EFFORT,
   normalizeRoundEffortAccumulator,
   resolveRoundEffortSummary,
@@ -156,28 +168,18 @@ import { deriveAutomaticSweatCalibration } from "@/lib/supply-calibration";
 import {
   resolveSmartSupplyCountdownRestore,
 } from "@/lib/background-supply-recovery";
+
 import {
-  normalizeAutoPauseSpeedKmh,
-  resolveAutoPauseResumeThresholdKmh,
-} from "@/lib/background-auto-pause";
-import {
-  calculateCourseOverGround,
   findNearestRoutePoint,
-  resolveNavigationCog,
-  stabilizeCogHeading,
   type CogPoint,
 } from "@/lib/cog-navigation";
+import { type TurnIndicatorDisplay } from "@/lib/turn-indicator";
 import {
   nextLocationCameraMode,
   resolveLocationCameraInstruction,
-  shouldApplyCogRotation,
   type LocationCameraMode,
 } from "@/lib/map-location-mode";
-import {
-  resolveBearingDeltaDeg,
-  shouldCommandBearingChange,
-  shouldCommandCameraMove,
-} from "@/lib/map-camera-throttle";
+import { resolveBearingDeltaDeg } from "@/lib/map-camera-throttle";
 import {
   startBackgroundLocationTracking,
   startBackgroundLocationTrackingWithDiagnostics,
@@ -201,7 +203,6 @@ import {
   acknowledgeBackgroundSupplyInterval,
   clearBackgroundSupplyIntervalPending,
   acknowledgeBackgroundSupplyReminder,
-  type GpsAccuracyLevel,
 } from "@/lib/background-location";
 import { BackgroundLocationDisclosure } from "@/components/background-location-disclosure";
 import { RideSummaryModal } from "@/components/ride-summary-modal";
@@ -214,10 +215,7 @@ import {
   saveRideSessionSnapshot,
   type RideSession,
 } from "@/lib/ride-recovery/ride-session-recovery";
-import {
-  evaluateTrackPoint,
-  type TrackQualityPoint,
-} from "@/lib/track-point-quality";
+import { type TrackQualityPoint } from "@/lib/track-point-quality";
 import {
   BACKGROUND_TRAIL_CATCH_UP_DELAYS_MS,
   hasMovingBackgroundActivity,
@@ -253,14 +251,8 @@ import {
   hasExistingNavigationLayers,
   type PinnedNavigationLayer,
 } from "@/lib/pinned-navigation-layers";
-import { shouldTrackRideLocation } from "@/lib/ride-tracking-lifecycle";
-import {
-  IDLE_MONITOR_DISTANCE_INTERVAL_M,
-  IDLE_MONITOR_SAMPLE_INTERVAL_MS,
-  shouldEnterIdleMonitor,
-  shouldResumeFromIdleMonitor,
-  type RideLocationTrackingMode,
-} from "@/lib/idle-auto-pause";
+
+import { type RideLocationTrackingMode } from "@/lib/idle-auto-pause";
 import { shouldSuppressRideAudioForSystemInterruption } from "@/lib/ride-audio-interruption";
 import { buildNavigationDashboardSummaryKeys } from "@/lib/navigation-dashboard-summary";
 import {
@@ -275,27 +267,32 @@ import {
   hasCompletedTouchGuardHold,
   isSingleTouchLongPressEvent,
   resolveTouchGuardTouchCount,
+  shouldAutoLockTouchGuardForRain,
 } from "@/lib/touch-guard";
 import {
-  hasReliableRideMovement,
   nextTouchGuardRelockDelayMs,
   shouldScheduleTouchGuardRelock,
-  shouldZeroLiveRideReadings,
 } from "@/lib/live-ride-readings";
-import {
-  acceptLiveElevationDelta,
-  clampVirtualPowerForRider,
-  createLiveElevationFilterState,
-  isTrustworthyVirtualPowerPeak,
-} from "@/lib/live-elevation-filter";
+import { createLiveElevationFilterState } from "@/lib/live-elevation-filter";
 import {
   createRideSummarySnapshot,
   type RideSummarySnapshot,
 } from "@/lib/ride-summary-snapshot";
+import { useGpsHandler } from "@/lib/use-gps-handler";
+import { createLiveGradeState, type LiveGradeState } from "@/lib/live-grade";
+import { buildFamiliarCells } from "@/lib/route-familiarity";
+import { applyDemElevationCorrection } from "@/lib/elevation-correction";
+import { useGroupRideSession } from "@/lib/use-group-ride-session";
+import { useBackgroundTrackingMaintenance } from "@/lib/use-background-tracking-maintenance";
+import { maybeShowInterstitialAfterRide } from "@/lib/interstitial-ad";
+import * as IntentLauncher from "expo-intent-launcher";
+import { nativeApplicationVersion } from "expo-application";
 import {
-  resolveStatisticsIntervalSec,
-  resolveStatisticsSpeedMs,
-} from "@/lib/activity-statistics";
+  shouldPromptBatteryOptimization,
+  loadBatteryOptimizationPromptVersion,
+  saveBatteryOptimizationPromptVersion,
+} from "@/lib/background-recording-guard";
+import { router } from "expo-router";
 import { reportRecoverableIssue } from "@/lib/release-safe-log";
 import { styles } from "@/components/map-styles";
 import { MapToolbar } from "@/components/map-toolbar";
@@ -314,12 +311,16 @@ const { height: SCREEN_H } = Dimensions.get("window");
 
 // ─── 常數 ─────────────────────────────────────────────────────────────────────
 const AUTO_PAUSE_RESUME_THRESHOLD = 1.8; // 0.5 m/s，與單車低速移動門檻一致
-// 天氣輪詢：固定 5 分鐘；長途騎乘跨區時另以移動距離觸發（見 WEATHER_MOVE_TRIGGER_M）。
+// 天氣輪詢：固定 5 分鐘；長途騎乘跨區時另以移動距離觸發。
 const WEATHER_INTERVAL = 5 * 60 * 1000;
-/** 距上次取得天氣後再移動此距離即提前更新，避免午後天氣變化被固定輪詢延遲。 */
-const WEATHER_MOVE_TRIGGER_M = 3_000;
-const LOCATION_INTERVAL_SEC = 3;
 const POI_FAILED_REQUEST_COOLDOWN_MS = 30_000;
+
+// R100：背景記錄中斷警示的最小背景時長。
+const BG_GAP_ALERT_MIN_MS = 5 * 60_000;
+
+// R89：降雨臨近語音警示
+const RAIN_ALERT_COOLDOWN_MS = 15 * 60_000;
+const RAIN_ALERT_MAX_MINUTES = 45;
 
 type CustomSupplyTracker = {
   lastTriggerTime: number;
@@ -472,6 +473,33 @@ export default function MapScreen() {
    * 位置與天氣預取是非阻塞的（R16），晚到的結果必須能判斷自己是否已屬於結束的騎乘。
    */
   const rideStartSequenceRef = useRef(0);
+  /** R78：軌跡起點確認的暫存候選點；null 表示已確認或尚未開始。 */
+  const pendingStartTrackPointRef = useRef<{
+    latitude: number;
+    longitude: number;
+    timestamp: number;
+    accuracy: number;
+    speed: number | null;
+  } | null>(null);
+  /** R76：騎乘狀態 ref，讓 GPS 回呼以 ref 讀取，避免 effect 依賴陣列包含 mapRideActive。 */
+  const mapRideActiveRef = useRef(false);
+  /** R79：前景軌跡寫入閘門——背景期間（或補抓未完成）時為 true，阻擋前景 GPS 寫入軌跡。 */
+  const foregroundTrailHoldRef = useRef(false);
+  /** R100：騎乘中進入背景的時間戳；null 表示目前在前景。 */
+  const backgroundedWhileActiveRef = useRef<number | null>(null);
+  // R87：轉彎語音去重與鏡頭放大狀態；偏離提醒冷卻與「本次騎乘暫停偏離提醒」旗標。
+  const lastSpokenTurnIndexRef = useRef<number | null>(null);
+  const turnZoomBoostActiveRef = useRef(false);
+  const offRouteAlertSuppressedRef = useRef(false);
+  const offRouteAlertCooldownAtRef = useRef<number | null>(0);
+  // R89：持續偏離的計時錨點、重規劃詢問旗標與抵達確認計數。
+  const offRouteSinceMsRef = useRef<number | null>(null);
+  const offRouteAnchorRef = useRef<{ lat: number; lon: number } | null>(null);
+  const reroutePromptShownRef = useRef(false);
+  const arrivalConfirmCountRef = useRef(0);
+  // R89：以 render 鏡像 ref 提供最新版 handler 給 GPS hook（watch 不因函式身分變化重建）。
+  const handleRerouteFromOffRouteRef = useRef<(() => Promise<void>) | null>(null);
+  const finalizeStopRideRef = useRef<(() => Promise<void>) | null>(null);
   const [locationCameraMode, setLocationCameraMode] =
     useState<LocationCameraMode>("heading-up");
   const locationCameraModeRef = useRef<LocationCameraMode>("heading-up");
@@ -495,6 +523,38 @@ export default function MapScreen() {
     null,
   );
   const routePaddingBottomRef = useRef(PANEL_COLLAPSED_H);
+
+  // R89：降雨臨近檢查的 render 鏡像 ref（updateWeather 依賴為空陣列，GPS 回呼經由 ref 呼叫最新版）
+  const checkRainProximityRef = useRef<
+    (lat: number, lon: number) => Promise<void>
+  >(null);
+
+  // R89：降雨語音警示冷卻
+  const rainAlertCooldownRef = useRef(0);
+  // R114：降雨自動上鎖旗標（每次降雨事件只鎖一次）與觸控鎖狀態鏡像。
+  const rainAutoLockAppliedRef = useRef(false);
+  const touchGuardEnabledRef = useRef(false);
+  touchGuardEnabledRef.current = touchGuardEnabled;
+
+  // R116：轉彎指示（ref 去重，方向變化或距離變化 >= 5m 才更新）
+  const turnIndicatorRef = useRef<TurnIndicatorDisplay | null>(null);
+
+  // R89：即時分段計時的分段與 PR 時間
+  const [rideSegments, setRideSegments] = useState<RideSegment[]>([]);
+  const [segmentPrTimes, setSegmentPrTimes] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadRideSegments().then((segments) => {
+      if (!cancelled) {
+        setRideSegments(segments);
+        setSegmentPrTimes(buildSegmentBestTimes(state.records));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.records]);
 
   useEffect(() => {
     if (!settings.touchGuardEnabled) setTouchGuardEnabled(false);
@@ -644,13 +704,21 @@ export default function MapScreen() {
     [],
   );
 
+  // R81：預設跟隨縮放；只有使用者按指北／車頭朝前按鈕才重設縮放。
+  const DEFAULT_FOLLOW_ZOOM = 17;
   const recenterForLocationMode = useCallback(
-    (mode: LocationCameraMode = locationCameraModeRef.current) => {
+    (
+      mode: LocationCameraMode = locationCameraModeRef.current,
+      options?: { resetZoom?: boolean },
+    ) => {
       const position = currentPosRef.current;
       if (!position) return;
       applyBearingForLocationMode(mode, position.heading);
       mapRef.current?.animateCamera(
-        { center: { latitude: position.lat, longitude: position.lon } },
+        {
+          center: { latitude: position.lat, longitude: position.lon },
+          ...(options?.resetZoom ? { zoom: DEFAULT_FOLLOW_ZOOM } : {}),
+        },
         { duration: 350 },
       );
       setFollowUser(true);
@@ -672,7 +740,7 @@ export default function MapScreen() {
   }, [locationCameraMode]);
 
   const selectLocationCameraMode = useCallback(
-    (nextMode: LocationCameraMode, options?: { deferRecenter?: boolean }) => {
+    (nextMode: LocationCameraMode, options?: { deferRecenter?: boolean; resetZoom?: boolean }) => {
       if (autoRecenterTimerRef.current)
         clearTimeout(autoRecenterTimerRef.current);
       locationCameraModeRef.current = nextMode;
@@ -680,7 +748,8 @@ export default function MapScreen() {
       // R29：`deferRecenter` 用於按下開始騎乘的當下——只切換模式、不下鏡頭命令，
       // 鏡頭改由 scheduleRideStartCameraRecenter 在 500ms 後對準，避免與首次定位的
       // 鏡頭命令同幀互搶（兩個動畫會互相 cancel）。
-      if (!options?.deferRecenter) recenterForLocationMode(nextMode);
+      if (!options?.deferRecenter)
+        recenterForLocationMode(nextMode, { resetZoom: options?.resetZoom });
     },
     [recenterForLocationMode],
   );
@@ -702,6 +771,7 @@ export default function MapScreen() {
   const cycleLocationCameraMode = useCallback(() => {
     selectLocationCameraMode(
       nextLocationCameraMode(locationCameraModeRef.current),
+      { resetZoom: true },
     );
   }, [selectLocationCameraMode]);
 
@@ -830,6 +900,13 @@ export default function MapScreen() {
   const [distToEnd, setDistToEnd] = useState<number | null>(null);
   const [isOffRoute, setIsOffRoute] = useState(false);
   const arrivedRef = useRef(false);
+  // R76：GPS hook 以 render 鏡像 ref 讀取導航／跟隨狀態，watch 不因狀態變化拆除重建。
+  const isNavigatingRef = useRef(isNavigating);
+  isNavigatingRef.current = isNavigating;
+  const gpxRouteRef = useRef(gpxRoute);
+  gpxRouteRef.current = gpxRoute;
+  const followUserRef = useRef(followUser);
+  followUserRef.current = followUser;
   // 路線服務會比較自行車道優先與一般道路候選路徑，避免不合理繞路。
   const preferCycleway = true;
 
@@ -877,8 +954,8 @@ export default function MapScreen() {
   const prevPosRef = useRef<{ lat: number; lon: number } | null>(null);
   const liveElevationFilterRef = useRef(createLiveElevationFilterState());
   const liveGradeRef = useRef(0);
-  // 坡度平滑：小型滑動平均，消除 GPS 高度抖動但保留爬坡反應。
-  const gradeWindowRef = useRef<number[]>([]);
+  // R118：坡度視窗（50 m 距離窗＋MAD 剔除）由 lib/live-grade 管理。
+  const gradeWindowRef = useRef<LiveGradeState>(createLiveGradeState());
 
   // 天氣
   const [weather, setWeather] = useState<WeatherData | null>(null);
@@ -904,9 +981,11 @@ export default function MapScreen() {
   /** R44：最近一次 GPS 取樣算出的逆風分量（m/s），供核心洞察面板的功率指導使用。 */
   const headwindMsRef = useRef(0);
   /** 上次成功取得天氣的座標；用於「移動超過 WEATHER_MOVE_TRIGGER_M 就提前更新」。 */
-  const lastWeatherFetchRef = useRef<{ lat: number; lon: number } | null>(
-    null,
-  );
+  const lastWeatherFetchRef = useRef<{
+    lat: number;
+    lon: number;
+    at?: number;
+  } | null>(null);
   const environmentSummaryRef = useRef({
     sampleCount: 0,
     temperatureTotal: 0,
@@ -993,6 +1072,12 @@ export default function MapScreen() {
         (stateRef.current.status === "active" ||
           stateRef.current.status === "paused")
       ) {
+        // R79：前景進背景時設下閘門，由背景任務接管紀錄
+        foregroundTrailHoldRef.current = true;
+        // R114：進背景（鎖屏）前強制落盤恢復快照，避免最後幾秒的軌跡停留在記憶體。
+        void flushRecoverySnapshot();
+        // R100：記錄進背景時間；回到前景若背景合併不到任何點，代表背景記錄中斷。
+        backgroundedWhileActiveRef.current = Date.now();
         const currentRide = stateRef.current;
         const autoLap = autoLapMilestoneStateRef.current;
         const lastLocation = lastLocationRef.current;
@@ -1023,6 +1108,9 @@ export default function MapScreen() {
             : null,
         });
       }
+      if (nextState === "active") {
+        backgroundedWhileActiveRef.current = null;
+      }
       isAppForegroundRef.current = nextState === "active";
       setIsAppForeground(nextState === "active");
       const shouldSuppressAudio =
@@ -1041,7 +1129,10 @@ export default function MapScreen() {
       subscription.remove();
       setRideSpeechSuppressed(false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertPlayer]);
+  // R116：轉彎指示的 render 讀取（ref 不觸發重繪；騎乘中每秒 tick 會帶出最新值）。
+  const turnIndicator = turnIndicatorRef.current;
   const [showSummary, setShowSummary] = useState(false);
   const [summaryRecordId, setSummaryRecordId] = useState<string | null>(null);
   const [summarySnapshot, setSummarySnapshot] =
@@ -1220,7 +1311,11 @@ export default function MapScreen() {
   );
 
   const startPinnedNavigationRoute = useCallback(
-    (route: GpxRoute, announcement: string) => {
+    (
+      route: GpxRoute,
+      announcement: string,
+      options?: { replaceExisting?: boolean },
+    ) => {
       // 釘選導航以畫面提示呈現；騎乘語音僅保留補給／補水兩種固定短句。
       void announcement;
       const nextLayer: PinnedNavigationLayer<GpxRoute> = {
@@ -1240,6 +1335,13 @@ export default function MapScreen() {
         setNearestIdx(0);
         nearestRouteIndexRef.current = null;
         arrivedRef.current = false;
+        // R89：新路線生效時重置偏離／抵達狀態，避免殘留上一條路線的提醒。
+        offRouteSinceMsRef.current = null;
+        arrivalConfirmCountRef.current = 0;
+        reroutePromptShownRef.current = false;
+        offRouteAlertSuppressedRef.current = false;
+        lastSpokenTurnIndexRef.current = null;
+        turnZoomBoostActiveRef.current = false;
         // 路線啟動後優先顯示使用者目前位置，而非停留在選點或整段路線的縮放畫面。
         requestAnimationFrame(() => recenterForLocationMode());
       };
@@ -1251,6 +1353,12 @@ export default function MapScreen() {
         )
       ) {
         commitRoute(false);
+        return;
+      }
+
+      // R89：偏離路線的重新規劃直接替換既有導航圖層（不經「清除先前導航路徑？」確認）。
+      if (options?.replaceExisting) {
+        commitRoute(true);
         return;
       }
 
@@ -1314,7 +1422,7 @@ export default function MapScreen() {
   const handleResolvePinAddress = useCallback(async () => {
     const address = pinAddress.trim();
     if (!address) {
-      Alert.alert("輸入地址", "請輸入目的地地址、地標或店家名稱。");
+      setPinAddressNotice("請輸入目的地地址、地標或店家名稱。");
       return;
     }
     setIsResolvingPinAddress(true);
@@ -1323,9 +1431,8 @@ export default function MapScreen() {
       if (permission.status !== "granted") {
         const requested = await Location.requestForegroundPermissionsAsync();
         if (requested.status !== "granted") {
-          Alert.alert(
-            "需要定位權限",
-            "地址導航需要前景定位權限，才能將目的地接入現有導航流程。",
+          setPinAddressNotice(
+            "需要定位權限：地址導航需要前景定位權限，才能將目的地接入現有導航流程。",
           );
           return;
         }
@@ -1603,11 +1710,11 @@ export default function MapScreen() {
       supplyItemsTrackerRef.current[id] = {
         lastTriggerTime:
           type === "time"
-            ? state.elapsed
+            ? stateRef.current.elapsed
             : supplyItemsTrackerRef.current[id]?.lastTriggerTime || 0,
         lastTriggerDistance:
           type === "distance"
-            ? state.distance / 1000
+            ? stateRef.current.distance / 1000
             : supplyItemsTrackerRef.current[id]?.lastTriggerDistance || 0,
         triggered: false,
         dismissTimeoutId: null,
@@ -1616,7 +1723,7 @@ export default function MapScreen() {
       void clearAllSupplyNotifications();
       vibrateLight();
     },
-    [state.elapsed, state.distance],
+    [],
   );
 
   const handleConfirmIntervalSupply = useCallback(
@@ -1641,6 +1748,9 @@ export default function MapScreen() {
   const resolveConfirmedSupplyPlan = useCallback(
     (kind: "calorie" | "water"): SupplyPlan => {
       const current = stateRef.current;
+      // R82：fallback 不得硬編 environmentLoad: 0／weatherAvailable: false——
+      // 應以實際天氣、坡度與環境負荷計算，否則補水負荷的坡度權重永遠為 0。
+      const fallbackWeather = weatherRef.current;
       return (
         pendingSupplyPlansRef.current[kind] ??
         supplyRecommendation ??
@@ -1661,8 +1771,9 @@ export default function MapScreen() {
               ? Math.min(2, current.currentPower / Math.max(1, estimateFtpW))
               : 1,
           sweatRatePerHour: current.currentSweatRatePerHour,
-          environmentLoad: 0,
-          weatherAvailable: false,
+          environmentLoad: current.currentEnvironmentLoad,
+          gradePct: liveGradeRef.current,
+          weatherAvailable: Boolean(fallbackWeather),
           isFirstWaterCountdown: false,
           energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
           energyCarbohydrateHourlyLimitMode:
@@ -1709,6 +1820,18 @@ export default function MapScreen() {
    * - 有足夠樣本（預設 ≥ 3 分鐘移動時間）→ 以本輪的平均坡度、平均速度與平均強度係數推導門檻。
    * - 樣本不足或尚未取得計畫輸入 → 回傳 null，呼叫端沿用原計畫（門檻維持天氣與個人檔案模型）。
    */
+  // R86：釘選「計算路線」的預覽軌跡（導航開始後由 handlePinStartNavigation 清空 pinRouteInfo）。
+  const pinRoutePolyline = useMemo(
+    () => pinRouteInfo?.polyline ?? null,
+    [pinRouteInfo],
+  );
+
+  // R88：歷史軌跡熟悉度網格（最近 20 筆紀錄）；路線規劃入口以它比較候選路線的熟悉度。
+  const familiarCells = useMemo(
+    () => buildFamiliarCells(state.records),
+    [state.records],
+  );
+
   const buildNextRoundSupplyPlan = useCallback(
     (roundEffort: RoundEffortSummary | null): SupplyPlan | null => {
       const baseInput = lastSupplyPlanInputRef.current;
@@ -1846,6 +1969,7 @@ export default function MapScreen() {
         ascentPerInterval: 0,
         gradePct: currentGrade,
         intervalSec: 60,
+        apparentTemperatureC: nextWeather.apparentTemperature,
         temperatureC: nextWeather.temperature,
         humidityPct: nextWeather.humidity,
         weatherCode: nextWeather.weatherCode,
@@ -1937,7 +2061,7 @@ export default function MapScreen() {
               ? Math.min(2, current.currentPower / Math.max(1, estimateFtpW))
               : 1,
         sweatRatePerHour: current.currentSweatRatePerHour,
-        environmentLoad: 0,
+        environmentLoad: current.currentEnvironmentLoad,
         weatherAvailable: Boolean(weather),
         temperatureC: weather?.temperature,
         humidityPct: weather?.humidity,
@@ -2642,20 +2766,60 @@ export default function MapScreen() {
         speed: w.windSpeed / 3.6,
         direction: w.windDirection,
       };
-      airDensityRef.current = calcAirDensity(w.temperature, w.humidity);
+      airDensityRef.current = calcAirDensity(w.temperature, w.humidity, w.pressurePa);
       setRelativeWindInfo(
         getRelativeWindInfo(headingRef.current, w.windDirection, w.windSpeed),
       );
       void updateBackgroundEnvironment({
         temperatureC: w.temperature,
+        apparentTemperatureC: w.apparentTemperature,
         humidityPct: w.humidity,
         windSpeedKmh: w.windSpeed,
         windDirection: w.windDirection,
         weatherCode: w.weatherCode,
         precipitationProb: w.precipitationProb,
       });
+      // R114：偵測到降雨時自動上鎖防誤觸鎖（騎乘中，每次降雨事件只鎖一次）。
+      if (
+        isRainyWeatherCode(w.weatherCode) &&
+        !rainAutoLockAppliedRef.current &&
+        shouldAutoLockTouchGuardForRain({
+          isRideActive: mapRideActiveRef.current,
+          currentlyLocked: touchGuardEnabledRef.current,
+          isRainy: isRainyWeatherCode(w.weatherCode),
+        })
+      ) {
+        rainAutoLockAppliedRef.current = true;
+        setTouchGuardEnabled(true);
+      }
+      // R89：騎乘中檢查降雨臨近（語音警示；updateWeather 依賴為空陣列，
+      // 經 render 鏡像 ref 呼叫最新版）。
+      void checkRainProximityRef.current?.(lat, lon);
     }
   }, []);
+
+  // R89：降雨臨近檢查（render 鏡像 ref，updateWeather 依賴為空陣列）
+  const checkRainProximity = useCallback(async (lat: number, lon: number) => {
+    if (state.status !== "active") return;
+    const forecast = await fetchRainForecast(lat, lon);
+    if (!forecast) return;
+    const minutes = resolveRainAlertMinutes(forecast);
+    if (
+      minutes !== null &&
+      minutes <= RAIN_ALERT_MAX_MINUTES &&
+      rainAlertCooldownRef.current < Date.now()
+    ) {
+      void speakRainAlert(t("nav.rainAlert", { minutes }), settings.ttsEnabled);
+      rainAlertCooldownRef.current = Date.now() + RAIN_ALERT_COOLDOWN_MS;
+    }
+    // render 鏡像 ref 模式： GPS 回呼經由 checkRainProximityRef 呼叫最新版。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 同步 ref（供 GPS 回呼經由 ref 呼叫最新版）
+  useEffect(() => {
+    checkRainProximityRef.current = checkRainProximity;
+  }, [checkRainProximity]);
 
   const resolveInitialWeather = useCallback(
     async (
@@ -2678,6 +2842,7 @@ export default function MapScreen() {
       airDensityRef.current = calcAirDensity(
         weatherWithinStartBudget.temperature,
         weatherWithinStartBudget.humidity,
+        weatherWithinStartBudget.pressurePa,
       );
       return weatherWithinStartBudget;
     },
@@ -2864,7 +3029,7 @@ export default function MapScreen() {
 
   // ─── 自訂補給品觸發邏輯 ────────────────────────────────────────────────────────
   const triggerCustomSupplyReminder = useCallback(
-    async (supplyItem: any) => {
+    async (supplyItem: SupplyItem) => {
       if (!settings.supplyReminderEnabled) return;
       if (!supplyItem.enabled) return;
       const target = supplyItem.target === "water" ? "water" : "calorie";
@@ -2897,7 +3062,7 @@ export default function MapScreen() {
       } else if (supplyItem.triggerType === "distance") {
         shouldTrigger =
           currentDistance - tracker.lastTriggerDistance >=
-          supplyItem.triggerValue;
+          (supplyItem.triggerValue ?? Number.POSITIVE_INFINITY);
       }
 
       if (!shouldTrigger) return;
@@ -3265,41 +3430,9 @@ export default function MapScreen() {
     }
 
     if (pausedAtRef.current === null) pausedAtRef.current = Date.now();
-    if (rideLocationTrackingMode === "idle_monitor") return;
 
-    const pausedAtMs = pausedAtRef.current;
-    const delayMs = Math.max(
-      0,
-      settings.idleAutoPauseSeconds * 1000 - (Date.now() - pausedAtMs),
-    );
-    idlePauseTimerRef.current = setTimeout(() => {
-      if (
-        !shouldEnterIdleMonitor(
-          {
-            enabled: settings.idleAutoPauseEnabled,
-            idleTimeoutSeconds: settings.idleAutoPauseSeconds,
-          },
-          true,
-          pausedAtMs,
-          Date.now(),
-        )
-      )
-        return;
-
-      locationSubRef.current?.remove();
-      locationSubRef.current = null;
-      idleMonitorLastPositionRef.current = currentPosRef.current
-        ? { lat: currentPosRef.current.lat, lon: currentPosRef.current.lon }
-        : null;
-      setRideLocationTrackingMode("idle_monitor");
-      if (backgroundLocationDisclosureAcceptedRef.current) {
-        void setBackgroundLocationTrackingMode(
-          settings.gpsAccuracy || "standard",
-          "idle_monitor",
-        );
-      }
-    }, delayMs);
-
+    // idle_monitor feature was removed in R92/R95 - no automatic idle monitoring
+    // Manual pause/resume only
     return () => {
       if (idlePauseTimerRef.current) clearTimeout(idlePauseTimerRef.current);
       idlePauseTimerRef.current = null;
@@ -3309,975 +3442,8 @@ export default function MapScreen() {
     rideLocationTrackingMode,
     settings.gpsAccuracy,
     settings.idleAutoPauseEnabled,
-    settings.idleAutoPauseSeconds,
     settings.ttsEnabled,
     state.status,
-  ]);
-
-  // ─── GPS 訂閱 ──────────────────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    // 依據 lifecycle 規則：未開始騎乘時僅在 App 前台定位（支援釘選導航與目前位置）；
-    // 開始騎乘後不論前台、背景或鎖屏皆持續定位紀錄軌跡。
-    if (!shouldTrackRideLocation(mapRideActive, isAppForeground)) {
-      locationSubRef.current?.remove();
-      locationSubRef.current = null;
-      return;
-    }
-    let active = true;
-    let locationSubscription: Location.LocationSubscription | null = null;
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return;
-      notifPermRef.current = await requestNotificationPermission();
-
-      const isIdleMonitor = rideLocationTrackingMode === "idle_monitor";
-      const sub = await Location.watchPositionAsync(
-        {
-          accuracy: isIdleMonitor
-            ? Location.Accuracy.Balanced
-            : Location.Accuracy.BestForNavigation,
-          timeInterval: isIdleMonitor
-            ? IDLE_MONITOR_SAMPLE_INTERVAL_MS
-            : LOCATION_INTERVAL_SEC * 1000,
-          distanceInterval: isIdleMonitor
-            ? IDLE_MONITOR_DISTANCE_INTERVAL_M
-            : sportTrackingPolicy.gpsDistanceIntervalM,
-        },
-        (loc) => {
-          if (!active) return;
-          const { latitude, longitude, altitude, speed } = loc.coords;
-          const speedKmhRaw = (speed ?? 0) * 3.6;
-
-          const trackPointDecision = mapRideActive
-            ? evaluateTrackPoint(lastAcceptedTrackPointRef.current, {
-                latitude,
-                longitude,
-                timestamp: loc.timestamp,
-                accuracy: loc.coords.accuracy,
-                speed,
-              })
-            : { accepted: true, segmentStart: false };
-          if (mapRideActive && !trackPointDecision.accepted) {
-            // 軌跡品質檢核只決定「是否寫入軌跡」，不代表定位停止：仍須更新樣本時間，
-            // 否則自動暫停看門狗會把 GPS 品質不佳誤判成「完全沒有定位」而擅自暫停。
-            lastForegroundLocationSampleAtRef.current = Date.now();
-            receivedForegroundSampleSinceRideStartRef.current = true;
-            const rejectedState = stateRef.current;
-            const rejectedPolicy = getSportTrackingPolicy(
-              rejectedState.sportType,
-            ).autoPause;
-            const rejectedAutoPauseEnabled =
-              rejectedState.sportType !== "cycling" || settings.idleAutoPauseEnabled;
-            // 明確高速移動時仍要結束自動暫停；品質閘門擋下的樣本不寫入軌跡，
-            // 但不能讓騎乘永久卡在暫停狀態。
-            if (
-              rejectedState.status === "paused" &&
-              rejectedAutoPauseEnabled &&
-              rejectedPolicy.mode === "automatic" &&
-              normalizeAutoPauseSpeedKmh(Number(speed) * 3.6) >=
-                AUTO_PAUSE_RESUME_THRESHOLD
-            ) {
-              pausedAtRef.current = null;
-              dispatch({ type: "RESUME" });
-            }
-            return;
-          }
-          if (mapRideActive) {
-            lastAcceptedTrackPointRef.current = {
-              latitude,
-              longitude,
-              timestamp: loc.timestamp,
-              accuracy: loc.coords.accuracy,
-              speed,
-            };
-          }
-
-          if (isIdleMonitor) {
-            const previous = idleMonitorLastPositionRef.current;
-            const movementM = previous
-              ? haversineDistance(previous.lat, previous.lon, latitude, longitude)
-              : 0;
-            idleMonitorLastPositionRef.current = {
-              lat: latitude,
-              lon: longitude,
-            };
-            if (shouldResumeFromIdleMonitor(speedKmhRaw, movementM)) {
-              pausedAtRef.current = null;
-              setRideLocationTrackingMode("full");
-              dispatch({ type: "RESUME" });
-              if (backgroundLocationDisclosureAcceptedRef.current) {
-                void setBackgroundLocationTrackingMode(
-                  settings.gpsAccuracy || "standard",
-                  "full",
-                );
-              }
-            }
-            return;
-          }
-
-          // ── 純 GPS COG 航向 ───────────────────────────────────────────────────
-          // 最近三秒的連續軌跡向量是唯一方向來源；低速／無位移時維持上一次穩定航向，
-          // 絕不混入任何硬體方位或羅盤資料。
-          const locationAccuracyM = loc.coords.accuracy;
-          if (
-            locationAccuracyM !== null &&
-            locationAccuracyM !== undefined &&
-            locationAccuracyM <= 35
-          ) {
-            cogSamplesRef.current.push({
-              lat: latitude,
-              lon: longitude,
-              timestamp: loc.timestamp,
-              accuracyM: locationAccuracyM,
-            });
-            cogSamplesRef.current = cogSamplesRef.current.filter(
-              (sample) => sample.timestamp >= loc.timestamp - 10_000,
-            );
-          }
-          const freeRideCog = calculateCourseOverGround(cogSamplesRef.current);
-          const routeCog =
-            isNavigating && gpxRoute
-              ? resolveNavigationCog({
-                  position: { lat: latitude, lon: longitude },
-                  route: gpxRoute.points,
-                  fallbackCog: freeRideCog,
-                  // R20：帶入上一筆取樣的最近點索引，只掃描視窗內的點；提示失效
-                  // 時函式會自動退回完整掃描，結果與舊行為一致。
-                  hintIndex: nearestRouteIndexRef.current,
-                })
-              : { heading: freeRideCog, onTrack: false, nearestIndex: null };
-          if (isNavigating && gpxRoute) {
-            nearestRouteIndexRef.current = routeCog.nearestIndex;
-          }
-          const candidateHeading = routeCog.heading;
-          const hdg =
-            candidateHeading === null
-              ? headingRef.current
-              : stabilizeCogHeading(headingRef.current, candidateHeading);
-          headingRef.current = hdg;
-          // 天氣更新：除固定 5 分鐘輪詢外，長途騎乘跨區時以移動距離提前觸發。
-          const lastWeatherFetch = lastWeatherFetchRef.current;
-          if (
-            lastWeatherFetch &&
-            haversineDistance(
-              lastWeatherFetch.lat,
-              lastWeatherFetch.lon,
-              latitude,
-              longitude,
-            ) >= WEATHER_MOVE_TRIGGER_M
-          ) {
-            void updateWeather(latitude, longitude);
-          }
-          // R23：即時定位／偏離路線／坡度／軌跡只影響儀表與地圖圖層，屬低優先更新；
-          // 放進 transition 後不會與觸控、導航命令搶同一輪同步渲染。
-          startTransition(() => {
-            if (isNavigating && gpxRoute) setIsOffRoute(!routeCog.onTrack);
-            setCurrentPos({ lat: latitude, lon: longitude, heading: hdg });
-          });
-          // ── 鏡頭命令節流（R19）──────────────────────────────────────────────
-          // 同一次取樣最多只下一個置中命令與一個旋轉命令；Leaflet 端不再自行跟隨
-          // （見 `components/leaflet-map.tsx` 的 setCurrentPos），避免 RN 與 WebView
-          // 各自啟動一個動畫互相 cancel，造成按下開始後畫面抖動與持續卡頓。
-          const cameraNowMs = Date.now();
-          if (
-            followUser &&
-            (locationAccuracyM ?? Number.POSITIVE_INFINITY) <= 35
-          ) {
-            const previousCenter = lastFollowCameraCenterRef.current;
-            const movementSinceCamera = previousCenter
-              ? haversineDistance(
-                  previousCenter.lat,
-                  previousCenter.lon,
-                  latitude,
-                  longitude,
-                )
-              : Number.POSITIVE_INFINITY;
-            if (
-              shouldCommandCameraMove({
-                nowMs: cameraNowMs,
-                lastCommandedAtMs: lastCameraCommandAtRef.current,
-                distanceSinceLastCommandM: movementSinceCamera,
-              })
-            ) {
-              lastCameraCommandAtRef.current = cameraNowMs;
-              lastFollowCameraCenterRef.current = {
-                lat: latitude,
-                lon: longitude,
-              };
-              mapRef.current?.animateCamera(
-                { center: { latitude, longitude }, zoom: 17 },
-                { duration: 280 },
-              );
-            }
-          }
-          if (
-            followUser &&
-            candidateHeading !== null &&
-            shouldApplyCogRotation(locationCameraModeRef.current)
-          ) {
-            const bearingInstruction = resolveLocationCameraInstruction(
-              "heading-up",
-              candidateHeading,
-            );
-            if (
-              shouldCommandBearingChange({
-                nowMs: cameraNowMs,
-                lastCommandedAtMs: lastBearingCommandAtRef.current,
-                lastBearingDeg: lastAppliedBearingRef.current,
-                nextBearingDeg: bearingInstruction.bearing,
-              })
-            ) {
-              lastBearingCommandAtRef.current = cameraNowMs;
-              lastAppliedBearingRef.current = bearingInstruction.bearing;
-              requestAnimationFrame(() => {
-                applyBearingForLocationMode("heading-up", hdg);
-              });
-            }
-          }
-
-          const wd = windDataRef.current;
-          if (wd.speed > 0) {
-            setRelativeWindInfo(
-              getRelativeWindInfo(hdg, wd.direction, wd.speed * 3.6),
-            );
-          }
-
-          lastForegroundLocationSampleAtRef.current = Date.now();
-          if (mapRideActive) receivedForegroundSampleSinceRideStartRef.current = true;
-          const speedKmh = normalizeAutoPauseSpeedKmh(Number(speed) * 3.6);
-          const currentState = stateRef.current;
-
-          // ── 自動暫停/恢復（改進版本）──────────────────────────────────────────────
-          // 1. GPS 漂移過濾：距離小於 3m 時視為漂移，保持上一個有效速度
-          // 2. 速度平滑：使用 5 點滑動平均過濾速度抖動
-          // 3. 連續計數：需連續 4 次低速才暫停
-          // 4. 不對稱閾值：暫停 1.5 km/h，恢復 3 km/h（避免頻繁切換）
-
-          const displacementM = prevPosRef.current
-            ? haversineDistance(
-                prevPosRef.current.lat,
-                prevPosRef.current.lon,
-                latitude,
-                longitude,
-              )
-            : null;
-          const driftFilterM = sportTrackingPolicy.stationaryDriftThresholdM;
-          const governedAutoPausePolicy = getSportTrackingPolicy(
-            currentState.sportType,
-          ).autoPause;
-          const autoPausePolicy = governedAutoPausePolicy;
-          const shouldZeroReadings =
-            mapRideActive &&
-            shouldZeroLiveRideReadings({
-              rawSpeedKmh: speedKmh,
-              displacementM,
-              accuracyM: loc.coords.accuracy,
-              motionStill: motionStillRef.current,
-              pauseThresholdKmh: autoPausePolicy.speedBelowKmh,
-              driftThresholdM: driftFilterM,
-            });
-          const hasReliableMovement = hasReliableRideMovement({
-            speedKmh,
-            distanceM: displacementM,
-            accuracyM: loc.coords.accuracy,
-          });
-          const autoPauseSampleSec = Math.min(
-            5,
-            Math.max(
-              1,
-              resolveStatisticsIntervalSec(
-                lastLocationRef.current?.timestamp ?? null,
-                loc.timestamp,
-                10,
-              ) || LOCATION_INTERVAL_SEC,
-            ),
-          );
-          let smoothedSpeed = speedKmh;
-
-          // GPS 漂移過濾
-          if (prevPosRef.current) {
-            if (shouldZeroReadings) {
-              // 停紅燈或室內時的定位漂移不可延續上一筆速度。
-              smoothedSpeed = 0;
-              lastValidSpeedRef.current = 0;
-            } else {
-              // 有效移動，更新有效速度
-              lastValidSpeedRef.current = speedKmh;
-            }
-          }
-
-          // 速度平滑（5 點滑動平均）
-          speedWindowRef.current.push(smoothedSpeed);
-          const sportSpeedWindowSize =
-            stateRef.current.sportType === "running" ||
-            stateRef.current.sportType === "trail_running"
-              ? 3
-              : 5;
-          if (speedWindowRef.current.length > sportSpeedWindowSize)
-            speedWindowRef.current.shift();
-          const avgSpeed =
-            speedWindowRef.current.reduce((a, b) => a + b, 0) /
-            speedWindowRef.current.length;
-
-          // 自動暫停/恢復邏輯
-          let resumedFromAutomaticPause = false;
-          const autoPauseEnabledForSport =
-            currentState.sportType !== "cycling" ||
-            settings.idleAutoPauseEnabled;
-          const autoPauseResumeThresholdKmh =
-            resolveAutoPauseResumeThresholdKmh(
-              autoPausePolicy.speedBelowKmh,
-              AUTO_PAUSE_RESUME_THRESHOLD,
-            );
-          if (currentState.status === "active") {
-            const satisfiesStillness =
-              !autoPausePolicy.requiresStillness || motionStillRef.current;
-            const isBelowPauseThreshold =
-              speedKmh < autoPausePolicy.speedBelowKmh;
-            if (
-              autoPauseEnabledForSport &&
-              autoPausePolicy.mode === "automatic" &&
-              !hasReliableMovement &&
-              isBelowPauseThreshold &&
-              satisfiesStillness
-            ) {
-              lowSpeedCountRef.current += autoPauseSampleSec;
-              if (lowSpeedCountRef.current >= autoPausePolicy.stillForSeconds) {
-                lowSpeedCountRef.current = 0;
-                pausedElapsedRef.current = currentState.elapsed;
-                dispatch({ type: "PAUSE", source: "automatic" });
-                // 暫停不刪除已通過品質檢核的原始 GPS 點；僅禁止其進入移動統計。
-                dispatch({
-                  type: "LOCATION_UPDATE",
-                  point: {
-                    latitude,
-                    longitude,
-                    altitude: altitude ?? 0,
-                    speed: speed ?? 0,
-                    timestamp: loc.timestamp,
-                    recordedDuringPause: true,
-                  },
-                  power: 0,
-                  calories: 0,
-                  ascent: 0,
-                });
-                const pausedRecoverySession = recoverySessionRef.current;
-                if (pausedRecoverySession) {
-                  addTrackPoint(
-                    pausedRecoverySession,
-                    {
-                      timestamp: loc.timestamp,
-                      latitude,
-                      longitude,
-                      altitude: altitude ?? undefined,
-                      speed: speed ?? undefined,
-                      accuracy: loc.coords.accuracy ?? undefined,
-                      heading: hdg,
-                      recordedDuringPause: true,
-                    },
-                    pausedRecoverySession.trackPoints.at(-1),
-                  );
-                  queueRecoverySnapshot(pausedRecoverySession);
-                }
-                dispatch({ type: "LIVE_READINGS_STATIONARY" });
-                if (settings.vibrationEnabled) vibrateMedium();
-                return;
-              }
-            } else if (
-              autoPausePolicy.mode === "suggest" &&
-              avgSpeed < autoPausePolicy.speedBelowKmh
-            ) {
-              lowSpeedCountRef.current += autoPauseSampleSec;
-              if (
-                lowSpeedCountRef.current >= autoPausePolicy.stillForSeconds &&
-                !hikingPauseSuggestedRef.current
-              ) {
-                hikingPauseSuggestedRef.current = true;
-                Alert.alert(
-                  "登山停留提示",
-                  "已偵測到長時間低速停留。登山模式不會自動暫停；若正在休息，可手動暫停以保持移動時間精確。",
-                );
-              }
-            } else if (speedKmh >= autoPauseResumeThresholdKmh) {
-              lowSpeedCountRef.current = 0;
-              hikingPauseSuggestedRef.current = false;
-            }
-          } else if (
-            currentState.status === "paused" &&
-            autoPauseEnabledForSport &&
-            autoPausePolicy.mode === "automatic" &&
-            hasReliableMovement &&
-            speedKmh >= autoPauseResumeThresholdKmh
-          ) {
-            lowSpeedCountRef.current = 0;
-            dispatch({ type: "RESUME" });
-            // reducer 狀態在此回呼內尚未更新；必須讓本次可信點繼續進入統計，
-            // 不能因恢復而遺失第一個有效移動 GPS 區間。
-            resumedFromAutomaticPause = true;
-          }
-
-          if (shouldZeroReadings) {
-            // 不追加軌跡、不更新距離／均速／爬升／卡路里；只讓即時速度與功率安全歸零。
-            powerWindowRef.current = [];
-            prevSpeedMsRef.current = 0;
-            // 每一筆靜止樣本都前移距離參考點，避免 GPS 漂移累積到門檻後被誤認為真正騎乘。
-            lastLocationRef.current = loc;
-            prevPosRef.current = { lat: latitude, lon: longitude };
-            prevAltRef.current = altitude ?? null;
-            setCurrentGrade(0);
-            dispatch({ type: "LIVE_READINGS_STATIONARY" });
-            return;
-          }
-
-          // 即時軌跡
-          if (mapRideActive) {
-            startTransition(() => {
-              setLiveTrail((prev) => [
-                ...prev,
-                {
-                  latitude,
-                  longitude,
-                  segmentStart: trackPointDecision.segmentStart || undefined,
-                },
-              ]);
-            });
-            if (trackPointDecision.segmentStart) {
-              prevPosRef.current = { lat: latitude, lon: longitude };
-              prevAltRef.current = altitude ?? null;
-              gradeWindowRef.current = [];
-              liveGradeRef.current = 0;
-            }
-          }
-
-          // 即時坡度：6 m 最小區間、±20% 離群限制與 5 點滑動平均，兼顧反應性與 GPS 雜訊保護。
-          if (
-            prevPosRef.current &&
-            prevAltRef.current !== null &&
-            altitude !== null
-          ) {
-            const d = haversineDistance(
-              prevPosRef.current.lat,
-              prevPosRef.current.lon,
-              latitude,
-              longitude,
-            );
-            if (d >= 6) {
-              const rawGrade = ((altitude - prevAltRef.current) / d) * 100;
-              // 過濾 GPS 異常值，避免單點海拔跳動污染功率與儀表。
-              if (Math.abs(rawGrade) <= 20) {
-                gradeWindowRef.current.push(rawGrade);
-                if (gradeWindowRef.current.length > 5)
-                  gradeWindowRef.current.shift();
-                const smoothed =
-                  gradeWindowRef.current.reduce((a, b) => a + b, 0) /
-                  gradeWindowRef.current.length;
-                const nextGrade = Math.round(smoothed * 10) / 10;
-                liveGradeRef.current = nextGrade;
-                startTransition(() => setCurrentGrade(nextGrade));
-              }
-              // 更新參考點（僅在距離足夠時更新）
-              prevPosRef.current = { lat: latitude, lon: longitude };
-              if (altitude !== null) prevAltRef.current = altitude;
-            }
-          } else {
-            // 初始化參考點
-            prevPosRef.current = { lat: latitude, lon: longitude };
-            if (altitude !== null) prevAltRef.current = altitude;
-          }
-
-          // GPX 導航
-          if (isNavigating && gpxRoute && gpxRoute.points.length > 0) {
-            updateRouteProgress(latitude, longitude);
-          }
-
-          // 軌跡點始終記錄，其他數據僅在 active 狀態下更新
-          if (currentState.status !== "active" && !resumedFromAutomaticPause) {
-            dispatch({
-              type: "LOCATION_UPDATE",
-              point: {
-                latitude,
-                longitude,
-                altitude: altitude ?? 0,
-                speed: speed ?? 0,
-                timestamp: loc.timestamp,
-                recordedDuringPause: true,
-              },
-              power: 0,
-              calories: 0,
-              ascent: 0,
-            });
-            const pausedRecoverySession = recoverySessionRef.current;
-            if (pausedRecoverySession) {
-              addTrackPoint(
-                pausedRecoverySession,
-                {
-                  timestamp: loc.timestamp,
-                  latitude,
-                  longitude,
-                  altitude: altitude ?? undefined,
-                  speed: speed ?? undefined,
-                  accuracy: loc.coords.accuracy ?? undefined,
-                  heading: hdg,
-                  recordedDuringPause: true,
-                },
-                pausedRecoverySession.trackPoints.at(-1),
-              );
-              queueRecoverySnapshot(pausedRecoverySession);
-            }
-            return;
-          }
-
-          // ─── 騎乘計算 ─────────────────────────────────────────────────────
-          // 功率與 UI 讀取同一個已平滑、已限幅的即時坡度，不直接使用相鄰 GPS 原始高度差。
-          let grade = liveGradeRef.current;
-          let distanceM = 0;
-          const previousLocation = lastLocationRef.current;
-          const statisticsIntervalSec = !trackPointDecision.segmentStart
-            ? resolveStatisticsIntervalSec(
-                previousLocation?.timestamp ?? null,
-                loc.timestamp,
-              )
-            : 0;
-          if (
-            !trackPointDecision.segmentStart &&
-            lastLocationRef.current &&
-            statisticsIntervalSec > 0
-          ) {
-            const candidateDistanceM = haversineDistance(
-              lastLocationRef.current.coords.latitude,
-              lastLocationRef.current.coords.longitude,
-              latitude,
-              longitude,
-            );
-            const impliedSpeedKmh =
-              (candidateDistanceM / statisticsIntervalSec) * 3.6;
-            if (
-              Number.isFinite(candidateDistanceM) &&
-              candidateDistanceM >= 0.5 &&
-              impliedSpeedKmh <= 110
-            ) {
-              distanceM = candidateDistanceM;
-            }
-          }
-          if (trackPointDecision.segmentStart) {
-            // 背景／定位中斷後開啟新資料段，不能用舊段高度跨距離推導爬升或下降。
-            liveElevationFilterRef.current = createLiveElevationFilterState();
-            liveGradeRef.current = 0;
-          }
-          const elevationDelta = acceptLiveElevationDelta(
-            liveElevationFilterRef.current,
-            altitude,
-            distanceM,
-          );
-          const ascent = elevationDelta.ascentM;
-          lastLocationRef.current = loc;
-
-          const headwindMs = getHeadwindMs(
-            headingRef.current,
-            windDataRef.current.direction,
-            windDataRef.current.speed * 3.6,
-          );
-          // R44：同步給核心洞察面板（功率指導需要最新逆風分量）。
-          headwindMsRef.current = headwindMs;
-          const currentWeather = weatherRef.current;
-          if (currentWeather) {
-            const summary = environmentSummaryRef.current;
-            summary.sampleCount += 1;
-            summary.temperatureTotal += currentWeather.temperature;
-            summary.humidityTotal += currentWeather.humidity;
-            summary.windSpeedTotal += currentWeather.windSpeed;
-            summary.headwindTotal += headwindMs;
-            summary.precipitationTotal += currentWeather.precipitationProb;
-            summary.latestWeatherCode = currentWeather.weatherCode;
-            summary.hadLiveWeather = true;
-          }
-          // 功率、卡路里與平均功率積分使用同一條已接受的距離／時間資料鏈，
-          // 不讓單筆 GPS 原始速度飆點將虛擬功率及消耗量放大。
-          const currentSpeedMs = resolveStatisticsSpeedMs({
-            acceptedDistanceM: distanceM,
-            intervalSec: statisticsIntervalSec,
-            rawSpeedMs: speed,
-          });
-          const statisticsSpeedKmh = currentSpeedMs * 3.6;
-          // 只有同時通過 GPS 位移／精度與速度門檻的區間才能進入移動時間、距離、
-          // 功率及熱量統計。原始點仍保留到 route，以供 GPX/FIT 匯出與後續重算。
-          const countMovingTime =
-            statisticsIntervalSec > 0 &&
-            hasReliableMovement &&
-            statisticsSpeedKmh >= autoPausePolicy.speedBelowKmh;
-          const movingStatisticsIntervalSec = countMovingTime
-            ? statisticsIntervalSec
-            : 0;
-          const isCyclingSport = currentState.sportType === "cycling";
-          const rawPower = isCyclingSport
-            ? calculatePower({
-                speedMs: currentSpeedMs,
-                prevSpeedMs: prevSpeedMsRef.current,
-                intervalSec: movingStatisticsIntervalSec,
-                gradePct: grade,
-                windSpeedMs: headwindMs,
-                riderMassKg: settings.weight,
-                bikeMassKg: settings.bikeWeight ?? DEFAULT_ROAD_BIKE_MASS_KG,
-                airDensityKgM3: airDensityRef.current,
-              })
-            : 0;
-          const boundedVirtualPower = clampVirtualPowerForRider(
-            rawPower,
-            estimateFtpW,
-          );
-          prevSpeedMsRef.current = currentSpeedMs;
-          if (isCyclingSport) powerWindowRef.current.push(boundedVirtualPower);
-          if (powerWindowRef.current.length > 5) powerWindowRef.current.shift();
-          const power = isCyclingSport
-            ? Math.round(
-                powerWindowRef.current.reduce((a, b) => a + b, 0) /
-                  Math.max(1, powerWindowRef.current.length),
-              )
-            : 0;
-          const maxPowerCandidate =
-            isCyclingSport &&
-            powerWindowRef.current.length >= 3 &&
-            isTrustworthyVirtualPowerPeak(
-              power,
-              estimateFtpW,
-              distanceM,
-              statisticsIntervalSec,
-            )
-              ? power
-              : 0;
-          // R53：VAM 原本由主畫面的 `live` 推導；現改為在此以當前軌跡即時計算，
-          // 讓主畫面不再訂閱高頻讀數（B2 效能重構）。
-          const sportVam = calculateVamMPerHour(
-            currentState.route.slice(-20).map((point) => ({
-              altitudeM: point.altitude,
-              timestamp: point.timestamp,
-            })),
-          );
-          const calIncrement = isCyclingSport
-            ? calculatePersonalizedCalories({
-                powerW: power,
-                hasMeasuredPower: power > 0,
-                speedKmh: statisticsSpeedKmh,
-                gradePct: grade,
-                riderWeightKg: settings.weight,
-                ftpW: estimateFtpW,
-                intervalSec: movingStatisticsIntervalSec,
-                temperatureC: currentWeather?.temperature,
-                humidityPct: currentWeather?.humidity,
-                weatherCode: currentWeather?.weatherCode,
-                precipitationProb: currentWeather?.precipitationProb,
-                headwindMs,
-              }).kcal
-            : estimateSportCalories({
-                sportType: currentState.sportType,
-                weightKg: settings.weight,
-                durationSec: movingStatisticsIntervalSec,
-                speedKmh: statisticsSpeedKmh,
-                gradePct: grade,
-                vamMPerHour: sportVam,
-              });
-
-          dispatch({
-            type: "LOCATION_UPDATE",
-            point: {
-              latitude,
-              longitude,
-              altitude: altitude ?? 0,
-              speed: speed ?? 0,
-              timestamp: loc.timestamp,
-              segmentStart: trackPointDecision.segmentStart || undefined,
-            },
-            power,
-            calories: calIncrement,
-            ascent,
-            descent: elevationDelta.descentM,
-            acceptedElevationM: elevationDelta.acceptedAltitudeM,
-            distanceM,
-            intervalSec: statisticsIntervalSec,
-            countMovingTime,
-            powerSource: isCyclingSport ? "estimated" : "unavailable",
-            caloriesSource: isCyclingSport ? "power-estimate" : "met-estimate",
-            maxPowerCandidate,
-          });
-
-          const sweatResult = calculateSweatLoss({
-            weightKg: settings.weight,
-            heightCm: settings.height,
-            powerW: power,
-            speedKmh,
-            ascentPerInterval: ascent,
-            gradePct: grade,
-            intervalSec: movingStatisticsIntervalSec,
-            temperatureC: currentWeather?.temperature ?? 20,
-            humidityPct: currentWeather?.humidity ?? 60,
-            weatherCode: currentWeather?.weatherCode ?? 3,
-            isDaylight: currentWeather
-              ? new Date().getHours() >= 6 && new Date().getHours() < 18
-              : false,
-            ftpW: estimateFtpW,
-            headwindMs: currentWeather ? headwindMs : 0,
-            precipitationProb: currentWeather?.precipitationProb ?? 0,
-            ageYears: estimateAgeYears ?? 32,
-            calibrationMultiplier: settings.sweatRateCalibrationMultiplier,
-            environmentSource: currentWeather
-              ? "live-weather"
-              : "offline-baseline",
-          });
-          dispatch({
-            type: "SWEAT_UPDATE",
-            sweatLossMl: sweatResult.sweatLossMl,
-            sweatRatePerHour: sweatResult.sweatRatePerHour,
-            intensityLabel: sweatResult.intensityLabel,
-          });
-
-          const recoverySession = recoverySessionRef.current;
-          if (recoverySession) {
-            const trackPoint = {
-              timestamp: loc.timestamp ?? Date.now(),
-              latitude,
-              longitude,
-              altitude: altitude ?? undefined,
-              speed: speed ?? undefined,
-              accuracy: loc.coords.accuracy ?? undefined,
-              heading: hdg,
-              segmentStart: trackPointDecision.segmentStart || undefined,
-            };
-            addTrackPoint(
-              recoverySession,
-              trackPoint,
-              recoverySession.trackPoints.at(-1),
-            );
-            recoverySession.stats.caloriesBurned += calIncrement;
-            recoverySession.stats.waterLoss += sweatResult.sweatLossMl;
-            queueRecoverySnapshot(recoverySession);
-          }
-
-          // 本輪強度樣本（回顧式，R26）：只累加通過移動判定的樣本，O(1) 且不觸發任何 state 更新。
-          // 這些樣本**不會**改動本輪門檻，只在按下「已補給／已補水」時用來重算下一輪門檻。
-          if (countMovingTime && movingStatisticsIntervalSec > 0) {
-            roundEffortRef.current = accumulateRoundEffort(
-              roundEffortRef.current,
-              {
-                movingSec: movingStatisticsIntervalSec,
-                gradePct: grade,
-                speedKmh: statisticsSpeedKmh,
-                intensityFactor: isCyclingSport
-                  ? Math.min(2, power / Math.max(1, estimateFtpW))
-                  : 1,
-              },
-            );
-          }
-          const supplyPlanInput: SupplyPlanInput = {
-            mode: settings.supplyCalculationMode,
-            sportType: currentState.sportType,
-            calorieThresholdKcal: settings.calorieThreshold,
-            waterThresholdMl: hydrationThresholdMl,
-            elapsedSec: currentState.elapsed,
-            riderWeightKg: settings.weight,
-            ftpW: estimateFtpW,
-            intensityFactor: isCyclingSport
-              ? Math.min(2, power / Math.max(1, estimateFtpW))
-              : 1,
-            sweatRatePerHour: sweatResult.sweatRatePerHour,
-            environmentLoad: sweatResult.environmentLoad,
-            weatherAvailable: Boolean(currentWeather),
-            temperatureC: currentWeather?.temperature,
-            humidityPct: currentWeather?.humidity,
-            weatherCode: currentWeather?.weatherCode,
-            isFirstWaterCountdown: false,
-            energyServingCarbohydrateG: settings.energyServingCarbohydrateG,
-            energyCarbohydrateHourlyLimitMode:
-              settings.energyCarbohydrateHourlyLimitMode,
-            energyCarbohydrateHourlyLimitG:
-              settings.energyCarbohydrateHourlyLimitG,
-          };
-          // 記住這份輸入：確認補給時要用同一組條件＋上一輪騎乘強度重算下一輪門檻。
-          lastSupplyPlanInputRef.current = supplyPlanInput;
-          const supplyPlan = createSupplyPlan(supplyPlanInput);
-          // 計畫內容不變時不建立新物件，避免每個 GPS 點都觸發一次多餘的 state 變更。
-          const supplyPlanSignature = createSupplyPlanSignature(supplyPlan);
-          if (supplyPlanSignature !== activeSupplyPlanSignatureRef.current) {
-            activeSupplyPlanSignatureRef.current = supplyPlanSignature;
-            setActiveSupplyPlan(supplyPlan);
-          }
-          const isSmartEnergyMode =
-            settings.supplyReminderEnabled && smartEnergySupplyEnabled;
-          const isSmartWaterMode =
-            settings.supplyReminderEnabled && smartWaterSupplyEnabled;
-          const hasSmartSupplyChannel = isSmartEnergyMode || isSmartWaterMode;
-          const currentRound = supplyCountdownRoundRef.current;
-          // 本輪倒數長度鎖定後保持固定，不隨環境、功率或天氣更新而飄移；
-          // 只有使用者按下「已補給／已補水」時才會以當下資料重建該類別的倒數。
-          const nextRound = hasSmartSupplyChannel
-            ? (currentRound ??
-              createSupplyCountdownRound(supplyPlan, currentState.elapsed))
-            : null;
-          if (hasSmartSupplyChannel && nextRound) {
-            syncSupplyCountdownRound(nextRound);
-          }
-          const newCalories = currentState.calories + calIncrement;
-          const newSweatSince =
-            currentState.sweatSinceLastRefill + sweatResult.sweatLossMl;
-          // 進度條以「本輪倒數已過比例」呈現；沒有本輪資料時退回 0。
-          const calorieCountdownDurationSec =
-            supplyCountdownDurationSec(nextRound, "calorie") ?? 0;
-          const waterCountdownDurationSec =
-            supplyCountdownDurationSec(nextRound, "water") ?? 0;
-          const calorieCountdownElapsedSec = nextRound
-            ? Math.max(0, (Date.now() - nextRound.calorieStartedAtMs) / 1_000)
-            : 0;
-          const waterCountdownElapsedSec = nextRound
-            ? Math.max(0, (Date.now() - nextRound.waterStartedAtMs) / 1_000)
-            : 0;
-          const manualEnergyKind: SupplyIntervalKind | null =
-            settings.supplyReminderEnabled && !isSmartEnergyMode
-              ? settings.supplyEnergyTimeIntervalEnabled
-                ? "energy-time"
-                : settings.supplyEnergyDistanceIntervalEnabled
-                  ? "energy-distance"
-                  : null
-              : null;
-          const manualWaterKind: SupplyIntervalKind | null =
-            settings.supplyReminderEnabled && !isSmartWaterMode
-              ? settings.supplyWaterTimeIntervalEnabled
-                ? "water-time"
-                : settings.supplyWaterDistanceIntervalEnabled
-                  ? "water-distance"
-                  : null
-              : null;
-          const manualEnergyProgress =
-            manualEnergyKind === "energy-time"
-              ? (currentState.elapsed -
-                  (intervalSupplyTrackerRef.current[manualEnergyKind] ?? 0)) /
-                Math.max(1, settings.supplyEnergyTimeIntervalMinutes * 60)
-              : manualEnergyKind === "energy-distance"
-                ? (currentState.distance / 1000 -
-                    (intervalSupplyTrackerRef.current[manualEnergyKind] ?? 0)) /
-                  Math.max(0.1, settings.supplyEnergyDistanceIntervalKm)
-                : 0;
-          const manualWaterProgress =
-            manualWaterKind === "water-time"
-              ? (currentState.elapsed -
-                  (intervalSupplyTrackerRef.current[manualWaterKind] ?? 0)) /
-                Math.max(1, settings.supplyWaterTimeIntervalMinutes * 60)
-              : manualWaterKind === "water-distance"
-                ? (currentState.distance / 1000 -
-                    (intervalSupplyTrackerRef.current[manualWaterKind] ?? 0)) /
-                  Math.max(0.1, settings.supplyWaterDistanceIntervalKm)
-                : 0;
-          const calPct =
-            isSmartEnergyMode && nextRound
-              ? Math.min(
-                  1,
-                  calorieCountdownElapsedSec /
-                    Math.max(1, calorieCountdownDurationSec),
-                )
-              : manualEnergyKind
-                ? Math.min(1, Math.max(0, manualEnergyProgress))
-                : Math.min(1, newCalories / supplyPlan.calorieTriggerKcal);
-          const waterPct =
-            isSmartWaterMode && nextRound
-              ? Math.min(
-                  1,
-                  waterCountdownElapsedSec /
-                    Math.max(1, waterCountdownDurationSec),
-                )
-              : manualWaterKind
-                ? Math.min(1, Math.max(0, manualWaterProgress))
-                : Math.min(1, newSweatSince / supplyPlan.waterTriggerMl);
-
-          // 進度條以 setValue 直接更新，避免 Animated.timing(useNativeDriver: false)
-          // 每 GPS 取樣（~3 秒）都會重啟、佔用 JS thread（R21）。
-          // 再以量化值過濾：只有跨過 0.5% 一格才真的推送，因為 setValue 仍會讓
-          // Animated.View 重繪一次，而倒數每秒只前進 0.055%，每個取樣都推送純屬浪費（R22）。
-          const nextCalorieBar = resolveSupplyProgressUpdate(
-            lastCalorieAnimTargetRef.current,
-            calPct,
-          );
-          if (nextCalorieBar !== null) {
-            lastCalorieAnimTargetRef.current = nextCalorieBar;
-            calorieAnim.setValue(nextCalorieBar);
-          }
-          const nextWaterBar = resolveSupplyProgressUpdate(
-            lastWaterAnimTargetRef.current,
-            waterPct,
-          );
-          if (nextWaterBar !== null) {
-            lastWaterAnimTargetRef.current = nextWaterBar;
-            waterAnim.setValue(nextWaterBar);
-          }
-
-          // 智慧模式改由「本輪倒數歸零」觸發；提醒不因坡度而被延後或抑制。
-          const calorieDue =
-            settings.supplyReminderEnabled &&
-            isSmartEnergyMode &&
-            isSupplyCountdownDue(nextRound, "calorie");
-          if (
-            calorieDue &&
-            !calorieReminderSentRef.current &&
-            !pendingCalorieRef.current
-          ) {
-            calorieReminderSentRef.current = true;
-            triggerSupplyReminder("calorie", supplyPlan);
-          }
-
-          const waterDue =
-            settings.supplyReminderEnabled &&
-            isSmartWaterMode &&
-            isSupplyCountdownDue(nextRound, "water");
-          if (
-            waterDue &&
-            !waterReminderSentRef.current &&
-            !pendingWaterRef.current
-          ) {
-            waterReminderSentRef.current = true;
-            triggerSupplyReminder("water", supplyPlan);
-          }
-
-          // ── 自訂補給品觸發 ──
-          if (
-            settings.supplyReminderEnabled &&
-            settings.supplyItems &&
-            settings.supplyItems.length > 0
-          ) {
-            for (const supplyItem of settings.supplyItems) {
-              triggerCustomSupplyReminder(supplyItem);
-            }
-          }
-          // 間隔補給提醒只由下方的 10 秒 timer 驅動：這裡（每個 GPS 取樣）
-          // 再呼叫一次只是重複建立相同的判定物件與 reduce，對即時性毫無幫助（R22）。
-
-          if (
-            notifPermRef.current &&
-            settings.notificationEnabled &&
-            currentState.elapsed % 30 === 0
-          ) {
-          }
-        },
-      );
-      if (!active) {
-        sub.remove();
-        return;
-      }
-      locationSubscription = sub;
-      locationSubRef.current = sub;
-    })();
-
-    return () => {
-      active = false;
-      locationSubscription?.remove();
-      if (locationSubRef.current === locationSubscription)
-        locationSubRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    applyBearingForLocationMode,
-    followUser,
-    mapRideActive,
-    isNavigating,
-    gpxRoute,
-    rideLocationTrackingMode,
-    settings,
   ]);
 
   // Android 在室內、靜止或尚未鎖定 GPS 時可能完全不送出 speed 樣本。無樣本滿足既有
@@ -4394,12 +3560,29 @@ export default function MapScreen() {
     pausedAtRef.current = null;
     idleMonitorLastPositionRef.current = null;
     pausedElapsedRef.current = 0;
+    // R76：騎乘開始的錨點重置必須在同步段（dispatch 之前），
+    // 避免延遲初始化中的重置覆寫已開始的軌跡錨點。
+    lastLocationRef.current = null;
+    lastAcceptedTrackPointRef.current = null;
+    lastBgSyncTsRef.current = 0;
+    pendingStartTrackPointRef.current = null;
+    // R79：前景軌跡寫入閘門重置（不得殘留上一趟的背景狀態）。
+    foregroundTrailHoldRef.current = false;
     // 開始按鈕的 busy 回饋已由 StartRideButton 葉節點處理；此處一次提交必要騎乘狀態，
     // 不再先讓大型 MapScreen 為 isStarting／transition pending 重繪，再提交 START。
     console.time("StartRide_Immediate");
     rideStartCommitRequestedAtRef.current = Date.now();
     console.time("StartRide_ReactCommit");
     dispatch({ type: "START", hydrationThresholdMl });
+    // R89：新騎乘重置偏離／抵達狀態。
+    offRouteSinceMsRef.current = null;
+    arrivalConfirmCountRef.current = 0;
+    reroutePromptShownRef.current = false;
+    offRouteAlertSuppressedRef.current = false;
+    lastSpokenTurnIndexRef.current = null;
+    // R117：開始騎乘時引導電池最佳化（每版本一次）。
+    batteryOptimizationPromptRef.current();
+    mapRideActiveRef.current = true;
     setMapRideActive(true);
     setRideLocationTrackingMode((previous) =>
       previous === "full" ? previous : "full",
@@ -4457,9 +3640,6 @@ export default function MapScreen() {
     waterAnim.setValue(0);
     lastCalorieAnimTargetRef.current = 0;
     lastWaterAnimTargetRef.current = 0;
-    lastLocationRef.current = null;
-    lastAcceptedTrackPointRef.current = null;
-    lastBgSyncTsRef.current = 0;
     setLiveTrail((previous) => (previous.length === 0 ? previous : []));
     setCurrentGrade((previous) => (previous === 0 ? previous : 0));
     prevAltRef.current = null;
@@ -4467,7 +3647,7 @@ export default function MapScreen() {
     liveElevationFilterRef.current = createLiveElevationFilterState();
     liveGradeRef.current = 0;
     powerWindowRef.current = [];
-    gradeWindowRef.current = [];
+    gradeWindowRef.current = createLiveGradeState();
     environmentSummaryRef.current = {
       sampleCount: 0,
       temperatureTotal: 0,
@@ -4744,6 +3924,246 @@ export default function MapScreen() {
    * 點擊後立即顯示「進行中」狀態（初始化含權限、位置與天氣預取，最長約 1.5 秒），
    * 並以 ref 防止重複觸發；無論流程成功、失敗或權限被拒都會解除該狀態。
    */
+  // ─── GPS Handler Hook（R129：GPS 訂閱與軌跡處理抽離到 lib/use-gps-handler.ts）───
+  // R89：持續偏離後由使用者確認的重新規劃——以「目前位置 → 原路線終點」重抓路線，
+  // 並以 replaceExisting 直接替換所有導航圖層（不經「清除先前導航路徑？」確認）。
+  const handleRerouteFromOffRoute = useCallback(async () => {
+    const currentPosNow = currentPosRef.current;
+    const currentRoute = gpxRouteRef.current;
+    if (!currentPosNow || !currentRoute) return;
+    const endPoint = currentRoute.points.at(-1);
+    if (!endPoint) return;
+    try {
+      const reroute = await fetchBikeRoute(
+        { latitude: currentPosNow.lat, longitude: currentPosNow.lon },
+        { latitude: endPoint.lat, longitude: endPoint.lon },
+        preferCycleway,
+        familiarCells,
+      );
+      if (reroute) {
+        const rerouteGpx: GpxRoute = {
+          name: t("nav.rerouteTitle"),
+          points: reroute.coordinates.map((p) => ({
+            lat: p.latitude,
+            lon: p.longitude,
+            ele: 0,
+          })),
+          totalDistance: reroute.distanceM,
+          totalAscent: 0,
+          totalDescent: 0,
+          estimatedDuration: reroute.durationSec,
+          estimatedCalories: 0,
+          elevationProfile: [],
+          gradientDistribution: {},
+          avgGradient: 0,
+          maxGradient: 0,
+        };
+        startPinnedNavigationRoute(rerouteGpx, "", { replaceExisting: true });
+      }
+    } finally {
+      reroutePromptShownRef.current = false;
+      offRouteSinceMsRef.current = null;
+    }
+  }, [familiarCells, preferCycleway, startPinnedNavigationRoute, t]);
+
+  // R89：render 鏡像 ref——GPS hook 以 ref 呼叫最新版 handler（watch 不因函式身分變化重建）。
+  useEffect(() => {
+    handleRerouteFromOffRouteRef.current = handleRerouteFromOffRoute;
+  }, [handleRerouteFromOffRoute]);
+
+  const gpsTriggerSupplyReminder = useCallback(
+    (kind: string, plan: SupplyPlan) => {
+      void triggerSupplyReminder(kind as "calorie" | "water", plan);
+    },
+    [triggerSupplyReminder],
+  );
+
+  // R117：電池最佳化引導（Android；同一 App 版本只提示一次，避免背景記錄被系統中斷）。
+  const maybePromptBatteryOptimizationForRide = useCallback(async () => {
+    if (Platform.OS !== "android") return;
+    try {
+      const lastPromptedVersion = await loadBatteryOptimizationPromptVersion();
+      const currentVersion = nativeApplicationVersion ?? "";
+      if (
+        !shouldPromptBatteryOptimization({
+          platform: Platform.OS,
+          lastPromptedVersion,
+          currentVersion,
+        })
+      )
+        return;
+      await saveBatteryOptimizationPromptVersion(currentVersion);
+      Alert.alert(t("dashboard.batteryOptTitle"), t("dashboard.batteryOptBody"), [
+        { text: t("dashboard.batteryOptLater"), style: "cancel" },
+        {
+          text: t("dashboard.batteryOptGo"),
+          onPress: () => {
+            void IntentLauncher.startActivityAsync(
+              IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS,
+            ).catch(() => undefined);
+          },
+        },
+      ]);
+    } catch (error) {
+      reportRecoverableIssue("[BackgroundGuard] 電池最佳化引導失敗", error);
+    }
+  }, [t]);
+  /** R117：render 鏡像 ref（騎乘開始同步段以 ref 呼叫最新版）。 */
+  const batteryOptimizationPromptRef = useRef<() => Promise<void>>(async () => {});
+  batteryOptimizationPromptRef.current = maybePromptBatteryOptimizationForRide;
+
+  // R111：團騎工作階段（WebSocket relay；連線集中在 lib/use-group-ride-session.ts）。
+  const groupRideSession = useGroupRideSession();
+  const groupRidePublishRef = useRef(groupRideSession.publishSelf);
+  groupRidePublishRef.current = groupRideSession.publishSelf;
+  const groupRideMembers = groupRideSession.members;
+  /** R111：隊友超過 60 秒無更新視為 stale（灰色顯示）。 */
+  const isGroupRideMemberStale = useCallback(
+    (updatedAtMs: number) => Date.now() - updatedAtMs > 60_000,
+    [],
+  );
+  const groupRideMarkers = useMemo(
+    () =>
+      groupRideMembers.map((member) => ({
+        id: member.id,
+        name: member.name,
+        lat: member.latitude,
+        lon: member.longitude,
+        stale: isGroupRideMemberStale(member.updatedAtMs),
+      })),
+    [groupRideMembers, isGroupRideMemberStale],
+  );
+
+  const gpsRefs = {
+    mapRideActiveRef,
+    isNavigatingRef,
+    gpxRouteRef,
+    stateRef,
+    mapRef,
+    followUserRef,
+    locationCameraModeRef,
+    headingRef,
+    lastLocationRef,
+    lastAcceptedTrackPointRef,
+    prevPosRef,
+    prevAltRef,
+    cogSamplesRef,
+    speedWindowRef,
+    powerWindowRef,
+    gradeWindowRef,
+    liveGradeRef,
+    liveElevationFilterRef,
+    lastForegroundLocationSampleAtRef,
+    receivedForegroundSampleSinceRideStartRef,
+    lowSpeedCountRef,
+    pausedAtRef,
+    idlePauseTimerRef,
+    idleMonitorLastPositionRef,
+    motionStillRef,
+    backgroundLocationDisclosureAcceptedRef,
+    lastAppliedBearingRef,
+    lastBearingCommandAtRef,
+    lastCameraCommandAtRef,
+    lastFollowCameraCenterRef,
+    windDataRef,
+    weatherRef,
+    lastWeatherFetchRef,
+    airDensityRef,
+    headwindMsRef,
+    environmentSummaryRef,
+    recoverySessionRef,
+    lastSupplyPlanInputRef,
+    activeSupplyPlanSignatureRef,
+    supplyCountdownRoundRef,
+    intervalSupplyTrackerRef,
+    supplyItemsTrackerRef,
+    roundEffortRef,
+    checkRainProximityRef,
+    rainAlertCooldownRef,
+    nearestRouteIndexRef,
+    lastValidSpeedRef,
+    prevSpeedMsRef,
+    calorieAnim,
+    waterAnim,
+    lastCalorieAnimTargetRef,
+    lastWaterAnimTargetRef,
+    calorieReminderSentRef,
+    waterReminderSentRef,
+    pendingCalorieRef,
+    pendingWaterRef,
+    hikingPauseSuggestedRef,
+    rideStartedAtMsRef,
+    notifPermRef,
+    arrivedRef,
+    arrivalConfirmCountRef,
+    offRouteSinceMsRef,
+    offRouteAnchorRef,
+    reroutePromptShownRef,
+    offRouteAlertSuppressedRef,
+    offRouteAlertCooldownAtRef,
+    handleRerouteFromOffRouteRef,
+    finalizeStopRideRef,
+    turnIndicatorRef,
+    foregroundTrailHoldRef,
+    isAppForegroundRef,
+    screenMountedRef,
+    backgroundTrackingRetryTimerRef,
+    autoRecenterTimerRef,
+    rideStartCameraTimerRef,
+    touchGuardHoldTimerRef,
+    touchGuardHoldSafetyTimerRef,
+    touchGuardInitialLockTimerRef,
+    touchGuardRelockTimerRef,
+    pendingStartTrackPointRef,
+    pausedElapsedRef,
+    powerSavingManagerRef,
+    lastSpokenTurnIndexRef,
+    turnZoomBoostActiveRef,
+    locationSubRef,
+  };
+
+  useGpsHandler({
+    mapRideActive,
+    isAppForeground,
+    rideLocationTrackingMode,
+    refs: gpsRefs,
+    settings,
+    dispatch,
+    followUser,
+    applyBearingForLocationMode,
+    setCurrentPos,
+    setCurrentGrade,
+    setRelativeWindInfo,
+    setWeather,
+    setLiveTrail,
+    setIsOffRoute,
+    setRideLocationTrackingMode,
+    setBackgroundLocationTrackingMode,
+    setActiveSupplyPlan,
+    updateRouteProgress,
+    scheduleAutoRecenter,
+    updateBackgroundEnvironment,
+    updateWeather,
+    speakRainAlert,
+    speakTurnAlert,
+    speakOffRouteAlert,
+    speakArrivalAlert,
+    t,
+    vibrateMedium,
+    estimateFtpW,
+    estimateAgeYears,
+    hydrationThresholdMl,
+    smartEnergySupplyEnabled,
+    smartWaterSupplyEnabled,
+    syncSupplyCountdownRound,
+    triggerSupplyReminder: gpsTriggerSupplyReminder,
+    triggerCustomSupplyReminder,
+    queueRecoverySnapshot,
+    addTrackPoint,
+    setNearestIdx,
+    setDistToEnd,
+  });
+
   const handleStart = useCallback(async (): Promise<void> => {
     if (startingRideRef.current) return;
     startingRideRef.current = true;
@@ -4765,13 +4185,53 @@ export default function MapScreen() {
   }, [mapRideActive, settings.autoLapDistanceKm, settings.lapEnabled]);
 
   const handlePause = useCallback(() => {
-    pausedElapsedRef.current = state.elapsed;
+    pausedElapsedRef.current = stateRef.current.elapsed;
     dispatch({ type: "PAUSE" });
-  }, [dispatch, state.elapsed]);
+  }, [dispatch]);
 
   const handleResume = useCallback(() => {
     dispatch({ type: "RESUME" });
   }, [dispatch]);
+
+
+  // R134：控制按鈕／Modal 的 props 身分穩定化（每秒 TICK 重渲染時 memo 子元件可整棵跳過）。
+  const handleOpenSportPicker = useCallback(() => {
+    setSportPickerVisible(true);
+  }, []);
+
+  const handleCloseSportPicker = useCallback(() => {
+    setSportPickerVisible(false);
+  }, []);
+
+  const handleTogglePanel = useCallback(() => {
+    togglePanel(!panelExpanded);
+  }, [togglePanel, panelExpanded]);
+
+  const handleDismissWorkout = useCallback(() => {
+    void clearActiveWorkout();
+    setActiveWorkout(null);
+  }, [setActiveWorkout]);
+
+  const handleSkipWorkoutStep = useCallback(
+    (remainingInStepSec: number) => {
+      void adjustActiveWorkoutOffset(remainingInStepSec);
+      setActiveWorkout((prev) =>
+        prev ? { ...prev, offsetSec: prev.offsetSec + remainingInStepSec } : null,
+      );
+    },
+    [setActiveWorkout],
+  );
+
+  const handleExtendWorkoutStep = useCallback(() => {
+    void adjustActiveWorkoutOffset(-WORKOUT_EXTEND_STEP_SEC);
+    setActiveWorkout((prev) =>
+      prev ? { ...prev, offsetSec: prev.offsetSec - WORKOUT_EXTEND_STEP_SEC } : null,
+    );
+  }, [setActiveWorkout]);
+
+  const handleOpenRouteBuilder = useCallback(() => {
+    router.push("/navigate");
+  }, []);
 
   const handleSelectSportType = useCallback(
     (sportType: SportType) => {
@@ -4884,10 +4344,24 @@ export default function MapScreen() {
   const finalizeStopRide = useCallback(async () => {
     // 在所有非同步儲存與後續畫面重設之前，封存這次騎乘完整統計。
     const completedRideSnapshot = createRideSummarySnapshot(stateRef.current);
+    // R100：結算摘要的爬升／下降改以 DEM 修正後的資料為準（即時 GPS 累計易低估）；
+    // 失敗退回 GPS 海拔，不阻塞結算。
+    try {
+      const demCorrection = await applyDemElevationCorrection({
+        route: stateRef.current.route,
+      });
+      if (demCorrection) {
+        completedRideSnapshot.totalAscent = demCorrection.totalAscentM;
+        completedRideSnapshot.totalDescent = demCorrection.totalDescentM;
+      }
+    } catch {
+      reportRecoverableIssue("[RideContext] 摘要 DEM 海拔修正失敗");
+    }
     dispatch({ type: "STOP" });
     // 讓仍在等待快取位置／天氣的 R16 非阻塞初始化知道自己已失效，不得再寫入任何狀態。
     rideStartSequenceRef.current += 1;
     pendingRideStartInitializationRef.current = null;
+    mapRideActiveRef.current = false;
     setMapRideActive(false);
     setIsNavigating(false);
     if (idlePauseTimerRef.current) clearTimeout(idlePauseTimerRef.current);
@@ -4895,11 +4369,18 @@ export default function MapScreen() {
     pausedAtRef.current = null;
     idleMonitorLastPositionRef.current = null;
     setRideLocationTrackingMode("full");
-    locationSubRef.current?.remove();
-    locationSubRef.current = null;
     await stopBackgroundLocationTracking();
     await clearBackgroundData(); // 清除背景軌跡數據避免存儲空間增長
     lastBgSyncTsRef.current = 0; // 重置去重時間戳
+    // R79：前景軌跡寫入閘門重置（不得殘留上一趟的背景狀態）。
+    foregroundTrailHoldRef.current = false;
+    // R89：結束騎乘重置偏離／抵達狀態。
+    offRouteSinceMsRef.current = null;
+    arrivalConfirmCountRef.current = 0;
+    reroutePromptShownRef.current = false;
+    offRouteAlertSuppressedRef.current = false;
+    lastSpokenTurnIndexRef.current = null;
+    arrivedRef.current = false;
     clearBackgroundTrailCatchUp(); // 結束騎乘後不得再補抓背景軌跡
     // 結束騎乘時取消仍在等待中的「開始後鏡頭延遲對準」，避免對已停止的騎乘移動鏡頭（R29）。
     if (rideStartCameraTimerRef.current) {
@@ -4951,6 +4432,7 @@ export default function MapScreen() {
         bikeWeightKg: settings.bikeWeight ?? DEFAULT_ROAD_BIKE_MASS_KG,
         ftpW: estimateFtpW,
         autoRpeEnabled: settings.autoRpeEnabled,
+        thresholdPaceSecPerKm: settings.thresholdPaceSecPerKm,
         environment: {
           sampleCount,
           averageTemperatureC: sampleCount
@@ -5049,7 +4531,7 @@ export default function MapScreen() {
       lastAcceptedTrackPointRef.current = null;
       speedWindowRef.current = [];
       powerWindowRef.current = [];
-      gradeWindowRef.current = [];
+      gradeWindowRef.current = createLiveGradeState();
       prevSpeedMsRef.current = 0;
       lowSpeedCountRef.current = 0;
       setShowSummary(true);
@@ -5074,6 +4556,9 @@ export default function MapScreen() {
     syncSupplyCountdownRound,
     updateSettings,
   ]);
+
+  // R89：render body 直接賦值（finalizeStopRide 已已於上方宣告；每渲染同步最新版）。
+  finalizeStopRideRef.current = finalizeStopRide;
 
   const handleStop = useCallback(() => {
     Alert.alert("確認結束騎乘", "停止追蹤並儲存本次本機紀錄？", [
@@ -5173,6 +4658,7 @@ export default function MapScreen() {
       { latitude: currentPos.lat, longitude: currentPos.lon },
       { latitude: pinnedLocation.lat, longitude: pinnedLocation.lon },
       preferCycleway,
+      familiarCells,
     )
       .then((result) => {
         setLastNavigationDataRefreshAt(Date.now());
@@ -5182,6 +4668,17 @@ export default function MapScreen() {
             durSec: result.durationSec,
             polyline: result.coordinates,
           });
+          // R86：計算路線後讓全程軌跡可見（避開上下覆蓋層）。
+          mapRef.current?.fitToCoordinates(
+            result.coordinates.map((p) => ({
+              latitude: p.latitude,
+              longitude: p.longitude,
+            })),
+            {
+              edgePadding: { top: 140, right: 60, bottom: 220, left: 40 },
+              animated: true,
+            },
+          );
         } else {
           setPinRouteInfo(null);
           Alert.alert(
@@ -5200,7 +4697,7 @@ export default function MapScreen() {
       .finally(() => {
         setIsFetchingPinRoute(false);
       });
-  }, [currentPos, pinnedLocation, preferCycleway, t]);
+  }, [currentPos, pinnedLocation, preferCycleway, familiarCells, t]);
 
   const handlePinStartNavigation = useCallback(() => {
     if (!pinRouteInfo || !pinnedLocation) {
@@ -5233,6 +4730,8 @@ export default function MapScreen() {
       }),
     );
     setShowPinCard(false);
+    // R86：導航開始後清空釘選預覽軌跡，讓位給正式導航圖層。
+    setPinRouteInfo(null);
   }, [
     pinRouteInfo,
     pinnedLocation,
@@ -5324,7 +4823,7 @@ export default function MapScreen() {
     backgroundDrainInFlightRef.current = true;
     try {
       const backgroundPoints = await getBackgroundTrackPoints();
-      if (backgroundPoints.length === 0) return;
+      if (backgroundPoints.length === 0) return 0;
       const merge = resolveBackgroundTrailMerge({
         points: backgroundPoints,
         lastSyncedTs: lastBgSyncTsRef.current,
@@ -5332,7 +4831,7 @@ export default function MapScreen() {
       });
       if (merge.lastSyncedTs > lastBgSyncTsRef.current)
         lastBgSyncTsRef.current = merge.lastSyncedTs;
-      if (merge.accepted.length === 0) return;
+      if (merge.accepted.length === 0) return 0;
 
       const currentRide = stateRef.current;
       if (
@@ -5402,6 +4901,8 @@ export default function MapScreen() {
       reportRecoverableIssue("[MapScreen] 背景軌跡補抓失敗", error);
     } finally {
       backgroundDrainInFlightRef.current = false;
+      // R79：前景軌跡寫入閘門解除（補抓完成或失敗後）
+      foregroundTrailHoldRef.current = false;
     }
   }, [dispatch, queueRecoverySnapshot]);
 
@@ -5578,7 +5079,18 @@ export default function MapScreen() {
             }
             // 軌跡恢復與補給提醒是獨立功能；即使使用者關閉提醒，也必須恢復鎖定期間的軌跡。
             // R18：合併邏輯統一抽到 `drainBackgroundTrackPoints`，尾端補抓會以相同規則再讀數次。
-            await drainBackgroundTrackPoints();
+            const mergedBackgroundPoints = await drainBackgroundTrackPoints();
+            // R100：鎖屏中斷偵測——背景期間 ≥5 分鐘且合併不到任何背景點＝背景記錄中斷，
+            // 明確告知使用者處理方式（定位權限設永遠允許／排除電池最佳化），不再默默中斷。
+            if (
+              backgroundedWhileActiveRef.current !== null &&
+              Date.now() - backgroundedWhileActiveRef.current >=
+                BG_GAP_ALERT_MIN_MS &&
+              mergedBackgroundPoints === 0
+            ) {
+              backgroundedWhileActiveRef.current = null;
+              Alert.alert(t("dashboard.bgGapTitle"), t("dashboard.bgGapBody"));
+            }
             scheduleBackgroundTrailCatchUp();
             if (
               settings.supplyReminderEnabled &&
@@ -5658,6 +5170,9 @@ export default function MapScreen() {
             }
           } catch (error) {
             reportRecoverableIssue("[AppState] 恢復背景數據失敗", error);
+          } finally {
+            // R79：前景軌跡寫入閘門解除（補抓完成或失敗後）
+            foregroundTrailHoldRef.current = false;
           }
         }
         appStateRef.current = nextState;
@@ -5671,6 +5186,7 @@ export default function MapScreen() {
     dispatch,
     rideLocationTrackingMode,
     settings.gpsAccuracy,
+    t,
     settings.supplyEnergyDistanceIntervalEnabled,
     settings.supplyEnergyDistanceIntervalKm,
     settings.supplyEnergyTimeIntervalEnabled,
@@ -5689,98 +5205,20 @@ export default function MapScreen() {
   ]);
 
   // ─── GPS 精度即時切換（騎乘中更改設定時自動重啟背景追蹤）────────────────────────────
-  const prevGpsAccuracyRef = useRef<GpsAccuracyLevel>(
-    settings.gpsAccuracy || "standard",
-  );
-  useEffect(() => {
-    const currentAccuracy: GpsAccuracyLevel =
-      settings.gpsAccuracy || "standard";
-    if (
-      mapRideActive &&
-      backgroundLocationDisclosureAcceptedRef.current &&
-      currentAccuracy !== prevGpsAccuracyRef.current
-    ) {
-      prevGpsAccuracyRef.current = currentAccuracy;
-      (async () => {
-        // R35：非手勢時機不得再走「會彈權限」的啟動路徑（Android 14 會以 BAL 封鎖並與揭露流程競態）。
-        // 模式切換會以新精度在同一背景任務上重建（單飛、只讀權限），失敗時再由自我修復補上。
-        await setBackgroundLocationTrackingMode(currentAccuracy, "full");
-        await ensureBackgroundLocationTracking(currentAccuracy);
-      })();
-    } else {
-      prevGpsAccuracyRef.current = currentAccuracy;
-    }
-  }, [settings.gpsAccuracy, mapRideActive]);
-
-  // ─── 背景追蹤自我修復（騎乘中前景每 90 秒確認任務仍在執行）────────────────────────
-  useEffect(() => {
-    if (!mapRideActive || !isAppForeground || Platform.OS === "web") return;
-    if (!backgroundLocationDisclosureAcceptedRef.current) return;
-    const interval = setInterval(() => {
-      void ensureBackgroundLocationTracking(settings.gpsAccuracy || "standard");
-    }, 90_000);
-    return () => clearInterval(interval);
-  }, [mapRideActive, isAppForeground, settings.gpsAccuracy]);
-
-  // ─── 電量低自動降級 GPS 精度 ──────────────────────────────────────────────────────
-  const batteryDegradedRef = useRef(false);
-  useEffect(() => {
-    if (
-      !mapRideActive ||
-      Platform.OS === "web" ||
-      !backgroundLocationDisclosureAcceptedRef.current
-    )
-      return;
-    let cancelled = false;
-    const checkBattery = async () => {
-      try {
-        const level = await Battery.getBatteryLevelAsync();
-        const pct = Math.round(level * 100);
-        if (pct > 0 && pct <= 20 && !batteryDegradedRef.current) {
-          batteryDegradedRef.current = true;
-          const currentAccuracy: GpsAccuracyLevel =
-            settings.gpsAccuracy || "standard";
-          if (currentAccuracy !== "power_saving") {
-            // R35：低電量降級屬非手勢時機，改用只讀權限的模式切換，避免在被封鎖狀態下啟動前景服務。
-            await setBackgroundLocationTrackingMode("power_saving", "full");
-            void ensureBackgroundLocationTracking("power_saving");
-            Alert.alert(
-              "低電量提示",
-              `電量剩餘 ${pct}%，已自動將背景 GPS 切換為省電模式以延長續航。`,
-            );
-          }
-        } else if (pct > 30 && batteryDegradedRef.current) {
-          // 電量恢復超過 30%，自動回升為用戶原本設定的精度
-          batteryDegradedRef.current = false;
-          const userAccuracy: GpsAccuracyLevel =
-            settings.gpsAccuracy || "standard";
-          // R35：同屬非手勢時機，只做模式切換；若因缺權限失敗，交由自我修復與 UI 提示接手。
-          await setBackgroundLocationTrackingMode(userAccuracy, "full");
-          void ensureBackgroundLocationTracking(userAccuracy);
-          Alert.alert(
-            "電量已恢復",
-            `電量已回升至 ${pct}%，已自動恢復背景 GPS 為「${userAccuracy === "power_saving" ? "省電" : userAccuracy === "standard" ? "標準" : "高精度"}」模式。`,
-          );
-        }
-      } catch {
-        /* 忽略電量讀取失敗 */
-      }
-    };
-    checkBattery();
-    const interval = setInterval(() => {
-      if (!cancelled) checkBattery();
-    }, 60000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [mapRideActive, settings.gpsAccuracy]);
+  useBackgroundTrackingMaintenance({
+    mapRideActive,
+    isAppForeground,
+    gpsAccuracy: settings.gpsAccuracy || "standard",
+    disclosureAcceptedRef: backgroundLocationDisclosureAcceptedRef,
+  });
 
   // ─── Cleanup ─────────────────────────────────────────────────────────────────────────
   useEffect(() => {
     screenMountedRef.current = true;
     return () => {
       screenMountedRef.current = false;
+      // 卸載防呆（GPS hook 的 cleanup 已移除訂閱）；ref 讀值在 cleanup 中刻意為最新。
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       locationSubRef.current?.remove();
       if (weatherTimerRef.current) clearInterval(weatherTimerRef.current);
       if (backgroundTrackingRetryTimerRef.current)
@@ -6063,6 +5501,9 @@ export default function MapScreen() {
         poiMarkers={visiblePoiMarkers}
         onPoiMarkerPress={handlePoiMarkerPress}
         onMapRotateEnd={handleMapRotateEnd}
+        pinnedDestination={showPinCard ? pinnedLocation : null}
+        pinRoutePolyline={pinRoutePolyline}
+        groupMembers={groupRideMarkers}
       />
 
       {/* ── 釘選地址覆蓋層（R57 抽離至 components/pin-address-overlay.tsx） ── */}
@@ -6079,6 +5520,7 @@ export default function MapScreen() {
         onResolveAddress={() => {
           void handleResolvePinAddress();
         }}
+        onOpenRouteBuilder={handleOpenRouteBuilder}
         notice={pinAddressNotice}
         candidates={pinAddressCandidates}
         onSelectCandidate={selectPinAddressDestination}
@@ -6092,9 +5534,52 @@ export default function MapScreen() {
             ftpW={settings.ftp}
             thresholdPaceSecPerKm={settings.thresholdPaceSecPerKm}
             ttsEnabled={settings.ttsEnabled}
+            onDismiss={handleDismissWorkout}
+            offsetSec={activeWorkout.offsetSec}
+            onSkipStep={handleSkipWorkoutStep}
+            onExtendStep={handleExtendWorkoutStep}
           />
         </View>
       )}
+
+      {/* ── R84 ClimbPro 爬坡橫幅（地圖上方，有轉彎橫幅時往下讓位） ── */}
+      <ClimbProBanner
+        isActive={isActive}
+        topOffset={insets.top + 8 + (turnIndicator ? 56 : 0)}
+      />
+
+      {/* ── R116 轉彎指示橫幅（地圖上方，精簡模式時往下讓位） ── */}
+      <TurnIndicatorBanner
+        turn={turnIndicatorRef.current}
+        topOffset={simplifiedNavVisible ? insets.top + 170 : insets.top + 8}
+      />
+
+      {/* ── R89 即時分段計時橫幅（爬坡橫幅下方） ── */}
+      <LiveSegmentBanner
+        isActive={isActive}
+        segments={rideSegments}
+        prTimes={segmentPrTimes}
+        topOffset={
+          insets.top +
+          8 +
+          (activeWorkout && !pinSelectMode ? 96 : 0) +
+          72
+        }
+      />
+
+      {/* ── ETA 配速表橫幅（即時分段下方） ── */}
+      <EtaPacingBanner
+        isActive={isActive}
+        topOffset={
+          insets.top +
+          8 +
+          (activeWorkout && !pinSelectMode ? 96 : 0) +
+          136
+        }
+      />
+
+      {/* ── ClimbPro 完整預覽 Modal ── */}
+      <ClimbProModal isActive={isActive} />
 
       {/* ── 右側工具列（R55 抽離至 components/map-toolbar.tsx） ── */}
       <MapToolbar
@@ -6188,19 +5673,19 @@ export default function MapScreen() {
           isRiding={isRiding}
           sportType={state.sportType}
           panelExpanded={panelExpanded}
-          onOpenSportPicker={() => setSportPickerVisible(true)}
+          onOpenSportPicker={handleOpenSportPicker}
           onStart={handleStart}
           onPause={handlePause}
           onResume={handleResume}
           onStop={handleStop}
-          onTogglePanel={() => togglePanel(!panelExpanded)}
+          onTogglePanel={handleTogglePanel}
         />
       </Animated.View>
 
       {/* ── 運動選擇器 Modal（R56 抽離至 components/sport-picker-modal.tsx） ── */}
       <SportPickerModal
         visible={sportPickerVisible}
-        onClose={() => setSportPickerVisible(false)}
+        onClose={handleCloseSportPicker}
         insetsBottom={insets.bottom}
         query={sportPickerQuery}
         onQueryChange={setSportPickerQuery}
@@ -6247,6 +5732,8 @@ export default function MapScreen() {
           setSummaryRecordId(null);
           setSummarySnapshot(null);
           dispatch({ type: "RESET" });
+          // R106：騎乘結束、結算視窗關閉後顯示插頁廣告（僅免費變體；絕不在騎乘中顯示）。
+          maybeShowInterstitialAfterRide();
         }}
       />
 

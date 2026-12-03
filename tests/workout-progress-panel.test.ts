@@ -20,6 +20,10 @@ const mapStylesSource = readFileSync(
   resolve(projectRoot, "components/map-styles.ts"),
   "utf8",
 );
+const workoutsSource = readFileSync(
+  resolve(projectRoot, "app/workouts.tsx"),
+  "utf8",
+);
 
 describe("課表功率提示（ZWIFT 式，R60）", () => {
   const target = { min: 180, max: 200 };
@@ -90,5 +94,41 @@ describe("WorkoutProgressPanel 葉節點契約（R60）", () => {
     expect(mapSource).toContain("activeWorkout && !pinSelectMode");
     // 浮動卡片需要陰影才不會與地圖底圖混淆。
     expect(panelSource).toContain("elevation: 6");
+  });
+});
+
+describe("R72：課表運動類型自動切換與中途關閉", () => {
+  it("按下開始此課表時自動切換活動類型並持久化為預設值", () => {
+    expect(workoutsSource).toContain("resolveWorkoutSportType(selected.sport)");
+    expect(workoutsSource).toContain("setSportType(sportType);");
+    expect(workoutsSource).toContain(
+      "void updateSettings({ defaultSportType: sportType });",
+    );
+    // 必須在導向地圖頁之前完成切換。
+    const startIndex = workoutsSource.indexOf("const handleStartWorkout = useCallback");
+    const pushIndex = workoutsSource.indexOf('router.push("/map")');
+    const setIndex = workoutsSource.indexOf("setSportType(sportType);");
+    expect(startIndex).toBeGreaterThan(-1);
+    expect(setIndex).toBeGreaterThan(startIndex);
+    expect(pushIndex).toBeGreaterThan(setIndex);
+  });
+
+  it("課表頁說明會自動切換運動類型", () => {
+    expect(workoutsSource).toContain('t("workouts.autoSportHint")');
+  });
+
+  it("課表進度面板提供關閉課表按鈕（訓練中途可退出課表模式）", () => {
+    expect(panelSource).toContain("onDismiss: () => void;");
+    expect(panelSource).toContain("onPress={onDismiss}");
+    expect(panelSource).toContain('t("workouts.dismissWorkout")');
+    // 關閉按鈕必須是可按的（accessibilityRole="button"）。
+    expect(panelSource).toContain('accessibilityRole="button"');
+  });
+
+  it("MapScreen 提供 handleDismissWorkout 並清除課表工作階段", () => {
+    expect(mapSource).toContain("const handleDismissWorkout = useCallback");
+    expect(mapSource).toContain("void clearActiveWorkout();");
+    expect(mapSource).toContain("setActiveWorkout(null);");
+    expect(mapSource).toContain("onDismiss={handleDismissWorkout}");
   });
 });

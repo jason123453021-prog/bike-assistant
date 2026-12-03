@@ -4,11 +4,11 @@
  * `Math.max(...arr)`／`Math.min(...arr)` 在陣列長度超過 JS 引擎參數上限時會拋
  * `RangeError: Maximum call stack size exceeded`，讓紀錄正規化、GPX 匯出、分享卡
  * 與路線排行整筆失敗。本檔同時驗證純函式行為、實際呼叫端可處理超長陣列，
- * 以及 `lib/` 內已無殘留的展開運算子寫法。
+ * 以及 lib／app／components 已無殘留的展開運算子寫法（R124 擴大守衛範圍）。
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 
 import { maxOf, maxOfOr, minOf, minOfOr } from "../lib/numeric-aggregate";
 import { calculateRouteRankings } from "../lib/activity-stats";
@@ -172,19 +172,30 @@ describe("路線排行與個人指標的聚合", () => {
   });
 });
 
-describe("lib 內不得殘留展開運算子聚合", () => {
-  it("所有 lib 檔案（去除註解後）都沒有 Math.max(...)／Math.min(...)", () => {
-    const libDirectory = resolve(process.cwd(), "lib");
+describe("lib／app／components 內不得殘留展開運算子聚合", () => {
+  it("所有產品碼檔案（去除註解後）都沒有 Math.max(...)／Math.min(...)", () => {
+    // R124：守衛範圍由「lib 頂層」擴大為「lib／app／components 遞迴全部」——
+    // 實測 app/ 與 components/ 各有殘留（RoutePreview 對無上限的 GPX 點陣列
+    // 展開聚合，大路線直接拋 RangeError 讓導航頁崩潰）。
     const offenders: string[] = [];
-    for (const entry of readdirSync(libDirectory, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      const source = stripComments(
-        readFileSync(resolve(libDirectory, entry.name), "utf8"),
-      );
-      if (source.includes("Math.max(...") || source.includes("Math.min(...")) {
-        offenders.push(entry.name);
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+          continue;
+        }
+        if (!entry.name.endsWith(".ts") && !entry.name.endsWith(".tsx")) continue;
+        if (entry.name.includes(".test.")) continue;
+        const source = stripComments(readFileSync(full, "utf8"));
+        if (source.includes("Math.max(...") || source.includes("Math.min(...")) {
+          offenders.push(relative(process.cwd(), full));
+        }
       }
-    }
+    };
+    walk(resolve(process.cwd(), "lib"));
+    walk(resolve(process.cwd(), "app"));
+    walk(resolve(process.cwd(), "components"));
     expect(offenders).toEqual([]);
   });
 });

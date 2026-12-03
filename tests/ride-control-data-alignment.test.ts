@@ -94,7 +94,13 @@ describe("騎乘控制與資料對齊", () => {
     expect(powerSavingSource).toContain(
       "await this.brightness.useSystemBrightnessAsync()",
     );
+    // R73：撤銷覆寫失敗時必須 fallback 到明確還原，不可卡在最低亮度。
     expect(powerSavingSource).toContain(
+      "await this.brightness.setBrightnessAsync(restoreTarget)",
+    );
+    // R73：`getSystemBrightnessAsync()` 會拋錯並被 catch 吞掉，導致撤銷覆寫從未執行；
+    // 已移除呼叫，不得再出現（介面宣告仍保留）。
+    expect(powerSavingSource).not.toContain(
       "await this.brightness.getSystemBrightnessAsync()",
     );
   });

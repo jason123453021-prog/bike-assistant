@@ -1,5 +1,124 @@
 # 系統架構與專案樣式（bike_assistant）
 
+## 效能治理流程（R122/R123 固化，.clinerules §7.7）
+
+- **每輪收尾順序**：§7.1 驗證 → §7.2 建置 → §7.3 交付 → §7.4 plan 清空 → §7.5 記憶庫 → §7.6 優化＋技術債 → **§7.7 效能瓶頸盤點**。
+- **§7.7 執行合約（12 點，R126 起含「免確認」第三次明示）**：只讀審計優先（不改程式碼、先找 P0、不過早優化）→ 十項量測指標（冷啟動／首屏／FPS／卡頓率／ANR／記憶體峰值／背景 CPU／耗電／網路請求數／包大小；不能量測先加最小埋點或基準測試）→ 八大類逐一盤點 → 九項重點檢查（主執行緒阻塞／背景輪詢／喚醒鎖／定位感測器／圖片快取／列表虛擬化／啟動初始化／記憶體泄漏／網路快取與重試）→ 六種專項場景（低端機／省電模式／弱網／冷啟動／首頁滑動／前後台切換）→ 影響×成本×風險排序（P0 優先）→ 最小改動修復（不一次重構、不引入新依賴、功能與 UI 一致）→ 每項七要素（問題證據／修改摘要／影響範圍／風險／預期收益／測試方式／回滾方式）→ **免確認直接修復並每步驗證 → 修復後直接建置交付（版號 bump＋三變體六任務＋APK/zip/AAB 交付＋凍結複核，同樣免確認；使用者明示 2026-11-25 第三次）** → 交付優化前後對比 → 每次都檢查（無新增也要回報）。
+- **要素版本演進**：五要素（R122）→ 七要素（R123）。
+
+
+## R120 契約（1.0.198）——爬坡／下坡方向對稱狀態機＋結算分段複盤
+
+- **爬坡與下坡共用同一條方向狀態機（`lib/climb-pro.ts`）**：`gradeThresholds(direction)` 依方向取門檻（`ascent`：開啟 `CLIMB_MIN_GRADE_PCT = 3`／結束 `CLIMB_END_GRADE_PCT = 1`；`descent`：開啟 `CLIMB_DESCENT_MIN_GRADE_PCT = -3`／結束 `CLIMB_DESCENT_END_GRADE_PCT = -1`）；`buildDirectionalSegment` 依方向決定 `ascentM`（ascent）或 `descentM`（descent，取下降量正值）與平均坡度條件（ascent：`>= CLIMB_MIN_AVERAGE_GRADE_PCT`；descent：`<= -CLIMB_MIN_AVERAGE_GRADE_PCT`）；`detectDirectionalSegments<T>` 共用「開啟 → 結束門檻需持續 `CLIMB_END_HOLD_M = 150` m」狀態機。公開 API：`detectClimbs(profile, minScore?)`／`detectDescents(profile, minScore?)`（預設 minScore 皆為 `CLIMB_SENSITIVITY_THRESHOLDS.medium`）。**新增第三個方向（如側風）時必須沿用此結構，不得複製狀態機。**
+- **下坡分數與爬坡同尺度**：`score = 長度(m) × |平均坡度(%)|`（下坡的 `averageGradePct` 為負值，取絕對值計分）；分級沿用 `CLIMB_CATEGORY_SCORES`（Cat4 8000～HC 64000）。因此下坡段與爬坡段可直接比較難度。
+- **結算分段複盤鏈（R120 新增，與分段成就同契約）**：`saveRecord` → `buildClimbProfileFromRoute(state.route)` → `detectClimbs(profile, CLIMB_SENSITIVITY_THRESHOLDS.all)`／`detectDescents(...)` → 寫入 `RideRecord.climbs`／`descents`。**沒有符合門檻的段落時維持 `undefined`**（不寫空陣列）；純同步計算、無 I/O，任何意外只 `reportRecoverableIssue`，不得讓「儲存騎乘」整體失敗（守衛：`tests/climb-pro.test.ts`）。
+- **`buildClimbProfileFromRoute` 的軌跡→剖面規則**：`ClimbRoutePoint`（`latitude`／`longitude`／`altitude: number | null`）；距離以 Haversine 逐點累加（非有限座標回 0；`clampHaversineTerm` 夾制避免 `Math.sqrt(1-a)` 的 NaN，R41 契約）；海拔缺值沿用前一點（`buildClimbProfile` 既有行為）；**`segmentStart` 不中斷累計**——結算複盤看的是整趟海拔輪廓，背景中斷的縫隙由 `CLIMB_GRADE_WINDOW_M = 100` 的坡度窗平滑吸收。距離非遞增的點（重複座標）由 `buildClimbProfile` 略過。
+- **結算複盤用 all 靈敏度（1500）而非設定值的 medium（3500）**：歷史複盤要能看到每一段符合 Garmin 三條件的坡；即時橫幅仍依使用者設定（`settings.climbProSensitivity`）。兩者語意不同，不可混用。
+- **`RideRecord.climbs`／`descents` 必須在 `ride-record-normalizer` 正規化保留**（`Array.isArray(source.climbs) ? source.climbs : undefined`）；舊紀錄無此欄位時回 `undefined`，不得回填空陣列（會讓所有舊紀錄在詳情頁多出空表格）。
+- **詳情頁複盤表格**：`app/ride-detail.tsx` 在坡度分布區塊後渲染，條件為 `record.climbs?.length || record.descents?.length`；欄位＝長度 km／爬升（或下降）m／平均坡度 %／分級；i18n 鍵在基礎語系檔（`zh-TW.json`／`en-US.json`）的 `detail` 區塊（R109 教訓：`detail.*` 不在 13 個 core-ui 檔）。
+
+## R119 契約（1.0.197）——即時坡度抗跳點＋ClimbPro 對標 Garmin
+
+- **即時坡度估計鏈（`lib/live-grade.ts`）**：`map.tsx`（前景）與 `background-location.ts`（背景）共用同一條鏈——50 m 距離滾動窗 → **MAD 海拔離群剔除** → 最小平方迴歸 → ±30% 夾制；視窗 <30 m 不輸出（呼叫端保留上一個值，不得歸零）；20 秒無新樣本重設視窗。**MAD 三常數必須一起調**：`LIVE_GRADE_OUTLIER_MIN_SAMPLES = 5`（少於此值不剔除，3–4 個樣本無法可靠區分中位數與離群）、`LIVE_GRADE_OUTLIER_MAD_FACTOR = 3`（穩健統計常用值）、`LIVE_GRADE_OUTLIER_MIN_M = 2`（**絕對下限不可省**：平坦時 MAD≈0，沒有下限會把整窗微小抖動剔光）。
+- **坡度顯示精度契約（R80＋R119）**：儀表板坡度 2 位小數；上游 `map.tsx` 以 `Math.round(grade * 100) / 100` 保留精度，`lib/live-grade.ts` 不做預捨入（顯示端加小數前確認上游沒捨入）。
+- **ClimbPro 分數尺度（R119 起對標 Garmin）**：`score = 長度(m) × 平均坡度(%)`；`CLIMB_SENSITIVITY_THRESHOLDS` = all 1500／medium 3500（預設）／high 8000；`CLIMB_CATEGORY_SCORES` = Cat4 8000／Cat3 16000／Cat2 32000／Cat1 48000／HC 64000。**Garmin 三條件**：長度 ≥500 m（`CLIMB_MIN_LENGTH_M`）、平均坡度 ≥3%（`CLIMB_MIN_AVERAGE_GRADE_PCT`）、分數超過靈敏度門檻；本專案另加爬升 ≥30 m（`CLIMB_MIN_ASCENT_M`）。
+- **⚠️ 尺度一致性鐵則（R108＋R119 兩次實戰）**：`CLIMB_SENSITIVITY_THRESHOLDS` 與 `CLIMB_CATEGORY_SCORES` 必須同尺度。R108 曾因 1500/3500/8000 搭配 km×% 尺度（差 100 倍）使爬坡偵測全失效；R119 統一改為 Garmin 的 m×% 尺度後門檻為 1500/3500/8000、分級為 8000~64000。**改任何一個就必須同步另一個與所有測試斷言。**
+- **爬坡 UI 消費者一律透過 `CLIMB_SENSITIVITY_THRESHOLDS` 取值**（`climb-pro-banner`／`climb-pro-modal`／`climb-pro-preview`／`ride-insight-panel`），不在元件內硬編分數門檻；取樣節奏常數（`CLIMB_PROFILE_SAMPLE_M = 20`／`CLIMB_DETECT_INTERVAL_M = 200`／`CLIMB_PROFILE_MAX_POINTS = 3000`）集中於 `components/ride-insight-panel.tsx` 並共用。
+- **ClimbPro 自動彈出**：`shouldAutoShowClimbModal`（距起點 ≤`CLIMB_MODAL_TRIGGER_M = 400` m）＋同一座山只彈一次（以起點距離識別）；越過起點自動關閉，橫幅接手即時資訊。
+
+## R117 契約（1.0.195）——本機持久化配額是一等公民
+
+- **AsyncStorage 的 Android SQLite 資料庫預設上限只有 6MB**（`node_modules/@react-native-async-storage/async-storage/android/config.gradle` 的 `getDatabaseSize()`），可由 rootProject 屬性 `AsyncStorage_db_size_in_MB` 覆寫（本專案設為 **100**，宣告於 `android/gradle.properties`）。驗證方式：讀 `node_modules/@react-native-async-storage/async-storage/android/build/generated/source/buildConfig/**/BuildConfig.java` 的 `AsyncStorage_db_size`。
+- **任何「本機持久化」寫入失敗都必須讓使用者可感知**：`reportRecoverableIssue` 在 release 是 no-op，因此只靠它會形成「沉默失敗」——使用者看到的是「紀錄消失」而非錯誤。騎乘紀錄（`saveRecord`）因此具備兩段式韌性：先重試，重試前 `clearRideSessionSnapshotKeys()` 釋放兩個最大的可捨棄鍵。
+- **崩潰恢復快照的備份鍵必須緊湊**：`buildCompactBackupSession`（等距抽稀至 `RECOVERY_BACKUP_MAX_TRACK_POINTS = 2000`、保留首尾、統計不變）。備份只服務「主鍵損毀」的救援，不應為此每次序列化兩份完整軌跡。
+- **降雨自動上鎖是保護機制，不是偏好**：`shouldAutoLockTouchGuardForRain` 只要求 `isRideActive && !currentlyLocked && isRainy`，不讀取 `settings.touchGuardEnabled`。同一場雨只鎖一次（`rainAutoLockAppliedRef`），解鎖一律由使用者長按完成。
+- **背景持續記錄的電池最佳化引導**：`lib/background-recording-guard.ts` 的 `shouldPromptBatteryOptimization`（僅 Android、每個 App 版本一次）；開始騎乘時由 `map.tsx` 經 `batteryOptimizationPromptRef`（render 鏡像，因 `startRideInternal` 的依賴陣列不含該 callback）呼叫，並以 `IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS` 開啟系統設定。
+- **外部 GPX 匯入有雙保險**：R115 的 `app/+native-intent.ts` 攔截（router 層）＋R117 的 `ExternalGpxReceiver` 在匯入前 `router.replace(EXTERNAL_GPX_FALLBACK_PATH)`（業務層）。任一路徑失效都不會讓使用者看到 `+not-found`。
+
+## R116 契約（1.0.195）——下一個路口轉彎指示器
+
+- **轉彎偵測完全重用 `lib/cog-navigation.ts` 的 `findNextRouteTurn`**（R87 起，已用於岔路語音與調暗喚醒放大）；`lib/turn-indicator.ts` 只負責「RouteTurn → 顯示狀態」與距離格式化（`formatTurnDistance`：<1km 用公尺、否則 0.1km）。
+- **`components/turn-indicator-banner.tsx` 是 `React.memo` 純呈現葉節點**：無 state、無 `setInterval`、`pointerEvents="none"`；轉彎資料由主畫面以 props 傳入。**zIndex 必須高於精簡導航覆蓋層（9999）**——精簡模式也要看得到（現為 10001）。
+- **主畫面以 ref 去重**：方向變化或距離變化 ≥5m 才 `setTurnIndicator`；精簡模式時 `topOffset = insets.top + 170`（避開覆蓋層的剩餘距離區塊），否則 `insets.top + 8`。課表浮動卡片改為動態讓位 `insets.top + 8 + (turnIndicator ? 56 : 0)`。
+
+## R115 契約（1.0.193）——外部 GPX 系統意圖的 router 攔截
+
+- **`app/+native-intent.ts` 是 expo-router 處理系統傳入 URL 的官方擴充點**（特殊檔案，不會被當路由——見 `node_modules/expo-router/build/getRoutesCore.js` 忽略清單）。它匯出的 `redirectSystemPath({ path, initial })` 回傳值會**取代** router 要導航的 URL；回傳 falsy 則完全不導航。冷啟動（`initial: true`，`getLinkingConfig.js` 的 `getInitialURL`）與 App 已在前景時的 url 事件（`initial: false`，`link/linking.js` 的 `subscribe`）都會經過。
+- **外部 GPX URI（`content://`、`file://`）一律改寫為根路徑 `/`**（純邏輯在 `lib/external-gpx-route-redirect.ts` 的 `redirectSystemPath`）：這些 URI 是「開啟方式」傳入的 GPX，永遠不是 App 路由，不攔截就會閃一下 `+not-found`（「找不到網頁」）。App 自身 scheme（`manus20260617://`）與 https 連結**必須原樣返回**，避免影響未來的深層連結。
+- **攔截不影響匯入流程**：`app/_layout.tsx` 的 `ExternalGpxReceiver` 直接訂閱 RN `Linking`（`getInitialURL()`＋`url` 事件），取得的是**未改寫的原始 URI**；匯入成功後仍由它 `router.replace("/navigate")`。兩條路徑並行，互不依賴。
+- **守衛**：`tests/external-gpx-route-redirect.test.ts`（純函式四面向＋`app/+native-intent.ts` 重新匯出守衛＋根佈局 receiver 接線守衛）。
+- **不可依賴 `useLinking` 的 `filter` 選項**：`useLinking.native.js` 雖有 `filter`，但 expo-router 未對外開放——唯一入口是 `+native-intent`。
+## §7.6 完成後優化＋技術債處理契約（使用者明示 2026-10-29）
+
+- **每輪交付完成後必須自動執行一次優化＋技術債處理**（`.clinerules` §7.6），不需使用者提醒。
+- **磁碟**：`node scripts/cleanup-build-artifacts.cjs --keep=<當輪 log/cmd/驗證腳本>`（`pnpm cleanup`）——清理 `android/app/build/intermediates`（Gradle 快取）＋ `.tmp` 白名單制；**前提：當輪產物已交付（COPY OK）**；`outputs` 不清。
+- **程式碼**：ESLint 0/0、死碼判定用 `search_codebase`（嚴禁 findstr）、新常數與既有尺度一致。
+- **技術債分級處置**：型別債（隱式 any 清零）／死碼債（App＋測試皆無引用才可刪；刻意保留者以守衛測試固化）／結構債（低耦合可抽離、高耦合記錄待辦）／依賴債（未使用依賴移除）；低風險當輪修復、高風險記錄待辦；每輪報告列出「技術債清單現況」。
+- **效能契約**：新 UI 為 memo 葉節點、無自帶 setInterval、高頻讀數只在葉節點訂閱。
+- **範圍紀律**：優化與技術債處理不得引入行為變更；結構性重構記錄為待辦，不在收尾輪強行執行。
+- **回報**：當輪報告列出優化項目＋量化結果＋技術債清單現況；無項目時明確記錄「本輪無優化／技術債項目」。
+
+## R108 契約（1.0.186）——推力比（功率體重比 W/kg）
+
+- **推力比計算一律走 `lib/power-to-weight.ts` 純函式**：`calculatePowerToWeightWkg`（體重夾 20–250 kg、功率 0–3000 W，無效回 `null`）、`resolveFtpWkg`、`formatPowerToWeightWkg`（`null` → `--`）。UI 不得自行寫 `power / weight` 除法（守衛：`tests/power-to-weight.test.ts`）。
+- **能力等級量表（Garmin 式，FTP W/kg）**：未訓練 <2／初學 2–3／中階 3–4／進階 4–5／精英 5–6／職業級 ≥6；i18n 鍵 `settingsDetail.levelUntrained`～`levelPro`（13 語系）＋`settingsDetail.ftpWkg` 模板。
+- **儀表板欄位契約**：新增 `NormalFieldKey`（`navigation-dashboard-defaults.ts`）必須同步五處——型別聯集、`DEFAULT_NAVIGATION_FIELD_ORDER`、`NormalModeFields`／`SimplifiedModeFields`（settings-context）、`DashMetric` 的 switch case（ride-dashboard-panel）、設定頁 `FIELD_LABELS`＋`SIMP_FIELD_LABELS`＋`simplified-nav-overlay` 的 `DEFAULT_FIELDS`。**漏任何一處都會是空白格或 tsc 錯誤**（前 session 即漏了 switch case 與 FIELD_LABELS）。
+- **`@/lib/ride-context` 的 `useRideLiveReadings()` 欄位名是 `currentPower`／`currentSpeed`／`currentAltitude`**；`@/components/ride-live-readings` 的同名 hook 才是 `power`／`speed`／`altitude`——兩者不可混用。
+- **物件字面量賦值給含聯集型別欄位的介面時必須加上下文型別註記**（`const next: AppSettings = {...}`），否則字面量型別被拓寬為 `string` 導致 TS2345。
+- **新常數必須與既有尺度一致**：`CLIMB_SENSITIVITY_THRESHOLDS`（all=1500／medium=3500／high=8000）與 `CLIMB_CATEGORY_SCORES`（Cat4=8000～HC=64000）同為「長度 m × 平均坡度 %」尺度（R119 起直接對標 Garmin ClimbPro 官方公式；R108 時期的 1500/3500/8000 搭配 km×% 尺度差 100 倍曾使爬坡偵測全失效）。Garmin 三條件：長度 ≥500 m（`CLIMB_MIN_LENGTH_M`）、平均坡度 ≥3%（`CLIMB_MIN_AVERAGE_GRADE_PCT`）、分數超過靈敏度門檻；本專案另加爬升 ≥30 m（`CLIMB_MIN_ASCENT_M`）防護。
+- **`gradle.properties` heap 已提高至 4096m**（AAB bundletool 打包在 2048m 會 OOM）；六任務一次建置若中斷，free／subscription APK 可能殘留舊版——交付前必須以 badging 驗證三變體版號。
+
+## R95 契約（1.0.178）——前景自動暫停／背景連續記錄混合模式
+
+- **前景自動暫停僅在 App 位於前台時生效**：`map.tsx` 的 GPS 低速暫停／速度恢復一律以 `isAppForegroundRef.current &&` 閘門；缺樣本看門狗經 `shouldRunMissingSampleWatchdog`（內建前景閘門）。App 在背景時前景 GPS 樣本不得觸發暫停／恢復——R92 的背景中斷根因就是背景稀疏樣本誤觸自動暫停。守衛：`tests/r95-foreground-auto-pause-hybrid.test.ts`、`tests/ride-focus-experience.test.ts`、`tests/idle-auto-pause.test.ts`。
+- **背景任務永遠不自動暫停**：`background-location.ts` 維持 R92——`statisticsIntervalSec = rawStatisticsIntervalSec`（時間永遠累積）、不得呼叫 `advanceBackgroundAutoPause`；`hasReliableMovement` 漂移閘門保留。守衛：`tests/background-auto-pause.test.ts`。
+- **背景→前景接軌**：`drainBackgroundTrackPoints` 的「前景為 automatic 暫停且背景有可信移動 → 先 RESUME 再套用批次」必須保留（手動暫停不得被自動恢復）。守衛：`tests/background-trail-continuity.test.ts`。
+- **自動恢復的同一個樣本必須進入統計**：統計閘門為 `currentState.status !== "active" && !resumedFromAutomaticPause`。守衛：`tests/moving-time-gps-integrity.test.ts`、`tests/navigation-ride-lifecycle-isolation.test.ts`。
+- **idle_monitor 省電低頻取樣不還原**：`map.tsx` 不得引用 `IDLE_MONITOR_*` 常數與 `idleAutoPauseSeconds`；`idleAutoPauseEnabled` 是前景自動暫停總開關（`settings-context` interface＋預設值＋設定頁 ToggleRow）。
+- **還原舊程式碼的方法**：git 歷史只到 R69（2de2344）——R70 之後的輪次都在工作樹；還原被移除的區塊時先 `git show 2de2344:<file>` 確認該區塊在 R69 的形狀（R70～R91 的重構可能已改名周邊接線，需逐塊比對）。
+
+## R94 契約（1.0.177）——功率計算的環境因素
+
+- **空氣密度必須帶實際氣壓**：`calcAirDensity(tempC, humidityPct, pressurePa)` 第三參數為 Open-Meteo `surface_pressure`（hPa×100）；前景（`map.tsx` 的 `updateWeather`／`resolveInitialWeather`）、背景任務（`background-location.ts` 的 `environment.pressurePa`）、導航頁（`navigate.tsx`）都必須傳入；不傳參數時回退 101325（向後相容）。守衛：`tests/power-environment-hardening.test.ts`、`tests/air-density-consistency.test.ts`。
+- **體感溫度只影響功率指導，不改虛擬功率物理模型**：熱應力經 `resolveHeatStressPowerFactor`（≤30°C → 1；30–40°C 線性 → 0.9）下修 `resolvePowerGuide` 的配速基準與體力上限；`gradeDemandW`（維持速度的物理需求）不乘熱係數；`ride-insight-panel` 必須把 `apparentTemperatureC` 傳入。虛擬功率（`calculatePower`）的空氣密度用**實際溫度＋濕度＋氣壓**（物理正確），不得改用體感溫度。
+- **順逆風／坡度接線不得回歸**：每個 GPS 樣本經 `getHeadwindMs(heading, windDir, windSpeed)` 與平滑坡度帶入 `calculatePower`（前景與背景任務兩條路徑都要）。
+
+## R93 契約（1.0.176）——風向顯示只有順風／逆風二分類
+
+- **風向顯示不得出現方位與側風**：`lib/weather-service.ts` 不得再定義 `getCompassLabel`／`COMPASS_LABELS`／`windIntensityI18nKey`；`getRelativeWindInfo` 的 label 只有「逆風 X km/h」（`headwindKmh >= 0`，icon `arrow.up`）與「順風 X km/h」（`< 0`，icon `arrow.down`）兩種；`getAbsoluteWindLabel` 簽名為單參數（風速）、回傳不含方位。`components/weather-strip.tsx` 不得引用 `windIntensityI18nKey`（風強文字已移除，顏色著色保留）；`app/(tabs)/navigate.tsx` 不得引用 `getCompassLabel`（無路線 fallback 顯示風速）。守衛：`tests/weather-wind-label.test.ts`、`tests/weather-refresh-policy.test.ts`、`tests/air-density-consistency.test.ts`。
+- **`dashboard.windLight`／`windModerate`／`windStrong` i18n 鍵保留**：語系檔全量 import 會打包進 bundle，鍵存在但無 UI 引用屬預期——移除證據是「`左側風`／`右側風` 從 bundle 消失」＋原始碼守衛測試。
+
+## R92 契約（1.0.175）——自動暫停已移除
+
+- **騎乘計時不得因靜止自動暫停**：前景（`map.tsx`）與背景（`background-location.ts`）的自動暫停狀態機已全數移除——`map.tsx` 不得出現 `PAUSE` with `source: "automatic"`、`shouldRunMissingSampleWatchdog`、`resumedFromAutomaticPause`、`AUTO_PAUSE_RESUME_THRESHOLD`、`autoPauseEnabledForSport`；`background-location.ts` 不得呼叫 `advanceBackgroundAutoPause`。**暫停一律由使用者手動操作**（`handlePause`／`handleResume`）（守衛：9 個測試檔的 R92 斷言）。
+- **背景任務時間永遠累積**：`statisticsIntervalSec = rawStatisticsIntervalSec`——App 在背景期間移動時間不得凍結（修正「背景執行時中斷紀錄與軌跡」）；`hasReliableMovement` 仍作為 GPS 漂移閘門（不可信樣本不寫入距離與軌跡，`isStationary` 過濾保留）。
+- **靜止顯示歸零保留**：`shouldZeroLiveRideReadings`（速度＋位移判定）與 `normalizeAutoPauseSpeedKmh` 保留——靜止時即時速度／功率歸零、GPS 漂移不寫入統計，但**不暫停計時**。
+- **lib 純函式保留**：`advanceBackgroundAutoPause`／`shouldRunMissingSampleWatchdog`／`shouldAutoPauseOnMissingSamples`／`shouldEnterIdleMonitor`／`shouldResumeFromIdleMonitor` 連同單元測試保留（未被 App 呼叫）——bundle 內出現這些字串屬預期，**移除證據是原始碼守衛測試，不是 bundle 標記**。
+- **設定不得殘留**：`idleAutoPauseEnabled`／`idleAutoPauseSeconds` 已從 settings-context 與設定頁移除，不得重新加入。
+
+## R91 契約（1.0.174）——路線建立入口
+
+- **釘選的「路線建立」只負責跳轉**：`map.tsx` 的 `handleOpenRouteBuilder` 一律 `router.push("/navigate")`——**不得**在地圖頁重建路線建立 UI（R87 的 `RouteBuilderModal` 已刪除，備份 `.tmp/r91-removed-route-builder-modal/`）。
+- **路線建立的主要功能在 `/route-builder` 頁**：入口在 `navigate.tsx` 快速動作區（與匯入 GPX 並排，`router.push("/route-builder")`）；功能頁必須具備途經點管理／地址搜尋／加入目前位置／建立路線／命名儲存／已儲存清單／前往導航，且包 `KeyboardAvoidingView`＋`keyboardShouldPersistTaps="handled"`（守衛：`tests/r87-pin-route-builder-navigation.test.ts` 的 R91 區塊）。
+- **`leaflet-map` 不得殘留 routeWaypoints**：R87 的 `routeWaypoints` prop／`setRouteWaypoints` 訊息／`route-waypoint-marker` 已隨 modal 移除——不得重新加入（守衛：同上）。
+
+## R90 契約（1.0.173）——底部抽屜 Modal 鍵盤避讓
+
+- **含 TextInput 的底部抽屜 Modal 必須包 `KeyboardAvoidingView`**：Android 15/16（targetSdk 36 邊緣到邊）下 RN 透明 Modal 的 Dialog 視窗**不會**因鍵盤自動調整高度（adjustResize 對 Dialog 無效）——沒有 KeyboardAvoidingView 時輸入法會蓋住整個抽屜。慣例：`<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">` 直接包在 `<Modal>` 內、backdrop 之外（與 `ride-summary-modal.tsx`／`route-builder-modal.tsx`／workouts 編輯器一致）。
+- **抽屜內 ScrollView 必須 `keyboardShouldPersistTaps="handled"`**：鍵盤開啟時點「搜尋／加入／建立」等按鈕第一下直接生效，不被鍵盤吃掉（守衛：`tests/r90-keyboard-modal-resilience.test.ts`）。
+
+## R89 契約（1.0.172）——九項功能邏輯優化
+
+- **偏離重新規劃一律先詢問**：`OFF_ROUTE_REROUTE_TRIGGER_MS = 30_000`＋`OFF_ROUTE_REROUTE_DISPLACEMENT_M = 80`（`map.tsx`）；每次偏離事件只問一次（`reroutePromptShownRef`）；確認後 `handleRerouteFromOffRoute` 以「目前位置 → 原導航路線終點」重抓 `fetchBikeRoute`，經 `startPinnedNavigationRoute(route, msg, { replaceExisting: true })` **直接替換所有導航圖層**（不經「清除先前導航路徑？」確認）；回到路線上／新騎乘開始／新路線生效都必須重置 `offRouteSinceMsRef`／`offRouteAnchorRef`／`reroutePromptShownRef`／`arrivalConfirmCountRef`（守衛：`tests/r89-navigation-enhancements.test.ts`）。
+- **GPS 回呼不得直接閉包晚期 callback**：watch effect 的依賴陣列不含 `handleRerouteFromOffRoute`／`finalizeStopRide`／`checkRainProximity`——一律經 render 鏡像 ref（`handleRerouteFromOffRouteRef`／`finalizeStopRideRef`／`checkRainProximityRef`）呼叫最新版；`updateWeather` 依賴為空陣列，同規則。
+- **即時分段只負責顯示**：`lib/live-segment-tracker.ts` 純函式（起點／終點半徑判定＋PR 配速差）；`components/live-segment-banner.tsx` 必須是 memo 葉節點、自行訂閱 `useRideLiveReadings()`、**不得 setInterval**、`pointerEvents: "none"`（不攔地圖觸控）；正式成績一律由結算時 `buildRideSegmentAchievements` 寫入（R51 契約不變）。
+- **DEM 海拔修正失敗必須退回 GPS**：`lib/elevation-correction.ts` 任何失敗（離線／逾時／API 錯誤／<20 點）回 `null`；`saveRecord` 套用後以 `record.elevationSource = "dem"` 標記來源（`"gps"` 為預設）；不得讓「儲存騎乘」整體失敗（守衛：`tests/elevation-correction.test.ts`）。
+- **跑步訓練負荷走 rTSS**：`sportType === "running"` 的紀錄在 `saveRecord` 以 `calculateRunningTSS`（IF＝閾值配速÷實際配速）覆寫 tss／IF；閾值配速由 `RideCalculationProfile.thresholdPaceSecPerKm` 傳入（`map.tsx` 結算帶 `settings.thresholdPaceSecPerKm`）；非法輸入（含 NaN）一律回 0（守衛：`tests/running-tss.test.ts`）。
+- **自訂課表儲存前必經正規化**：`lib/custom-workouts.ts` 的 CRUD 一律重用 `normalizeStructuredWorkouts`；`app/workouts.tsx` 編輯器儲存前以 `normalizeStructuredWorkouts([draft])` 驗證（空步驟／非法時長會被過濾為 0 步 → 拒絕儲存）；跑步課表不開放 `%FTP` 目標（`targetTypesForSport`）。
+- **降雨／抵達語音一律走獨立函式**：`speakRainAlert`／`speakArrivalAlert`（`map.tsx` 不得出現 `speakNavigationGuidance`，R45 契約不變）；降雨提醒 ≤`RAIN_ALERT_MAX_MINUTES`（45 分）且冷卻 `RAIN_ALERT_COOLDOWN_MS`（15 分）；抵達須連續 `ARRIVAL_CONFIRM_SAMPLES`（3）筆定位在 `ARRIVAL_RADIUS_M`（30m）內。
+- **課表時間軸位移**：`ActiveWorkoutSession.offsetSec`（跳到下一步＝+remaining、延長＝−`WORKOUT_EXTEND_STEP_SEC`、下限 −24h）；進度與語音一律以 `live.elapsed + offsetSec` 計算；調整經 `adjustActiveWorkoutOffset` 持久化（守衛：`tests/workout-session-offset.test.ts`）。
+- **i18n audit 允許符號清單有限**：`scripts/audit-visible-jsx-i18n.mjs` 只允許 `×✓▶✕‹›·•–—←+●＋,\/☰` 等符號——`↑`／`↓` 會被擋，排序按鈕一律走 i18n 鍵（`workouts.moveUp`／`moveDown`）。
+
 ## 路線建立與已儲存路線契約（R63，1.0.147）
 
 - **途經點名稱**：`RouteWaypoint.label: string`（`lib/route-builder.ts`）。
@@ -362,7 +481,7 @@ references/     docs 與歷史報告
 13. **APK 建置路徑與版號驗證（R19 補充）**：若因同步鎖檔使用 `-I .tmp/relocate-app-build.gradle`（`:app` 的 `buildDir` 改到 `android/app/build-apk`），**原位 `android/app/build/outputs/apk/release/app-release.apk` 可能仍是上一版**；`.tmp/copy-apk.cjs` 以原位優先，會驗到舊檔。正確順序：build → `node .tmp/promote-apk-<version>.cjs <version>`（推廣到原位＋`.tmp` 備份、印 `PROMOTE OK`）→ `.tmp/apk-verify-<version>.cmd`（ABI／badging／簽章）→ `node scripts/copy-apk-to-worksheet.cjs <version> <code>`（`COPY OK`）。確認新版的方法：`aapt2 dump badging` 的 `versionCode`／`versionName` 與 APK 的 mtime／bytes。
     - 建置啟動方式（R22）：長達 11 分鐘的 Gradle 不要綁在工具終端上跑，用 `.tmp/launch-build-<version>.cmd`（`start "build" /min cmd /c ...` 完全脫離）＋ `.tmp/build-status-<version>.cmd`（唯讀：`tasklist` ＋ `check-build-log.cjs` 收尾）輪詢，並把 Gradle 輸出重導到 `.tmp/build-<version>.log`。**判斷「修正是否真的進到 APK」用 Metro 的模組數**：log 內的 `Android Bundled ... (N modules)`，新增一個 `lib/` 模組時 N 會 +1（R20 2217 → R22 2218）。
 14. **補給／補水倒數的熱路徑（R21／R22，實機卡頓反覆回歸的區域）**：這是「按下開始後卡頓」被回報三次的地方，三條鐵則：
-    - (a) **倒數文字**：每秒計時必須留在葉節點 `components/supply-countdown-text.tsx`（`setInterval(() => setNowMs(Date.now()), 1_000)` ＋ `React.memo` ＋ 由呼叫端傳入穩定的 `formatCountdown`）。`map.tsx` 不得再持有任何「每秒 state」（`smartSupplyCountdownNowMs` 已移除），否則地圖頁會每秒重繪兩次。
+    - (a) **倒數文字**：R52 起倒數顯示已由 `components/supply-progress-panel.tsx`（memo 葉節點，自行訂閱 `useRideLiveReadings()`）承接；原 `components/supply-countdown-text.tsx` 已移除（守衛 `tests/supply-loss-dashboard-ui.test.ts` 斷言 map.tsx 不得再含 `SupplyCountdownText`）。`map.tsx` 不得再持有任何「每秒 state」，否則地圖頁會每秒重繪兩次。
     - (b) **進度條**：嚴禁用 `Animated.timing(..., { useNativeDriver: false })` 由 GPS 回呼驅動（每個取樣都會重啟 500 ms × 60 fps 的 JS 動畫）。一律 `setValue`，且**推送值要先量化**：`resolveSupplyProgressUpdate(lastRef, next)`（`lib/supply-progress.ts`，0.5% 一格），未跨格回傳 `null` 就不得 `setValue`；`setValue(0)` 的每個重設點都要同步把 `last*TargetRef` 歸零。`calorieWidth`／`waterWidth` 的 `interpolate()` 必須 `useMemo`（否則每次 render 都會新建 Animated 節點並重掛監聽器）。
     - (c) **不要在 GPS 回呼裡做「已經有計時器在做」的事**：`triggerIntervalSupplyReminder()` 只由 `setInterval(..., 10_000)` 驅動；`syncSmartSupplyCountdown` 必須以身分比對擋掉重複 `setState`；`setActiveSupplyPlan` 必須以 `createSupplyPlanSignature` 比對內容。
     - 判讀技巧：「補給倒數是不是卡頓主因」要用兩層檢查：①有沒有每秒 state（看 `map.tsx` 有幾個 `setInterval` 會 setState）②有沒有每取樣動畫／每取樣重複計算。目前每秒只有碼表 `TICK`（reducer 直接 `return state`，不會重繪）與 `checkDue`（未到期 0 setState）。

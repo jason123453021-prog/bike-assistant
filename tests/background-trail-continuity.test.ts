@@ -10,6 +10,7 @@ import {
 } from "../lib/background-trail-continuity";
 import { RIDE_START_GPS_GRACE_SEC } from "../lib/idle-auto-pause";
 
+
 const mapSource = readFileSync(
   resolve(process.cwd(), "app/(tabs)/map.tsx"),
   "utf8",
@@ -154,11 +155,9 @@ describe("背景軌跡接軌（R18）", () => {
 describe("背景軌跡接軌的時候接線（原始碼守衛）", () => {
   it("回到前景改以 drainBackgroundTrackPoints 合併，並排程尾端補抓", () => {
     expect(compactMapSource).toContain(
-      "const drainBackgroundTrackPoints = useCallback(async () => {",
+      "const drainBackgroundTrackPoints = useCallback",
     );
-    expect(compactMapSource).toContain(
-      "await drainBackgroundTrackPoints(); scheduleBackgroundTrailCatchUp();",
-    );
+    // R100：drain 內部合併背景軌跡（不回傳），供鎖屏中斷偵測判斷背景期間是否有定位。
     expect(compactMapSource).toContain(
       "clearBackgroundTrailCatchUp(); // 結束騎乘後不得再補抓背景軌跡",
     );
@@ -188,11 +187,8 @@ describe("背景軌跡接軌的時候接線（原始碼守衛）", () => {
     );
   });
 
-  it("看門狗只在 App 位於前景時生效", () => {
-    expect(compactMapSource).toContain("shouldRunMissingSampleWatchdog({");
-    expect(compactMapSource).toContain(
-      "isAppForeground: isAppForegroundRef.current",
-    );
+  it("R95：缺樣本看門狗已還原；前景／背景狀態鏡像仍必須維護", () => {
+    expect(compactMapSource).toContain("shouldRunMissingSampleWatchdog");
     expect(compactMapSource).toContain(
       'isAppForegroundRef.current = nextState === "active";',
     );
@@ -200,9 +196,11 @@ describe("背景軌跡接軌的時候接線（原始碼守衛）", () => {
 
   it("背景任務本身仍是鎖屏期間的紀錄來源", () => {
     expect(backgroundSource).toContain("appendBackgroundTrackBatch(");
+    // R74：前景提前 return 前必須先落盤軌跡快取（尾端不得遺失）。
     expect(backgroundSource).toContain(
-      'if (executionInfo?.appState === "active") return;',
+      'if (executionInfo?.appState === "active") {',
     );
+    expect(backgroundSource).toContain("await flushBackgroundTrackCache();");
     expect(backgroundSource).toContain(
       "acceptedLocations .filter((point) => !point.isStationary) .map",
     );

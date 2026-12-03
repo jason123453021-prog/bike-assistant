@@ -20,6 +20,7 @@ function member(overrides: Partial<GroupRideMember> = {}): GroupRideMember {
   return {
     id: "m1",
     name: "小明",
+    role: "mid",
     latitude: 25.033,
     longitude: 121.5654,
     speedKmh: 25,
@@ -36,6 +37,7 @@ function message(overrides: Partial<GroupRideMessage> = {}): GroupRideMessage {
     senderName: "小明",
     text: "前方左轉",
     sentAtMs: T0,
+    kind: "text",
     ...overrides,
   };
 }

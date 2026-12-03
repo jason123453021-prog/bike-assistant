@@ -108,7 +108,13 @@ describe("activity media presentation", () => {
     expect(initialGridIndex).toBeGreaterThan(initialHeaderIndex);
     expect(mediaHeaderIndex).toBeGreaterThan(mediaDrawerIndex);
     expect(mediaGridIndex).toBeGreaterThan(mediaHeaderIndex);
-    expect(source).toContain("function ActivitySummaryHeader");
+    // R132：摘要子元件抽離至 components/ride-detail-parts.tsx——主檔只留 import 與 JSX。
+    expect(source).toContain('from "@/components/ride-detail-parts"');
+        const partsSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ride-detail-parts.tsx"),
+      "utf8",
+    );
+expect(partsSource).toContain("function ActivitySummaryHeader");
     expect(source).toContain("activityInitialSummary:");
     expect(source).toContain("ACTIVITY_SUMMARY_CONTENT_TOP");
     expect(source).not.toContain("ACTIVITY_INITIAL_SUMMARY_MIN_HEIGHT");
@@ -135,7 +141,12 @@ describe("activity media presentation", () => {
     const filePath = path.join(process.cwd(), "app", "ride-detail.tsx");
     const source = fs.readFileSync(filePath, "utf8");
 
-    expect(source).toContain('t("detail.summary")');
+        const partsSource = fs.readFileSync(
+      path.join(process.cwd(), "components", "ride-detail-parts.tsx"),
+      "utf8",
+    );
+// R132：t("detail.summary") 位於抽離後的 ActivitySummaryHeader（components/ride-detail-parts.tsx）。
+    expect(partsSource).toContain('t("detail.summary")');
     expect(source).toContain("CoreActivitySummaryGrid");
     expect(source).toContain("useTranslation");
     expect(source).not.toContain("styles.activityViewerDrawerHandle");

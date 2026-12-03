@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+
 const source = (path: string) =>
   readFileSync(resolve(process.cwd(), path), "utf8").replace(/\s+/g, " ");
 
 const backgroundSource = source("lib/background-location.ts");
 const mapSource = source("app/(tabs)/map.tsx");
+const maintenanceSource = source("lib/use-background-tracking-maintenance.ts");
+const backgroundStateSource = source("lib/background-state.ts");
 
 describe("背景追蹤自我修復", () => {
   it("維持既有失敗分類，並提供對使用者可見的穩定診斷碼", () => {
@@ -67,18 +70,22 @@ describe("背景追蹤自我修復", () => {
   });
 
   it("回到前景、GPS 精度切換、低電量降級與定期看門狗都會呼叫自我修復", () => {
+    // R109：精度切換／90 秒看門狗／電量降級已抽離至 lib/use-background-tracking-maintenance.ts；
+    // map.tsx 保留 Hook 接線與「回到前景」的補啟動呼叫。
+    expect(mapSource).toContain("useBackgroundTrackingMaintenance({");
     expect(mapSource).toContain(
       "// 回到前景時確保背景定位任務仍在執行；Android 可能在鎖定或省電期間終止前景服務。",
     );
     expect(mapSource).toContain("void ensureBackgroundLocationTracking(");
-    expect(mapSource).toContain('void ensureBackgroundLocationTracking("power_saving")');
-    expect(mapSource).toContain("void ensureBackgroundLocationTracking(userAccuracy)");
-    expect(mapSource).toContain("背景追蹤自我修復（騎乘中前景每 90 秒確認任務仍在執行）");
-    expect(mapSource).toContain("}, 90_000);");
+    expect(maintenanceSource).toContain('void ensureBackgroundLocationTracking("power_saving")');
+    expect(maintenanceSource).toContain("void ensureBackgroundLocationTracking(userAccuracy)");
+    expect(maintenanceSource).toContain("背景追蹤自我修復（騎乘中前景每 90 秒確認任務仍在執行）");
+    expect(maintenanceSource).toContain("}, 90_000);");
   });
 
   it("背景追蹤停止後不得被自我修復誤啟動", () => {
     // stopBackgroundState 會把 isRiding 設回 false，ensure 據此拒絕補啟動。
-    expect(backgroundSource).toContain("state.isRiding = false");
+    // R132：stopBackgroundState（含 state.isRiding = false）已抽離至 lib/background-state.ts。
+    expect(backgroundStateSource).toContain("state.isRiding = false");
   });
 });

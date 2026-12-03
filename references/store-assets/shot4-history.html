@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0f172a; }
+  .head { height: 400px; background: linear-gradient(160deg, #ea580c, #f97316); display: flex; flex-direction: column; justify-content: center; padding: 0 72px; }
+  .head h1 { color: #fff; font-size: 88px; font-weight: 900; }
+  .head p { color: #ffedd5; font-size: 40px; margin-top: 20px; font-weight: 700; }
+  .body { height: 1520px; background: #f1f5f9; padding: 40px 48px; display: flex; flex-direction: column; gap: 32px; }
+  .week { background: #fff; border-radius: 24px; padding: 34px 40px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+  .week h3 { font-size: 34px; font-weight: 900; color: #0f172a; }
+  .wstats { display: flex; gap: 60px; margin-top: 20px; }
+  .ws .v { font-size: 54px; font-weight: 900; color: #ea580c; }
+  .ws .l { font-size: 26px; color: #64748b; font-weight: 700; margin-top: 4px; }
+  .rec { background: #fff; border-radius: 24px; padding: 32px 40px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+  .rec .top { display: flex; justify-content: space-between; align-items: center; }
+  .rec .name { font-size: 36px; font-weight: 900; color: #0f172a; }
+  .badge { background: #dbeafe; color: #1d4ed8; font-size: 26px; font-weight: 900; border-radius: 10px; padding: 6px 18px; }
+  .rec .date { font-size: 26px; color: #94a3b8; font-weight: 700; margin-top: 8px; }
+  .chips { display: flex; gap: 20px; margin-top: 20px; }
+  .chip { background: #f1f5f9; border-radius: 12px; padding: 12px 22px; font-size: 28px; font-weight: 800; color: #334155; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <h1>完整騎乘歷史</h1>
+    <p>記錄 · 統計 · 分享 · 匯出 GPX</p>
+  </div>
+  <div class="body">
+    <div class="week">
+      <h3>近 7 日統計</h3>
+      <div class="wstats">
+        <div class="ws"><div class="v">186.4 km</div><div class="l">距離</div></div>
+        <div class="ws"><div class="v">8:32</div><div class="l">移動時間</div></div>
+        <div class="ws"><div class="v">2,145 m</div><div class="l">總爬升</div></div>
+      </div>
+    </div>
+    <div class="rec">
+      <div class="top"><span class="name">河濱公園晨騎</span><span class="badge">自行車</span></div>
+      <div class="date">10 月 18 日 · 上午 6:42</div>
+      <div class="chips"><span class="chip">32.5 km</span><span class="chip">1:28:44</span><span class="chip">22.0 km/h</span><span class="chip">486 kcal</span></div>
+    </div>
+    <div class="rec">
+      <div class="top"><span class="name">風櫃嘴爬坡訓練</span><span class="badge">自行車</span></div>
+      <div class="date">10 月 15 日 · 上午 5:58</div>
+      <div class="chips"><span class="chip">18.2 km</span><span class="chip">1:12:30</span><span class="chip">15.1 km/h</span><span class="chip">爬升 612 m</span></div>
+    </div>
+    <div class="rec">
+      <div class="top"><span class="name">河濱夜騎</span><span class="badge">自行車</span></div>
+      <div class="date">10 月 12 日 · 下午 7:15</div>
+      <div class="chips"><span class="chip">24.8 km</span><span class="chip">1:05:12</span><span class="chip">22.8 km/h</span><span class="chip">412 kcal</span></div>
+    </div>
+    <div class="rec">
+      <div class="top"><span class="name">大稻埕城市漫遊</span><span class="badge">自行車</span></div>
+      <div class="date">10 月 10 日 · 上午 8:20</div>
+      <div class="chips"><span class="chip">15.6 km</span><span class="chip">58:40</span><span class="chip">16.0 km/h</span><span class="chip">286 kcal</span></div>
+    </div>
+  </div>
+</body>
+</html>

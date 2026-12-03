@@ -1,0 +1,20 @@
+# Render.com Blueprint（R136 部署就緒）
+#
+# 使用方式 A（Blueprint）：Render Dashboard → New → Blueprint → 選擇本 repo
+#   （若 repo root 不是 server/，請改用手動方式 B）
+# 使用方式 B（手動）：New → Web Service → Root Directory 填 server
+#   Build Command: npm install
+#   Start Command: npm start
+#
+# ⚠️ Free 方案閒置約 15 分鐘會休眠（休眠即清空所有房間，Web Socket 需重連）；
+#    團騎正式使用建議升級 starter（常駐）。
+services:
+  - type: web
+    name: bike-relay
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true

@@ -7,6 +7,7 @@ const source = (path: string) =>
 
 const backgroundSource = source("lib/background-location.ts");
 const mapSource = source("app/(tabs)/map.tsx");
+const maintenanceSource = source("lib/use-background-tracking-maintenance.ts");
 
 /** 取出指定函式主體（以原始碼片段界定，避免相依行數）。 */
 const sliceBetween = (text: string, startMarker: string, endMarker: string) => {
@@ -111,8 +112,9 @@ describe("背景定位同意閘門與 Android 14 BAL 防護（R35）", () => {
   });
 
   it("GPS 精度切換與低電量降級只做模式切換，不再走會彈權限的啟動路徑", () => {
+    // R109：這兩個效果已抽離至 lib/use-background-tracking-maintenance.ts。
     const accuracyBody = sliceBetween(
-      mapSource,
+      maintenanceSource,
       "GPS 精度即時切換",
       "背景追蹤自我修復（騎乘中前景每 90 秒確認任務仍在執行）",
     );
@@ -121,18 +123,15 @@ describe("背景定位同意閘門與 Android 14 BAL 防護（R35）", () => {
     );
     expect(accuracyBody).not.toContain("startBackgroundLocationTracking(");
 
-    const batteryBody = sliceBetween(
-      mapSource,
-      "電量低自動降級 GPS 精度",
-      "Cleanup ──",
-    );
-    expect(batteryBody).toContain(
+    // 電量降級區塊位於 Hook 檔尾，直接以全文斷言（標記皆唯一）。
+    expect(maintenanceSource).toContain("電量低自動降級 GPS 精度");
+    expect(maintenanceSource).toContain(
       'setBackgroundLocationTrackingMode("power_saving", "full")',
     );
-    expect(batteryBody).toContain(
+    expect(maintenanceSource).toContain(
       'setBackgroundLocationTrackingMode(userAccuracy, "full")',
     );
-    expect(batteryBody).not.toContain("startBackgroundLocationTracking(");
+    expect(maintenanceSource).not.toContain("startBackgroundLocationTracking(");
   });
 
   it("正式開始騎乘仍由使用者手勢驅動，並保留結構化啟動結果", () => {

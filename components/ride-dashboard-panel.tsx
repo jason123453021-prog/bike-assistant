@@ -25,6 +25,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useRideLiveReadings } from "@/lib/ride-context";
+import { useSettings } from "@/lib/settings-context";
 import {
   buildSportDashboardMetrics,
   calculateGapPaceSecPerKm,
@@ -35,6 +36,10 @@ import {
 import type { NormalFieldKey } from "@/lib/settings-context";
 import type { NavigationDashboardSummaryKey } from "@/lib/navigation-dashboard-summary";
 import { formatDuration } from "@/lib/power-calc";
+import {
+  calculatePowerToWeightWkg,
+  formatPowerToWeightWkg,
+} from "@/lib/power-to-weight";
 
 /**
  * 儀表格可接受的資料形狀。
@@ -163,6 +168,7 @@ function DashMetric({
   isActive,
   currentGrade,
   avgSpeed,
+  weightKg,
   columnCount,
 }: {
   fieldKey: NormalFieldKey;
@@ -170,6 +176,8 @@ function DashMetric({
   isActive: boolean;
   currentGrade: number;
   avgSpeed: number;
+  /** 騎手體重（kg）；推力比（W/kg）的分母。 */
+  weightKg: number;
   columnCount: 2 | 3;
 }) {
   const { t } = useTranslation();
@@ -203,7 +211,7 @@ function DashMetric({
       return (
         <BigMetric
           label={t("dashboard.speed")}
-          value={s.currentSpeed > 0 ? s.currentSpeed.toFixed(1) : "--"}
+          value={s.currentSpeed > 0 ? s.currentSpeed.toFixed(2) : "--"}
           unit="km/h"
           highlight
           columnCount={columnCount}
@@ -213,7 +221,7 @@ function DashMetric({
       return (
         <BigMetric
           label={t("dashboard.distance")}
-          value={(s.distance / 1000).toFixed(2)}
+          value={(s.distance / 1000).toFixed(3)}
           unit="km"
           columnCount={columnCount}
         />
@@ -224,7 +232,7 @@ function DashMetric({
           label={t("dashboard.grade")}
           value={
             isActive
-              ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(1)}`
+              ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(2)}`
               : "--"
           }
           unit="%"
@@ -236,12 +244,27 @@ function DashMetric({
       return (
         <BigMetric
           label={t("dashboard.power")}
-          value={isActive ? `${s.currentPower}` : "--"}
+          value={isActive ? s.currentPower.toFixed(1) : "--"}
           unit="W"
           accent
           columnCount={columnCount}
         />
       );
+    case "showPowerToWeight": {
+      // R108：推力比（功率體重比，W/kg）——即時功率 ÷ 體重；體重無效時顯示 --。
+      const powerToWeight = isActive
+        ? calculatePowerToWeightWkg(s.currentPower, weightKg)
+        : null;
+      return (
+        <BigMetric
+          label={t("dashboard.powerToWeight")}
+          value={formatPowerToWeightWkg(powerToWeight)}
+          unit="W/kg"
+          accent
+          columnCount={columnCount}
+        />
+      );
+    }
     case "showAvgSpeed":
       return (
         <BigMetric
@@ -273,7 +296,7 @@ function DashMetric({
       return (
         <BigMetric
           label={t("dashboard.totalAscent")}
-          value={s.totalAscent ? s.totalAscent.toFixed(0) : "0"}
+          value={s.totalAscent ? s.totalAscent.toFixed(1) : "0"}
           unit="m"
           columnCount={columnCount}
         />
@@ -367,7 +390,7 @@ function DashboardSummaryMetric({
         <Text style={styles.ascentLabel}>{t("dashboard.grade")}</Text>
         <Text style={[styles.ascentValue, { color }]}>
           {isActive
-            ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(1)}`
+            ? `${currentGrade > 0 ? "+" : ""}${currentGrade.toFixed(2)}`
             : "--"}
         </Text>
         <Text style={styles.ascentUnit}>%</Text>
@@ -457,6 +480,7 @@ function RideDashboardPanelInner({
 }: RideDashboardPanelProps) {
   const { t } = useTranslation();
   const live = useRideLiveReadings();
+  const { settings } = useSettings();
 
   const avgSpeed = useMemo(() => {
     if (live.elapsed < 5 || live.distance < 10) return 0;
@@ -504,6 +528,8 @@ function RideDashboardPanelInner({
           gradePct: currentGrade,
           gapPaceSecPerKm: sportGapPace,
           vamMPerHour: sportVam,
+          powerW: live.currentPower,
+          weightKg: settings.weight,
         },
         t,
       ),
@@ -518,6 +544,8 @@ function RideDashboardPanelInner({
       live.elapsed,
       live.sportType,
       live.totalAscent,
+      live.currentPower,
+      settings.weight,
       t,
     ],
   );
@@ -546,6 +574,7 @@ function RideDashboardPanelInner({
                 isActive={isActive}
                 currentGrade={currentGrade}
                 avgSpeed={avgSpeed}
+                weightKg={settings.weight}
                 columnCount={dashboardColumnCount}
               />
             ))
@@ -584,6 +613,7 @@ function RideDashboardPanelInner({
                   isActive={isActive}
                   currentGrade={currentGrade}
                   avgSpeed={avgSpeed}
+                  weightKg={settings.weight}
                   columnCount={dashboardColumnCount}
                 />
               ))}

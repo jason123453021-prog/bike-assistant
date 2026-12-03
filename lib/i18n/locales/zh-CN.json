@@ -6,7 +6,11 @@
     "cancel": "取消",
     "close": "关闭",
     "save": "保存",
-    "done": "完成"
+    "done": "完成",
+    "km": "公里",
+    "m": "米",
+    "dismiss": "关闭",
+    "gotIt": "知道了"
   },
   "tabs": {
     "navigation": "导航",
