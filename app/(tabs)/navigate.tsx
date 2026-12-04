@@ -28,7 +28,19 @@ import type { ThemeColorPalette } from "@/constants/theme";
 import { useSettings } from "@/lib/settings-context";
 import { useRide } from "@/lib/ride-context";
 import { deriveAutoPersonalMetrics } from "@/lib/auto-personal-metrics";
-import { buildRouteEstimateSnapshot } from "@/lib/route-estimate-snapshot";
+import {
+  buildGpxRouteFromResult,
+} from "@/lib/route-builder";
+import {
+  matchCuratedRoutes,
+  CURATED_REGION_FILTERS,
+  resolveCuratedRouteDistanceM,
+  type CuratedRegionFilter,
+  type CuratedRoute,
+} from "@/lib/popular-routes-curated";
+import {
+  fetchBikeRouteViaWaypoints,
+} from "@/lib/route-service";
 import { calculateAgeFromBirthday } from "@/lib/personal-profile";
 import * as Location from "expo-location";
 import { type GpxRoute } from "@/lib/gpx-parser";
@@ -54,6 +66,8 @@ import {
 import { routeLookaheadHeading } from "@/lib/cog-navigation";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
+import { buildRouteEstimateSnapshot } from "@/lib/route-estimate-snapshot";
+import { buildRouteEstimateSnapshot } from "@/lib/route-estimate-snapshot";
 import { parseGpx } from "@/lib/gpx-parser";
 import {
   searchPopularRoutesAllSources,
@@ -95,12 +109,15 @@ export default function NavigateScreen() {
   const [route, setRoute] = useState<GpxRoute | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // R127：熱門路線搜尋（單車／登山；名稱搜尋後載入為導航路線）
+  // R136：熱門路線搜尋（單車／登山；名稱搜尋後載入為導航路線）
   const [popularSport, setPopularSport] = useState<"cycling" | "hiking">("cycling");
   const [popularQueryDraft, setPopularQueryDraft] = useState("");
   const [popularResults, setPopularResults] = useState<PopularRoute[]>([]);
   const [popularLoading, setPopularLoading] = useState(false);
   const [popularError, setPopularError] = useState<string | null>(null);
+  // R137：精選路線（內建全台資料；點選後 Brouter 多點規劃 → 既有匯入路徑）
+  const [curatedRegion, setCuratedRegion] = useState<CuratedRegionFilter>("all");
+  const [curatedRouteLoadingId, setCuratedRouteLoadingId] = useState<string | null>(null);
   // 即時天氣（進入頁面即自動取得）
   const [routeWeather, setRouteWeather] = useState<WeatherData | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -398,6 +415,64 @@ export default function NavigateScreen() {
         ? t("routes.popularSourceCustom")
         : t("routes.popularSourceOverpass");
 
+  // R137：精選路線清單（僅單車；沿用搜尋輸入即時過濾＋地區 chips）。
+  const curatedList = useMemo(
+    () => (popularSport === "cycling" ? matchCuratedRoutes(popularQueryDraft, curatedRegion) : []),
+    [popularSport, popularQueryDraft, curatedRegion],
+  );
+
+  const curatedRegionLabel = (region: CuratedRegionFilter) =>
+    region === "all"
+      ? t("routes.popularRegionAll")
+      : region === "north"
+        ? t("routes.popularRegionNorth")
+        : region === "central"
+          ? t("routes.popularRegionCentral")
+          : region === "south"
+            ? t("routes.popularRegionSouth")
+            : region === "east"
+              ? t("routes.popularRegionEast")
+              : region === "island"
+                ? t("routes.popularRegionIsland")
+                : t("routes.popularRegionRound");
+
+  const curatedTagLabel = (tag: CuratedRoute["tag"]) =>
+    tag === "climb"
+      ? t("routes.popularTagClimb")
+      : tag === "riverbank"
+        ? t("routes.popularTagRiverbank")
+        : tag === "coast"
+          ? t("routes.popularTagCoast")
+          : tag === "roundIsland"
+            ? t("routes.popularTagRound")
+            : t("routes.popularTagTouring");
+
+  // R137：點選精選路線 → Brouter 多點規劃 → 既有 parseGpx 匯入路徑（預覽＋導航）。
+  const handleUseCuratedRoute = async (entry: CuratedRoute) => {
+    if (curatedRouteLoadingId) return;
+    setCuratedRouteLoadingId(entry.id);
+    setPopularError(null);
+    try {
+      const result = await fetchBikeRouteViaWaypoints(
+        entry.waypoints.map((w) => ({ latitude: w.lat, longitude: w.lon })),
+      );
+      const parsed = result ? buildGpxRouteFromResult(entry.name, result) : null;
+      if (!parsed || parsed.points.length < 2) {
+        setPopularError(t("routes.popularCuratedFailed"));
+        return;
+      }
+      setRoute(parsed);
+      setSharedRoute(parsed);
+      setError(null);
+      const firstPoint = parsed.points[0];
+      if (firstPoint) void fetchRouteWeather(firstPoint.lat, firstPoint.lon);
+    } catch {
+      setPopularError(t("routes.popularCuratedFailed"));
+    } finally {
+      setCuratedRouteLoadingId(null);
+    }
+  };
+
   // ─── 高度剖面圖 ──────────────────────────────────────────────────────────────
   const renderElevationChart = () => {
     if (!route || route.elevationProfile.length < 2) return null;
@@ -669,6 +744,101 @@ export default function NavigateScreen() {
                 );
               })}
             </View>
+            {popularSport === "cycling" && (
+              <View style={{ marginTop: 10, gap: 8 }}>
+                <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }}>
+                  {t("routes.popularCuratedTitle")}
+                </Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  {t("routes.popularCuratedHint")}
+                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {CURATED_REGION_FILTERS.map((region) => {
+                    const active = curatedRegion === region;
+                    return (
+                      <Pressable
+                        key={region}
+                        accessibilityRole="button"
+                        onPress={() => setCuratedRegion(region)}
+                        style={({ pressed }) => ({
+                          paddingVertical: 5,
+                          paddingHorizontal: 10,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: active ? colors.accent : colors.border,
+                          backgroundColor: active ? colors.accent : colors.background,
+                          opacity: pressed ? 0.7 : 1,
+                        })}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: "700",
+                            color: active ? colors.onAccent : colors.foreground,
+                          }}
+                        >
+                          {curatedRegionLabel(region)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {curatedList.length > 0 && (
+                  <View style={{ gap: 8 }}>
+                    {curatedList.map((entry) => {
+                      const loading = curatedRouteLoadingId === entry.id;
+                      return (
+                        <Pressable
+                          key={entry.id}
+                          accessibilityRole="button"
+                          style={({ pressed }) => ({
+                            paddingVertical: 10,
+                            paddingHorizontal: 12,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                            backgroundColor: colors.background,
+                            opacity: pressed || loading ? 0.7 : 1,
+                          })}
+                          onPress={() => void handleUseCuratedRoute(entry)}
+                        >
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 8,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                flex: 1,
+                                flexShrink: 1,
+                                color: colors.foreground,
+                                fontSize: 14,
+                                fontWeight: "700",
+                              }}
+                              numberOfLines={2}
+                            >
+                              {entry.name}
+                            </Text>
+                            {loading ? (
+                              <ActivityIndicator size="small" color={colors.accent} />
+                            ) : (
+                              <Text style={{ color: colors.muted, fontSize: 12 }}>
+                                {(resolveCuratedRouteDistanceM(entry) / 1000).toFixed(1)} km
+                              </Text>
+                            )}
+                          </View>
+                          <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>
+                            {t("routes.popularSourceCurated")} · {curatedTagLabel(entry.tag)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            )}
             <View style={{ flexDirection: "row", gap: 8 }}>
               <TextInput
                 value={popularQueryDraft}

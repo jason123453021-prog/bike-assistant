@@ -2342,3 +2342,26 @@ R61 加入的摔車偵測已**完整移除**（UI ＋ 邏輯 ＋ 設定 ＋ i18n
 - **待使用者**：安裝該 APK 到手機驗收三項修正；若仍閃退，請以 `adb logcat -b crash -d` 取回手機端 FATAL（Agent 端不得啟動模擬器，§6.1）。
 - 輸出過濾工具：`.tmp/vitest-summary.mjs`、`.tmp/tsc-summary.mjs`（把 `node node_modules/<tool>/...` 的輸出接進去即可，避免 ANSI 碼與超長輸出）。
 
+
+## R136 現況（2026-12-03）
+
+- 已完成並提交（commit 1d74bea）：熱門路線（Brouter 9/9、0 吸附警告、tests 22 passed）、團騎 relay（server/ ws 7/8 雙相容、tests 11 passed）、
+  部署檔（Dockerfile／.dockerignore／fly.toml／render.yaml／ecosystem.config.cjs／README 部署章節）、根 package.json `pnpm relay` script、
+  i18n 落地驗證（296 靜態鍵 0 真實缺口；12 個 MISSING 確認為 settings option ID 誤報）、checkpoint 提交 R70–R136 全部工作。
+- 待使用者決策：relay 部署平台（Fly.io 常駐建議／Render 免費會休眠／VPS＋Caddy／暫緩用區網）。
+- 部署後動作：App 內「團騎」頁填 `wss://<網域>/ws`；可選：server/ 內 `npm install ws@^8.18`、`docker build` 煙霧測試。
+- 本輪失誤：回應內工具呼叫重複展開 200+ 次觸發雙重中斷（六度重犯）；已固化 §1.6 R136 增補（單回應 ≤5 個工具呼叫＋read_files 陣列單次）。
+
+## R136 部署進度（Render）
+
+- 使用者選擇：**Render 免費方案**（已知取捨：閒置約 15 分鐘休眠＝房間清空、WebSocket 需重連；正式團騎可升級 starter 常駐）。
+- checkpoint 已推送 GitHub：`cc543e6..76cdf96 main -> main`（commit 76cdf96；過程修復：references/ 428MB zip 超過 GitHub 100MB 上限被拒——已從 commit 移除＋.gitignore 排除，磁碟檔保留）。
+- 待使用者操作：Render Dashboard 手動建立 Web Service（render.yaml 在 server/ 子目錄，Blueprint 不適用；Root Directory=server、Build=npm install、Start=npm start、Region=singapore、Free）。
+- 建立完成後：App「團騎」頁伺服器位址填 `wss://<service>.onrender.com/ws`；驗證 `https://<service>.onrender.com/healthz` 回 ok。
+
+## R137 現況（精選路線全台庫）
+
+- 已完成：`lib/popular-routes-curated-data.ts`（83 條：北 31／中 16／南 17／東 10／離島 4／環島 5，含 9 條 R136 已驗證距離）＋
+  `lib/popular-routes-curated.ts`（解析/比對/距離純函式）＋navigate.tsx 精選區塊（地區 chips＋點選→fetchBikeRouteViaWaypoints→buildGpxRouteFromResult→既有匯入路徑）＋
+  13 語系 17 鍵＋scripts/fetch-popular-routes.cjs v2（--only/--write-back）＋tests/popular-routes-curated.test.ts。
+- 版號 1.0.199/10199；建置六任務＋交付（APK×3／zip×3／AAB×3）；凍結複核 UP-TO-DATE。

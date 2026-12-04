@@ -2453,3 +2453,23 @@
 - 簽章：`apksigner verify --print-certs` → V2 Signer `CN=BikeAssistant, OU=Mobile, O=BikeAssistant, L=Taipei, ST=Taiwan, C=TW`，SHA-256 `51766319dfd24ed0ed2b9ae07f9119aa8800223ae11717196a0a0c7153a52aa6`（與 1.0.107 同一把上架金鑰 → 可直接覆蓋安裝）。
 - **待使用者**：安裝上述 APK 到手機（arm64）驗收三項修正；若仍閃退，請以 `adb logcat -b crash -d` 取回手機端 FATAL（Agent 端不得啟動模擬器，§6.1）。
 
+
+### R136（2026-12-03）熱門路線接入＋團騎 relay 部署就緒 — DONE
+
+- 驗證：tests/popular-routes.test.ts 22 passed；tests/relay-core.test.ts 11 passed；WS_FIX_OK=1；
+  i18n 296 靜態鍵 0 真實缺口（12 個 MISSING 為 option ID 誤報）。提交 1d74bea（含 R70–R135 checkpoint；android/ 與 keystore 維持排除）。
+- 部署就緒：server/Dockerfile／.dockerignore／fly.toml／render.yaml／ecosystem.config.cjs／README 部署章節；`pnpm relay` 本機可跑。
+- 待辦：使用者選擇部署平台（Fly.io／Render／VPS／暫緩）後設定 App 端 relay URL；server/ 本地 npm install ws@^8.18（可選）。
+
+### R136 部署進度：Render（2026-12-03）
+
+- GitHub 推送完成（76cdf96；428MB 設計文件 zip 已移出版控＋gitignore）；使用者選 Render 免費方案，待其在 Dashboard 建立 Web Service（Root Directory=server）。
+
+### R137（2026-12-03）精選路線全台庫 — DONE
+
+- 83 條精選路線（途經點資料＋Brouter 驗證回填距離）；navigate 精選區塊＋地區篩選；13 語系 i18n；
+  版號 1.0.199/10199；六任務建置＋三變體交付；詳 activeContext「R137 現況」。
+
+### R137（2026-12-03）精選路線全台庫 — DONE
+
+- 86 條精選路線；navigate 精選區塊＋地區篩選；13 語系 i18n；版號 1.0.206/10206；六任務建置＋三變體交付；詳 activeContext「R137 現況」。
