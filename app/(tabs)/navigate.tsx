@@ -67,7 +67,6 @@ import { routeLookaheadHeading } from "@/lib/cog-navigation";
 import { useTranslation } from "react-i18next";
 import { useLanguage } from "@/lib/i18n/language-provider";
 import { buildRouteEstimateSnapshot } from "@/lib/route-estimate-snapshot";
-import { buildRouteEstimateSnapshot } from "@/lib/route-estimate-snapshot";
 import { parseGpx } from "@/lib/gpx-parser";
 import {
   searchPopularRoutesAllSources,

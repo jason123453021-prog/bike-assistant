@@ -92,6 +92,7 @@ export function parseCuratedRouteLine(line: unknown): CuratedRoute | null {
   return { id, name, region, tag, distanceHintM, waypoints };
 }
 
+import { haversineDistance } from "./power-calc";
 import { CURATED_ROUTE_LINES } from "./popular-routes-curated-data";
 
 /** 全部精選路線（模組載入時解析；壞行直接丟棄）。 */
@@ -111,14 +112,7 @@ export function resolveCuratedRouteDistanceM(entry: CuratedRoute): number {
   for (let index = 1; index < entry.waypoints.length; index += 1) {
     const previous = entry.waypoints[index - 1];
     const current = entry.waypoints[index];
-    const dLat = ((current.lat - previous.lat) * Math.PI) / 180;
-    const dLon = ((current.lon - previous.lon) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos((previous.lat * Math.PI) / 180) *
-        Math.cos((current.lat * Math.PI) / 180) *
-        Math.sin(dLon / 2) ** 2;
-    total += 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    total += haversineDistance(previous.lat, previous.lon, current.lat, current.lon);
   }
   return total;
 }
